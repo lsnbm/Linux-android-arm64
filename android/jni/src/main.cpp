@@ -224,7 +224,7 @@ int main()
         }
     }
 
-    status = daemonize("/storage/emulated/0/log.txt");
+    status = daemonize("./log.txt");
     if (status != 0)
     {
         errno = -status;
@@ -284,8 +284,6 @@ int main()
                 LS_LOGE_TAG("Main", "初始化公网隧道失败: %d", status);
                 goto cleanup;
             }
-            std::println(stderr, "[HTTP] RPC: http://127.0.0.1:{}/api/rpc", port);
-            std::println(stderr, "[MCP] Streamable HTTP: http://127.0.0.1:{}/mcp", port);
         }
         if (mode == 2 || mode == 3)
         {

@@ -148,7 +148,8 @@ public:
                     const std::string address = addressBuffer;
                     if (std::ranges::find(printedAddresses, address) != printedAddresses.end()) continue;
                     printedAddresses.push_back(address);
-                    std::println(stderr, "[HTTP] 局域网地址 [{}]: http://{}:{}", interfaceName, address, port);
+                    std::println(stderr, "[RPC] 局域网 [{}]: http://{}:{}/api/rpc", interfaceName, address, port);
+                    std::println(stderr, "[MCP] 局域网 [{}]: http://{}:{}/mcp", interfaceName, address, port);
                 }
                 if (printedAddresses.empty()) std::println(stderr, "[HTTP] 未检测到局域网 IPv4 地址，HTTP 服务仍监听 http://0.0.0.0:{}", port);
             } while (false);

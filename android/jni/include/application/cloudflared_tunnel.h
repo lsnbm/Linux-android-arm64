@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <poll.h>
 #include <print>
 #include <sched.h>
 #include <string>
@@ -17,6 +18,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <system_error>
+#include <thread>
 #include <unistd.h>
 #include <utility>
 #include "../base/owned_fd.h"
@@ -51,6 +53,79 @@ class CloudflaredTunnel
         return status;
     }
 
+    static void PrintTunnelLogLine(std::string line, std::string &publicUrl, std::string_view upstream)
+    {
+        // 只读取 Quick Tunnel 公告框中的域名，避免把 API 请求或错误中的 URL 当成入口。
+        constexpr std::string_view prefix = "https://";
+        constexpr std::string_view suffix = ".trycloudflare.com";
+        const size_t start = line.find(prefix);
+        if (start != std::string::npos)
+        {
+            const size_t hostStart = start + prefix.size();
+            const size_t hostEnd = line.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.", hostStart);
+            const size_t before = start > 0 ? line.find_last_not_of(" \t", start - 1) : std::string::npos;
+            const size_t after = hostEnd != std::string::npos ? line.find_first_not_of(" \t", hostEnd) : std::string::npos;
+            const std::string_view host = std::string_view(line).substr(hostStart, hostEnd - hostStart);
+            if (before != std::string::npos && line[before] == '|' && after != std::string::npos && line[after] == '|' &&
+                host.size() > suffix.size() && host.ends_with(suffix))
+            {
+                const std::string_view label = host.substr(0, host.size() - suffix.size());
+                if (label.size() <= 63 && label.front() != '-' && label.back() != '-' && label.find('.') == std::string_view::npos)
+                {
+                    const std::string url = line.substr(start, hostEnd - start);
+                    if (url != publicUrl)
+                    {
+                        publicUrl = url;
+                        std::println(stderr, "[RPC] 公网: {}/api/rpc", publicUrl);
+                        std::println(stderr, "[MCP] 公网: {}/mcp", publicUrl);
+                    }
+                }
+            }
+        }
+        for (size_t position = line.find(upstream); position != std::string::npos; position = line.find(upstream, position))
+            line.replace(position, upstream.size(), "[本机上游]");
+        std::println(stderr, "{}", line);
+    }
+
+    static void ReadTunnelLog(std::stop_token stop, int fd, std::string upstream)
+    {
+        try
+        {
+            std::string pending, publicUrl;
+            char buffer[4096];
+            while (!stop.stop_requested())
+            {
+                pollfd event{fd, POLLIN, 0};
+                const int ready = poll(&event, 1, 200);
+                if (ready < 0 && errno == EINTR) continue;
+                if (ready < 0) { printErrno("等待 cloudflared 日志失败"); break; }
+                if (ready == 0) continue;
+                const ssize_t count = read(fd, buffer, sizeof(buffer));
+                if (count < 0 && errno == EINTR) continue;
+                if (count < 0) { printErrno("读取 cloudflared 日志失败"); break; }
+                if (count == 0) break;
+                pending.append(buffer, static_cast<size_t>(count));
+                for (size_t end = pending.find('\n'); end != std::string::npos; end = pending.find('\n'))
+                {
+                    PrintTunnelLogLine(pending.substr(0, end), publicUrl, upstream);
+                    pending.erase(0, end + 1);
+                }
+                if (pending.size() >= 65536)
+                {
+                    PrintTunnelLogLine(std::move(pending), publicUrl, upstream);
+                    pending.clear();
+                }
+            }
+            if (!pending.empty()) PrintTunnelLogLine(std::move(pending), publicUrl, upstream);
+            if (!stop.stop_requested() && publicUrl.empty())
+                std::println(stderr, "[HTTP] cloudflared 日志已结束，尚未获取公网地址，请查看上方隧道日志");
+        }
+        catch (const std::exception &error)
+        {
+            std::println(stderr, "[HTTP] 处理 cloudflared 日志失败: {}", error.what());
+        }
+    }
+
     struct TunnelChild
     {
         pid_t pid = -1;
@@ -70,11 +145,19 @@ class CloudflaredTunnel
         }
         ~TunnelChild() { reset(); }
     } tunnel;
+    Io::Fd logReader;
+    std::jthread logThread;
 
 public:
     CloudflaredTunnel() = default;
     CloudflaredTunnel(const CloudflaredTunnel &) = delete;
     CloudflaredTunnel &operator=(const CloudflaredTunnel &) = delete;
+    ~CloudflaredTunnel()
+    {
+        logThread.request_stop();
+        tunnel.reset();
+        if (logThread.joinable()) logThread.join();
+    }
 
     int init(const std::filesystem::path &directory, std::uint16_t port)
     {
@@ -141,6 +224,10 @@ public:
             int startupPipe[2];
             if (pipe2(startupPipe, O_CLOEXEC) != 0) return status = -errno;
             Io::Fd startupReader(startupPipe[0]), startupWriter(startupPipe[1]);
+            int logPipe[2];
+            if (pipe2(logPipe, O_CLOEXEC) != 0) return status = -errno;
+            logReader.reset(logPipe[0]);
+            Io::Fd logWriter(logPipe[1]);
             const pid_t parentPid = getpid();
             const pid_t pid = fork();
             if (pid < 0)
@@ -153,7 +240,10 @@ public:
             if (pid == 0)
             {
                 startupReader.reset();
-                if (prctl(PR_SET_PDEATHSIG, SIGTERM) != 0) status = -errno;
+                logReader.reset();
+                if (dup2(logWriter.get(), STDOUT_FILENO) < 0 || dup2(logWriter.get(), STDERR_FILENO) < 0) status = -errno;
+                logWriter.reset();
+                if (status == 0 && prctl(PR_SET_PDEATHSIG, SIGTERM) != 0) status = -errno;
                 else if (getppid() != parentPid) _exit(125);
                 constexpr std::string_view resolvConf = "nameserver 1.1.1.1\n"
                                                         "nameserver 8.8.8.8\n"
@@ -184,6 +274,7 @@ public:
 
             tunnel.pid = pid;
             startupWriter.reset();
+            logWriter.reset();
             int childStatus = 0;
             size_t received = 0;
             while (received < sizeof(childStatus))
@@ -195,7 +286,8 @@ public:
                 received += static_cast<size_t>(count);
             }
             if (received != 0) return status = received == sizeof(childStatus) && childStatus != 0 ? childStatus : -EIO;
-            std::println(stderr, "[HTTP] cloudflared Tunnel 已启动，PID={}，公网地址将写入 /storage/emulated/0/log.txt", pid);
+            std::println(stderr, "[HTTP] cloudflared Tunnel 已启动，PID={}，等待公网地址", pid);
+            logThread = std::jthread(ReadTunnelLog, logReader.get(), url);
             rollback.child = nullptr;
         }
         catch (const std::bad_alloc &) { return status = -ENOMEM; }
