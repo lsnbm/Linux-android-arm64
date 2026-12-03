@@ -69,6 +69,7 @@ LayerProtoParser 或前端 Layer Hierarchy 的输出，并非稳定 API；metada
 #include <new>
 #include <stdexcept>
 #include <unordered_map>
+#include "common/math/geometry2d.h"
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -1210,46 +1211,21 @@ namespace android
 
         int ConfigureMirrorProjection(ANativeWindow *sourceWindow, const DisplayInfo &source, const RecordDisplayInfo &target)
         {
-            int status = 0;
             const auto found = windows.find(sourceWindow);
-            if (found == windows.end() || !found->second.recording.root.data) return status = -ENOENT;
-            if (source.width <= 0 || source.height <= 0) return status = -EINVAL;
+            if (found == windows.end() || !found->second.recording.root.data) return -ENOENT;
+            if (source.width <= 0 || source.height <= 0) return -EINVAL;
             const int64_t width = int64_t{target.layerStackRect.right} - target.layerStackRect.left;
             const int64_t height = int64_t{target.layerStackRect.bottom} - target.layerStackRect.top;
-            if (width <= 0 || height <= 0) return status = -EINVAL;
-
-            const int rotation = (source.orientation % 4 - target.orientation % 4 + 8) % 4;
-            const float rotatedWidth = rotation % 2 ? source.height : source.width;
-            const float rotatedHeight = rotation % 2 ? source.width : source.height;
-            const float scale = std::min(width / rotatedWidth, height / rotatedHeight);
-            float x = target.layerStackRect.left + (width - rotatedWidth * scale) * 0.5f;
-            float y = target.layerStackRect.top + (height - rotatedHeight * scale) * 0.5f;
-            float diagonal = scale, cross = 0;
-            switch (rotation)
-            {
-            case 1:
-                diagonal = 0;
-                cross = scale;
-                x += source.height * scale;
-                break;
-            case 2:
-                diagonal = -scale;
-                x += source.width * scale;
-                y += source.height * scale;
-                break;
-            case 3:
-                diagonal = 0;
-                cross = -scale;
-                y += source.width * scale;
-                break;
-            }
+            if (width <= 0 || height <= 0) return -EINVAL;
+            const Affine2D transform = FitRotatedRect({static_cast<float>(source.width), static_cast<float>(source.height)},
+                {static_cast<float>(target.layerStackRect.left), static_cast<float>(target.layerStackRect.top)},
+                {static_cast<float>(width), static_cast<float>(height)}, source.orientation % 4 - target.orientation % 4);
 
             SurfaceComposerClientTransaction transaction(api);
             StrongPointer<void> rootPointer{found->second.recording.root.data};
             // setMatrix 顺序是 dsdx, dtdx, dtdy, dsdy：x'=dsdx*x+dtdy*y+tx，y'=dtdx*x+dsdy*y+ty。
-            if (!api.SurfaceComposerClient__Transaction__SetCrop(transaction.data, rootPointer, {0, 0, source.width, source.height}) || !api.SurfaceComposerClient__Transaction__SetMatrix(transaction.data, rootPointer, diagonal, cross, -cross, diagonal) || !api.SurfaceComposerClient__Transaction__SetPosition(transaction.data, rootPointer, x, y)) return status = -EIO;
-            status = transaction.Apply();
-            return status;
+            if (!api.SurfaceComposerClient__Transaction__SetCrop(transaction.data, rootPointer, {0, 0, source.width, source.height}) || !api.SurfaceComposerClient__Transaction__SetMatrix(transaction.data, rootPointer, transform.xx, transform.yx, transform.xy, transform.yy) || !api.SurfaceComposerClient__Transaction__SetPosition(transaction.data, rootPointer, transform.translation.x, transform.translation.y)) return -EIO;
+            return transaction.Apply();
         }
 
         void Destroy(ANativeWindow *nativeWindow)

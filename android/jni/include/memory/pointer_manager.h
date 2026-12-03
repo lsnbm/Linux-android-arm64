@@ -1,5 +1,7 @@
 #pragma once
 #include <memory>
+#include "common/containers/buffer_pool.h"
+#include "common/containers/intervals.h"
 #include "../base/memory_utils.h"
 #include "../base/owned_file.h"
 #include "../../thread-pool/include/BS_thread_pool.hpp"
@@ -9,6 +11,7 @@
 #include <future>
 #include <map>
 #include <mutex>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <sys/mman.h>
@@ -114,8 +117,6 @@ public:
     };
 
 private:
-    std::mutex block_mtx_;
-    std::condition_variable block_cv_;
     std::vector<PtrData> pointers_;
     std::vector<std::pair<uintptr_t, uintptr_t>> regions_;
     std::vector<BaseRange> moduleBases_;
@@ -462,14 +463,7 @@ private:
 
     static uintptr_t OffsetEnd(uintptr_t base, size_t offset)
     {
-        const uintptr_t maxAddress = Config::Constants::ADDR_MAX - 1;
-        const uintptr_t last = offset > maxAddress - base ? maxAddress : base + offset;
-        return last + 1;
-    }
-
-    static size_t SaturatingAdd(size_t left, size_t right)
-    {
-        return right > std::numeric_limits<size_t>::max() - left ? std::numeric_limits<size_t>::max() : left + right;
+        return std::min(std::add_sat(base, offset), Config::Constants::ADDR_MAX - 1) + 1;
     }
 
     static void WaitFutures(std::vector<std::future<void>> &futures)
@@ -545,9 +539,8 @@ private:
                     for (size_t index = 0; index < chunk; ++index)
                     {
                         const uintptr_t value = nodes[index].value;
-                        const uintptr_t upper = offset > std::numeric_limits<uintptr_t>::max() - value ? std::numeric_limits<uintptr_t>::max() : value + offset;
                         const auto first = std::lower_bound(prev.begin(), prev.end(), value, [](const PtrDir &node, uintptr_t address) { return node.address < address; });
-                        const auto last = std::upper_bound(first, prev.end(), upper, [](uintptr_t address, const PtrDir &node) { return address < node.address; });
+                        const auto last = std::upper_bound(first, prev.end(), std::add_sat(value, offset), [](uintptr_t address, const PtrDir &node) { return address < node.address; });
                         nodes[index].start = static_cast<uint32_t>(first - prev.begin());
                         nodes[index].end = static_cast<uint32_t>(last - prev.begin());
                     }
@@ -816,15 +809,7 @@ public:
                             }
                         }
 
-                        std::sort(regions_.begin(), regions_.end());
-                        std::vector<std::pair<uintptr_t, uintptr_t>> merged;
-                        merged.reserve(regions_.size());
-                        for (const auto &region : regions_)
-                        {
-                            if (merged.empty() || region.first > merged.back().second) merged.push_back(region);
-                            else merged.back().second = std::max(merged.back().second, region.second);
-                        }
-                        regions_ = std::move(merged);
+                        Intervals::Merge(regions_);
 
                         std::sort(moduleBases_.begin(), moduleBases_.end(), [](const BaseRange &left, const BaseRange &right) { return std::tie(left.start, left.end, left.sourceId, left.segment) < std::tie(right.start, right.end, right.sourceId, right.segment); });
                         moduleBases_.erase(std::unique(moduleBases_.begin(), moduleBases_.end(), [](const BaseRange &left, const BaseRange &right) { return left.start == right.start && left.end == right.end && left.sourceId == right.sourceId && left.segment == right.segment; }), moduleBases_.end());
@@ -904,7 +889,7 @@ public:
 
                     {
                         pointers_.clear();
-                        constexpr int buf_count = 10;
+                        constexpr size_t bufferCount = 10;
                         constexpr size_t blockSize = 1 << 20;
 
                         Io::File merged(tmpfile());
@@ -915,20 +900,11 @@ public:
                             return status;
                         }
 
-                        int idx = buf_count - 1;
-                        std::vector<std::unique_ptr<char[]>> bufferStorage;
-                        bufferStorage.reserve(buf_count);
-                        std::vector<char *> bufs(buf_count);
-                        for (int i = 0; i < buf_count; i++)
-                        {
-                            bufferStorage.push_back(std::make_unique<char[]>(PAGE_SIZE));
-                            bufs[i] = bufferStorage.back().get();
-                        }
-
+                        BufferPool buffers(bufferCount, PAGE_SIZE);
                         std::mutex mergedMtx;
                         std::atomic<int> collectionStatus{0};
                         std::vector<std::future<void>> futures;
-                        const size_t maxPending = std::min<size_t>(buf_count, workers_->get_thread_count());
+                        const size_t maxPending = std::min(bufferCount, workers_->get_thread_count());
                         futures.reserve(maxPending);
                         try
                         {
@@ -937,35 +913,17 @@ public:
                                 for (uintptr_t pos = rstart; pos < rend; pos += blockSize)
                                 {
                                     futures.push_back(workers_->submit_task(
-                                        [this, &bufs, &idx, pos, chunk = std::min(static_cast<size_t>(rend - pos), blockSize), file = merged.get(), &mergedMtx, &collectionStatus]
+                                        [this, &buffers, pos, chunk = std::min(static_cast<size_t>(rend - pos), blockSize), file = merged.get(), &mergedMtx, &collectionStatus]
                                         {
                                             std::vector<PtrData> blockPointers;
                                             blockPointers.reserve(chunk / sizeof(uintptr_t));
                                             {
-                                                char *buffer;
-                                                {
-                                                    std::unique_lock lock(block_mtx_);
-                                                    block_cv_.wait(lock, [&idx] { return idx >= 0; });
-                                                    buffer = bufs[idx--];
-                                                }
-                                                struct BufferGuard
-                                                {
-                                                    PointerManager &owner;
-                                                    std::vector<char *> &buffers;
-                                                    int &index;
-                                                    char *buffer;
-                                                    ~BufferGuard()
-                                                    {
-                                                        std::lock_guard lock(owner.block_mtx_);
-                                                        buffers[++index] = buffer;
-                                                        owner.block_cv_.notify_one();
-                                                    }
-                                                } guard{*this, bufs, idx, buffer};
+                                                auto buffer = buffers.acquire();
 
                                                 for (size_t cursor = 0; cursor < chunk;)
                                                 {
                                                     const size_t request = std::min(static_cast<size_t>(PAGE_SIZE), chunk - cursor);
-                                                    const int readStatus = dr->Read(pos + cursor, buffer, request);
+                                                    const int readStatus = dr->Read(pos + cursor, buffer.data(), request);
                                                     if (readStatus != static_cast<int>(request))
                                                     {
                                                         int expected = 0;
@@ -974,9 +932,8 @@ public:
                                                     }
                                                     for (size_t index = 0; index < request / sizeof(uintptr_t); ++index)
                                                     {
-                                                        const uintptr_t value = MemUtils::Normalize(reinterpret_cast<const uintptr_t *>(buffer)[index]);
-                                                        const auto region = std::upper_bound(regions_.begin(), regions_.end(), value, [](uintptr_t address, const auto &range) { return address < range.second; });
-                                                        if (region != regions_.end() && value >= region->first) blockPointers.emplace_back(pos + cursor + index * sizeof(uintptr_t), value);
+                                                        const uintptr_t value = MemUtils::Normalize(reinterpret_cast<const uintptr_t *>(buffer.data())[index]);
+                                                        if (Intervals::Contains(regions_, value)) blockPointers.emplace_back(pos + cursor + index * sizeof(uintptr_t), value);
                                                     }
                                                     cursor += request;
                                                 }
@@ -1199,7 +1156,7 @@ public:
                             for (size_t j = 0; j < treeContents[i].size(); j++)
                             {
                                 const auto &node = *treeContents[i][j];
-                                for (uint32_t child = node.start; child < node.end; ++child) cc[j] = SaturatingAdd(cc[j], treeCounts[i - 1][child]);
+                                for (uint32_t child = node.start; child < node.end; ++child) cc[j] = std::add_sat(cc[j], treeCounts[i - 1][child]);
                             }
                         }
 
@@ -1211,7 +1168,7 @@ public:
                                 {
                                     const auto &counts = treeCounts[r.level - 1];
                                     if (v.start >= v.end || v.end > counts.size()) continue;
-                                    for (uint32_t child = v.start; child < v.end; ++child) totalChains = SaturatingAdd(totalChains, counts[child]);
+                                    for (uint32_t child = v.start; child < v.end; ++child) totalChains = std::add_sat(totalChains, counts[child]);
                                 }
                             }
                         }
@@ -1330,9 +1287,8 @@ private:
 
     static RootIdentity MakeRootIdentity(const BinSym &sym, const PtrDir &root)
     {
-        const uint64_t base = sym.sourceMode == static_cast<uint8_t>(BaseMode::Manual) ? sym.manualBase : sym.start;
-        const bool negative = root.address < base;
-        return {sym.sourceMode, sym.sourceMode == 0 ? sym.sourceId : 0, sym.sourceMode == 0 ? std::string(sym.name) : std::string(), sym.sourceMode == 0 ? sym.segment : 0, sym.sourceMode == 0 && sym.isBss, sym.sourceMode == 2 ? sym.arrayIndex : 0, negative, negative ? base - root.address : root.address - base, sym.level};
+        const SignedOffset offset = SignedOffset::Difference(root.address, sym.sourceMode == static_cast<uint8_t>(BaseMode::Manual) ? sym.manualBase : sym.start);
+        return {sym.sourceMode, sym.sourceMode == 0 ? sym.sourceId : 0, sym.sourceMode == 0 ? std::string(sym.name) : std::string(), sym.sourceMode == 0 ? sym.segment : 0, sym.sourceMode == 0 && sym.isBss, sym.sourceMode == 2 ? sym.arrayIndex : 0, offset.negative, offset.magnitude, sym.level};
     }
 
     struct PrunedNode
@@ -1364,8 +1320,8 @@ private:
 
             for (const PtrDir *nodeB : nodesB)
             {
-                if (offset > std::numeric_limits<uint64_t>::max() - nodeB->value) continue;
-                const uint64_t expectedAddress = nodeB->value + offset;
+                uint64_t expectedAddress;
+                if (__builtin_add_overflow(nodeB->value, offset, &expectedAddress)) continue;
 
                 auto it = std::lower_bound(layerB.begin() + nodeB->start, layerB.begin() + nodeB->end, expectedAddress, [](const PtrDir &node, uint64_t address) { return node.address < address; });
                 while (it != layerB.begin() + nodeB->end && it->address == expectedAddress)
@@ -1562,7 +1518,7 @@ public:
                                 for (size_t i = 0; i < GA.levels[level].size(); ++i)
                                 {
                                     const auto &node = GA.levels[level][i];
-                                    for (uint32_t child = node.start; child < node.end; ++child) counts[level][i] = SaturatingAdd(counts[level][i], counts[level - 1][child]);
+                                    for (uint32_t child = node.start; child < node.end; ++child) counts[level][i] = std::add_sat(counts[level][i], counts[level - 1][child]);
                                 }
                             }
 
@@ -1570,7 +1526,7 @@ public:
                             {
                                 const auto &childCounts = counts[block.sym.level - 1];
                                 for (const auto &root : block.roots)
-                                    for (uint32_t child = root.start; child < root.end; ++child) mergedChainCount = SaturatingAdd(mergedChainCount, childCounts[child]);
+                                    for (uint32_t child = root.start; child < root.end; ++child) mergedChainCount = std::add_sat(mergedChainCount, childCounts[child]);
                             }
                         }
                         TempPath mergedFile{"Pointer_Merged.tmp"};
@@ -1703,11 +1659,6 @@ public:
                         writeFormat("%s", "// ========================================\n\n");
 
                         size_t exportedChains = 0;
-                        struct SignedOffset
-                        {
-                            bool negative;
-                            uint64_t magnitude;
-                        };
                         std::array<SignedOffset, 16> offsets{};
                         size_t offsetCount = 0;
                         std::string currentBasePrefix;
@@ -1728,7 +1679,7 @@ public:
                             {
                                 // load 已验证图深度不超过 offsets 容量及每层孩子区间。
                                 const auto &child = graph.levels[currentLevel][i];
-                                offsets[offsetCount++] = child.address < node.value ? SignedOffset{true, node.value - child.address} : SignedOffset{false, child.address - node.value};
+                                offsets[offsetCount++] = SignedOffset::Difference(child.address, node.value);
                                 dfs(currentLevel - 1, child);
                                 --offsetCount;
                             }
@@ -1756,9 +1707,8 @@ public:
 
                             for (const auto &root : block.roots)
                             {
-                                const bool negative = root.address < baseAddress;
-                                const uint64_t magnitude = negative ? baseAddress - root.address : root.address - baseAddress;
-                                currentBasePrefix = std::format("[{} {} 0x{:X}]", baseText, negative ? "-" : "+", magnitude);
+                                const SignedOffset offset = SignedOffset::Difference(root.address, baseAddress);
+                                currentBasePrefix = std::format("[{} {} 0x{:X}]", baseText, offset.negative ? "-" : "+", offset.magnitude);
                                 offsetCount = 0;
                                 dfs(block.sym.level - 1, root);
                             }

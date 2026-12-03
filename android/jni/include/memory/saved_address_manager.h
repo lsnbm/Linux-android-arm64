@@ -247,7 +247,6 @@ public:
 
     int applyOffset(uintptr_t offset, bool negative)
     {
-        int status = 0;
         std::lock_guard targetLock(Config::TargetMutex);
         std::lock_guard lock(mutex_);
         Items shifted;
@@ -255,21 +254,18 @@ public:
         std::list<LockItem> shiftedLocks;
         for (const auto &item : items_)
         {
-            if (negative ? item.address < offset : item.address > std::numeric_limits<uintptr_t>::max() - offset) continue;
-            const uintptr_t address = negative ? item.address - offset : item.address + offset;
-            Item shiftedItem = item;
-            shiftedItem.address = address;
-            shifted.push_back(shiftedItem);
-            if (find(item.address) != locks_.end())
-            {
-                std::string value = readValue(shiftedItem);
-                if (value.empty() || value == "??") return status = -EIO;
-                shiftedLocks.push_back({address, item.type, item.kind, std::move(value)});
-            }
+            uintptr_t address;
+            if (negative ? __builtin_sub_overflow(item.address, offset, &address) : __builtin_add_overflow(item.address, offset, &address)) continue;
+            shifted.push_back(item);
+            shifted.back().address = address;
+            if (find(item.address) == locks_.end()) continue;
+            std::string value = readValue(shifted.back());
+            if (value.empty() || value == "??") return -EIO;
+            shiftedLocks.push_back({address, item.type, item.kind, std::move(value)});
         }
         items_.swap(shifted);
         locks_.swap(shiftedLocks);
-        return status;
+        return 0;
     }
 
     ItemStates snapshotStates() const

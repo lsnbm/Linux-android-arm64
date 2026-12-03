@@ -1,4 +1,5 @@
 #pragma once
+#include "common/math/signed_offset.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -291,15 +292,8 @@ namespace MemUtils
         return status;
     }
 
-    // ── HEX 偏移解析 ──
-    struct OffsetParseResult
-    {
-        uintptr_t offset;
-        bool negative;
-    };
-
     // 解析形如 ±0xNN 的偏移文本。
-    inline std::optional<OffsetParseResult> ParseHexOffset(std::string_view str)
+    inline std::optional<SignedOffset> ParseHexOffset(std::string_view str)
     {
         if (str.empty()) return std::nullopt;
 
@@ -325,7 +319,7 @@ namespace MemUtils
 
         const auto offset = ParseUInt64(str, 16);
         if (!offset.has_value()) return std::nullopt;
-        return OffsetParseResult{static_cast<uintptr_t>(*offset), negative};
+        return SignedOffset{negative, *offset};
     }
 
 } // namespace MemUtils

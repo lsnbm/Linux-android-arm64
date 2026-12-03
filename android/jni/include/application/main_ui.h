@@ -289,7 +289,7 @@ class MainUI
         {
             auto parsed = MemUtils::ParseUInt64(valueStr, 16);
             if (!parsed) return status = -EINVAL;
-            status = gMemScanner->startAsync<int64_t>(pid, static_cast<int64_t>(MemUtils::Normalize(static_cast<uintptr_t>(*parsed))), Types::DataType::I64, mode, isFirst, int64_t{}, {}, MemUtils::FloatRounding::Rounded, alignment);
+            status = gMemScanner->startAsync<int64_t>(pid, static_cast<int64_t>(MemUtils::Normalize(static_cast<uintptr_t>(*parsed))), Types::DataType::I64, mode, isFirst, int64_t{}, {}, FloatRounding::Rounded, alignment);
         }
         else if (mode == Types::FuzzyMode::String)
         {
@@ -306,7 +306,7 @@ class MainUI
                                                int status = 0;
                                                if (mode == Types::FuzzyMode::Unknown || (mode >= Types::FuzzyMode::Increased && mode <= Types::FuzzyMode::Unchanged))
                                                {
-                                                   status = gMemScanner->startAsync<T>(pid, T{}, type, mode, isFirst, T{}, {}, MemUtils::FloatRounding::Rounded, alignment);
+                                                   status = gMemScanner->startAsync<T>(pid, T{}, type, mode, isFirst, T{}, {}, FloatRounding::Rounded, alignment);
                                                }
                                                else if (mode == Types::FuzzyMode::Range)
                                                {
@@ -315,13 +315,13 @@ class MainUI
                                                    const auto minValue = MemUtils::ParseScanValue<T>(valueStr.substr(0, pos));
                                                    const auto maxValue = MemUtils::ParseScanValue<T>(valueStr.substr(pos + 1));
                                                    if (!minValue || !maxValue) return status = -EINVAL;
-                                                   status = gMemScanner->startAsync<T>(pid, *minValue, type, mode, isFirst, *maxValue, {}, MemUtils::FloatRounding::Rounded, alignment);
+                                                   status = gMemScanner->startAsync<T>(pid, *minValue, type, mode, isFirst, *maxValue, {}, FloatRounding::Rounded, alignment);
                                                }
                                                else
                                                {
                                                    const auto value = MemUtils::ParseScanValue<T>(valueStr);
                                                    if (!value) return status = -EINVAL;
-                                                   status = gMemScanner->startAsync<T>(pid, *value, type, mode, isFirst, T{}, valueStr, static_cast<MemUtils::FloatRounding>(scanParams_.floatRounding), alignment);
+                                                   status = gMemScanner->startAsync<T>(pid, *value, type, mode, isFirst, T{}, valueStr, static_cast<FloatRounding>(scanParams_.floatRounding), alignment);
                                                }
                                                return status;
                                            });
@@ -771,7 +771,7 @@ public:
                                            ImGui::SameLine();
                                            if (gFloatingKeyboard->ActionButton("偏移全部", {S(90), S(36)}, buf_.savedOffset, "偏移量(Hex,可负)", Colors::BTN_ORANGE) && buf_.savedOffset[0])
                                            {
-                                                if (const auto offset = MemUtils::ParseHexOffset(buf_.savedOffset)) lastStatus_ = gSavedAddresses->applyOffset(offset->offset, offset->negative);
+                                                if (const auto offset = MemUtils::ParseHexOffset(buf_.savedOffset)) lastStatus_ = gSavedAddresses->applyOffset(offset->magnitude, offset->negative);
                                                buf_.savedOffset[0] = 0;
                                                savedParams_.page = 0;
                                                state_.savedScrollIdx = 0;

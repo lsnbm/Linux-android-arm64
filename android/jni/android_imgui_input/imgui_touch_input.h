@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../logger/logger.h"
+#include "common/math/geometry2d.h"
 #include "imgui/imgui.h"
 #include <algorithm>
 #include <array>
@@ -63,7 +64,7 @@ class TouchInput
     struct Contact
     {
         int slot;
-        ImVec2 pos;
+        Vector2 pos;
     };
     std::vector<Contact> reported; // 最后一次完整 SYN_REPORT，归一化坐标，受 mutex 保护。
     std::vector<Contact> frame;    // 渲染线程在 NewFrame 之前锁存的屏幕坐标。
@@ -76,21 +77,6 @@ class TouchInput
     static bool hasBit(int bit, const uint8_t *bits)
     {
         return (bits[bit / 8] & (1u << (bit % 8))) != 0;
-    }
-
-    static ImVec2 screenPosition(ImVec2 p, int width, int height, int rotation)
-    {
-        switch (rotation)
-        {
-        case 1:
-            return {p.y * width, (1 - p.x) * height};
-        case 2:
-            return {(1 - p.x) * width, (1 - p.y) * height};
-        case 3:
-            return {(1 - p.y) * width, p.x * height};
-        default:
-            return {p.x * width, p.y * height};
-        }
     }
 
     static void ReadEvents(std::stop_token stop, TouchInput *self, int input, int minX, int minY, double dx, double dy, std::vector<Slot> slots, std::vector<Contact> contacts)
@@ -165,7 +151,7 @@ class TouchInput
                 const bool down = !self->reported.empty();
                 if (down) // 菜单只收到一个主指针，其他手指只用于调试绘制。
                 {
-                    const auto p = screenPosition(self->reported.front().pos, self->width, self->height, self->rotation);
+                    const auto p = NormalizedToScreen(self->reported.front().pos, self->width, self->height, -self->rotation);
                     const int px = static_cast<int>(p.x), py = static_cast<int>(p.y);
                     if (resync || !wasDown || px != lastX || py != lastY) self->pending[self->count++] = {Event::Position, px, py};
                     lastX = px;
@@ -320,7 +306,7 @@ public:
         }
         for (auto &point : points)
         {
-            const auto p = screenPosition({point.x, point.y}, w, h, orientation);
+            const auto p = NormalizedToScreen({point.x, point.y}, w, h, -orientation);
             point.x = p.x;
             point.y = p.y;
         }
@@ -357,7 +343,7 @@ public:
             std::copy_n(pending.begin(), eventCount, dispatch.begin());
             count = 0;
         }
-        for (auto &contact : frame) contact.pos = screenPosition(contact.pos, w, h, orientation);
+        for (auto &contact : frame) contact.pos = NormalizedToScreen(contact.pos, w, h, -orientation);
         if (!eventCount) return;
         ImGuiIO &io = ImGui::GetIO();
         io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
@@ -373,14 +359,14 @@ public:
     void drawTouchDebug(ImDrawList &draw, const TouchDebugView &view) const
     {
         bool hit = false;
-        for (const auto &[slot, p] : frame)
+        for (const auto &[slot, position] : frame)
         {
-            if (view.showRect && p.x >= view.rectMin.x && p.x < view.rectMax.x && p.y >= view.rectMin.y && p.y < view.rectMax.y) hit = true;
+            if (view.showRect && position.x >= view.rectMin.x && position.x < view.rectMax.x && position.y >= view.rectMin.y && position.y < view.rectMax.y) hit = true;
             if (!view.showPoints) continue;
-            draw.AddCircleFilled(p, 15.0f, IM_COL32(255, 0, 0, 200));
+            draw.AddCircleFilled({position.x, position.y}, 15.0f, IM_COL32(255, 0, 0, 200));
             char label[24];
             std::snprintf(label, sizeof(label), "ID:%d", slot);
-            draw.AddText({p.x + 10.0f, p.y}, IM_COL32_WHITE, label);
+            draw.AddText({position.x + 10.0f, position.y}, IM_COL32_WHITE, label);
         }
         if (view.showRect)
         {

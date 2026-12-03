@@ -545,7 +545,7 @@ public:
                 if (valueToken.empty()) return fail("pointer 模式需要 value 参数");
                 const auto parsed = MemUtils::ParseUInt64(valueToken, 16);
                 if (!parsed) return fail("value 参数不是有效的十六进制地址");
-                if (gMemScanner->startAsync<int64_t>(pid, static_cast<int64_t>(MemUtils::Normalize(static_cast<uintptr_t>(*parsed))), Types::DataType::I64, *fuzzyMode, isFirst, int64_t{}, {}, MemUtils::FloatRounding::Rounded, alignment) != 0) return fail("扫描请求被拒绝，请检查任务状态、数据类型和扫描模式");
+                if (gMemScanner->startAsync<int64_t>(pid, static_cast<int64_t>(MemUtils::Normalize(static_cast<uintptr_t>(*parsed))), Types::DataType::I64, *fuzzyMode, isFirst, int64_t{}, {}, FloatRounding::Rounded, alignment) != 0) return fail("扫描请求被拒绝，请检查任务状态、数据类型和扫描模式");
                 return okData(scannerStateJson());
             }
 
@@ -553,11 +553,11 @@ public:
             const std::string rangeToken = optionalString("range_max");
             if (*fuzzyMode == Types::FuzzyMode::Range && rangeToken.empty()) return fail("range 模式需要 range_max 参数");
 
-            MemUtils::FloatRounding rounding = MemUtils::FloatRounding::Rounded;
+            FloatRounding rounding = FloatRounding::Rounded;
             const std::string roundingToken = toLowerAscii(optionalString("rounding"));
-            if (roundingToken == "truncated") rounding = MemUtils::FloatRounding::Truncated;
-            else if (roundingToken == "extreme") rounding = MemUtils::FloatRounding::Extreme;
-            else if (roundingToken == "exact") rounding = MemUtils::FloatRounding::Exact;
+            if (roundingToken == "truncated") rounding = FloatRounding::Truncated;
+            else if (roundingToken == "extreme") rounding = FloatRounding::Extreme;
+            else if (roundingToken == "exact") rounding = FloatRounding::Exact;
             else if (!roundingToken.empty() && roundingToken != "rounded") return fail("rounding 无效，支持: rounded/truncated/extreme/exact");
 
             return MemUtils::DispatchType(*dataType,
@@ -1059,7 +1059,7 @@ public:
             if (std::holds_alternative<json>(offsetText)) return std::get<json>(offsetText);
             const auto offset = MemUtils::ParseHexOffset(std::get<std::string>(offsetText));
             if (!offset.has_value()) return fail("offset 无效");
-            if (gSavedAddresses->applyOffset(offset->offset, offset->negative) != 0) return fail("偏移后读取锁定值失败");
+            if (gSavedAddresses->applyOffset(offset->magnitude, offset->negative) != 0) return fail("偏移后读取锁定值失败");
             return okData(savedStatesJson());
         }
 

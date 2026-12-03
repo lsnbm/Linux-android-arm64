@@ -1,4 +1,5 @@
 #pragma once
+#include "common/math/decimal_range.h"
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -65,22 +66,7 @@ namespace MemUtils
         return true;
     }
 
-    enum class FloatRounding
-    {
-        Rounded,
-        Truncated,
-        Extreme,
-        Exact
-    };
-
-    struct FloatScanRange
-    {
-        double lower = 0;
-        double upper = 0;
-        bool enabled = false;
-    };
-
-    template <typename T> bool Compare(T value, T target, Types::FuzzyMode mode, T lastValue, T rangeMax = T{}, FloatScanRange floatRange = {})
+    template <typename T> bool Compare(T value, T target, Types::FuzzyMode mode, T lastValue, T rangeMax = T{}, FloatRange floatRange = {})
     {
         using Types::FuzzyMode;
         if (!IsValidFloat(value)) return false;
@@ -112,8 +98,7 @@ namespace MemUtils
         case FuzzyMode::Pointer:
             if constexpr (std::is_integral_v<T>)
             {
-                using Unsigned = std::make_unsigned_t<T>;
-                return Normalize(static_cast<uintptr_t>(static_cast<Unsigned>(value))) == Normalize(static_cast<uintptr_t>(static_cast<Unsigned>(target)));
+                return Normalize(static_cast<uintptr_t>(static_cast<std::make_unsigned_t<T>>(value))) == Normalize(static_cast<uintptr_t>(static_cast<std::make_unsigned_t<T>>(target)));
             }
             return false;
         default:

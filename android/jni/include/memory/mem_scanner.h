@@ -1,5 +1,7 @@
 #pragma once
 #include <memory>
+#include "common/containers/intervals.h"
+#include "common/containers/value_window.h"
 #include "../../driver/driver.h"
 #include "../base/config.h"
 #include "../base/owned_file.h"
@@ -23,32 +25,6 @@ public:
 
 private:
     size_t alignment_ = 1;
-
-    template <typename T> struct ValueWindow
-    {
-        std::vector<uint8_t> combined;
-        std::array<uint8_t, sizeof(T) - 1> tail{};
-        size_t tailSize = 0;
-        uintptr_t previousEnd = 0;
-
-        template <typename Process> void process(uintptr_t address, const uint8_t *buffer, size_t size, size_t alignment, Process &&processValue)
-        {
-            if (address != previousEnd) tailSize = 0;
-            combined.resize(tailSize + size);
-            if (tailSize != 0) std::memcpy(combined.data(), tail.data(), tailSize);
-            std::memcpy(combined.data() + tailSize, buffer, size);
-            const uintptr_t base = address - tailSize;
-            for (size_t offset = (alignment - base % alignment) % alignment; offset + sizeof(T) <= combined.size(); offset += alignment)
-            {
-                T value{};
-                std::memcpy(&value, combined.data() + offset, sizeof(T));
-                processValue(base + offset, value);
-            }
-            tailSize = std::min(sizeof(T) - 1, combined.size());
-            if (tailSize != 0) std::memcpy(tail.data(), combined.data() + combined.size() - tailSize, tailSize);
-            previousEnd = address + size;
-        }
-    };
 
     struct CandidateRecord
     {
@@ -184,21 +160,10 @@ private:
     template <typename Process> void scanMemoryRegions(Process &&process)
     {
         auto regions = dr->GetScanRegions(true);
-        std::erase_if(regions, [](const auto &region) { return region.second <= region.first; });
-        std::sort(regions.begin(), regions.end());
-        size_t write = 0;
-        for (const auto &[start, end] : regions)
-        {
-            if (write == 0 || start > regions[write - 1].second) regions[write++] = {start, end};
-            else regions[write - 1].second = std::max(regions[write - 1].second, end);
-        }
-        regions.resize(write);
+        Intervals::Merge(regions);
         size_t totalBytes = 0;
         for (const auto &[start, end] : regions)
-        {
-            const size_t bytes = static_cast<size_t>(end - start);
-            totalBytes = bytes > std::numeric_limits<size_t>::max() - totalBytes ? std::numeric_limits<size_t>::max() : totalBytes + bytes;
-        }
+            totalBytes = std::add_sat(totalBytes, static_cast<size_t>(end - start));
         size_t completedBytes = 0;
         std::vector<uint8_t> batch(Config::Constants::BATCH_SIZE);
         std::vector<uint8_t> page(Config::Constants::SCAN_BUFFER);
@@ -429,47 +394,16 @@ public:
         alignment_ = 1;
     }
 
-    template <typename T> int startAsync(pid_t pid, T target, Types::DataType dataType, Types::FuzzyMode mode, bool isFirst, T rangeMax = T{}, std::string_view valueText = {}, MemUtils::FloatRounding rounding = MemUtils::FloatRounding::Rounded, size_t alignment = 0)
+    template <typename T> int startAsync(pid_t pid, T target, Types::DataType dataType, Types::FuzzyMode mode, bool isFirst, T rangeMax = T{}, std::string_view valueText = {}, FloatRounding rounding = FloatRounding::Rounded, size_t alignment = 0)
     {
         int status = 0;
-        MemUtils::FloatScanRange floatRange;
+        FloatRange floatRange;
         if constexpr (std::is_floating_point_v<T>)
         {
             if (mode == Types::FuzzyMode::Equal && !valueText.empty())
             {
-                if (!MemUtils::ParseScanValue<T>(valueText))
-                {
-                    status = -EINVAL;
-                    return status;
-                }
-                if (rounding != MemUtils::FloatRounding::Exact && valueText.find_first_of("xXpP") == std::string_view::npos)
-                {
-                    const auto exponentPosition = valueText.find_first_of("eE");
-                    const auto mantissa = valueText.substr(0, exponentPosition);
-                    const auto decimalPosition = mantissa.find('.');
-                    const size_t decimalDigits = decimalPosition == std::string_view::npos ? 0 : mantissa.size() - decimalPosition - 1;
-                    long double exponent = 0;
-                    if (exponentPosition != std::string_view::npos)
-                    {
-                        const std::string exponentText(valueText.substr(exponentPosition + 1));
-                        exponent = std::strtold(exponentText.c_str(), nullptr);
-                    }
-                    const long double step = std::pow(10.0L, exponent - static_cast<long double>(decimalDigits));
-                    if (std::isfinite(step) && step != 0)
-                    {
-                        const long double center = *MemUtils::ParseScanValue<long double>(valueText);
-                        const long double radius = rounding == MemUtils::FloatRounding::Rounded ? step / 2 : step;
-                        const long double lower = rounding == MemUtils::FloatRounding::Truncated ? center : center - radius;
-                        const long double upper = center + radius;
-                        const long double lowest = std::numeric_limits<T>::lowest();
-                        const long double highest = std::numeric_limits<T>::max();
-                        T first = static_cast<T>(std::clamp(lower, lowest, highest));
-                        T last = static_cast<T>(std::clamp(upper, lowest, highest));
-                        if (static_cast<long double>(first) < lower) first = std::nextafter(first, std::numeric_limits<T>::infinity());
-                        if (static_cast<long double>(last) > upper || (rounding != MemUtils::FloatRounding::Extreme && static_cast<long double>(last) == upper)) last = std::nextafter(last, -std::numeric_limits<T>::infinity());
-                        floatRange = {static_cast<double>(first), static_cast<double>(last), true};
-                    }
-                }
+                if (!MemUtils::ParseScanValue<T>(valueText)) return -EINVAL;
+                floatRange = MakeFloatRange<T>(*MemUtils::ParseScanValue<long double>(valueText), DecimalStep(valueText), rounding);
             }
         }
         std::lock_guard targetLock(Config::TargetMutex);
