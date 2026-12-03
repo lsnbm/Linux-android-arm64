@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include <future>
+#include <numeric>
 #include <span>
 #include "../base/memory_utils.h"
 #include "../architecture/disassembler.h"
@@ -186,35 +187,23 @@ public:
     // 按指定方向应用无符号字节偏移。
     int applyOffset(uintptr_t offset, bool negative)
     {
-        int status = 0;
-        if (negative) base_ = base_ < offset ? 0 : base_ - offset;
-        else base_ = offset > std::numeric_limits<uintptr_t>::max() - base_ ? std::numeric_limits<uintptr_t>::max() : base_ + offset;
+        base_ = negative ? std::sub_sat(base_, offset) : std::add_sat(base_, offset);
         if (format_ == Types::ViewFormat::Disasm) base_ &= ~static_cast<uintptr_t>(3);
-        status = refresh();
-        return status;
+        return refresh();
     }
 
     // 按有符号字节偏移调整当前浏览基址。
     int applyOffset(int64_t offset)
     {
-        int status = 0;
-        const auto magnitude = offset < 0 ? static_cast<uint64_t>(-(offset + 1)) + 1 : static_cast<uint64_t>(offset);
-        status = applyOffset(static_cast<uintptr_t>(magnitude), offset < 0);
-        return status;
+        const SignedOffset parsed = SignedOffset::FromSigned(offset);
+        return applyOffset(parsed.magnitude, parsed.negative);
     }
 
     // 解析偏移字符串后调整当前浏览基址。
     int applyOffset(std::string_view offsetStr)
     {
-        int status = 0;
-        auto result = MemUtils::ParseHexOffset(offsetStr);
-        if (!result)
-        {
-            status = -EINVAL;
-            return status;
-        }
-        status = applyOffset(result->offset, result->negative);
-        return status;
+        const auto result = MemUtils::ParseHexOffset(offsetStr);
+        return result ? applyOffset(result->magnitude, result->negative) : -EINVAL;
     }
 };
 

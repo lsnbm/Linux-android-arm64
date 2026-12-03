@@ -1,25 +1,18 @@
 #pragma once
+#include "common/containers/byte_pattern.h"
 #include "../base/memory_utils.h"
 #include "../base/owned_fd.h"
 #include "../base/owned_file.h"
-#include <cctype>
 #include <cinttypes>
 #include <fstream>
 #include <ostream>
 #include <print>
-#include <sstream>
 
 namespace SignatureScanner
 {
     inline constexpr int SIG_MAX_RANGE = 1200;
     inline constexpr size_t SIG_BUFFER_SIZE = 0x8000;
     inline constexpr const char *SIG_DEFAULT_FILE = "Signature.txt";
-
-    struct SigElement
-    {
-        std::vector<uint8_t> bytes;
-        std::vector<bool> mask;
-    };
 
     struct SigFilterResult
     {
@@ -44,85 +37,28 @@ namespace SignatureScanner
             return std::string("/data/akernel/") + std::string(path);
         }
 
-        std::string FormatSignature(const SigElement &sig)
-        {
-            std::string result;
-            result.reserve(sig.bytes.size() * 4);
-            for (size_t i = 0; i < sig.bytes.size(); ++i)
-            {
-                if (i > 0) result += ' ';
-                if (!sig.mask[i]) result += "??";
-                else std::format_to(std::back_inserter(result), "{:02X}h", sig.bytes[i]);
-            }
-            return result;
-        }
-
-        SigElement ParseSignature(std::string_view text)
-        {
-            SigElement sig;
-            std::istringstream iss{std::string{text}};
-            std::string token;
-
-            while (iss >> token)
-            {
-                if (token == "??" || token == "?")
-                {
-                    sig.bytes.push_back(0);
-                    sig.mask.push_back(false);
-                }
-                else
-                {
-                    std::string_view hex(token);
-                    if (!hex.empty() && std::tolower(static_cast<unsigned char>(hex.back())) == 'h') hex.remove_suffix(1);
-
-                    unsigned val = 0;
-                    auto [ptr, ec] = std::from_chars(hex.data(), hex.data() + hex.size(), val, 16);
-                    if (ec == std::errc() && ptr == hex.data() + hex.size() && val <= 0xFF)
-                    {
-                        sig.bytes.push_back(static_cast<uint8_t>(val));
-                        sig.mask.push_back(true);
-                    }
-                    else
-                    {
-                        LS_LOGE_TAG_FMT("Signature", "无法解析: '{}'", token);
-                        return {};
-                    }
-                }
-            }
-            return sig;
-        }
-
-        std::vector<uintptr_t> ScanCore(const SigElement &sig, int rangeOffset)
+        std::vector<uintptr_t> ScanCore(const BytePattern &sig, int rangeOffset)
         {
             std::vector<uintptr_t> matches;
-            if (sig.bytes.empty() || sig.bytes.size() > SIG_BUFFER_SIZE) return matches;
+            if (sig.size() > SIG_BUFFER_SIZE) return matches;
 
-            const size_t sigSize = sig.bytes.size();
             std::vector<uint8_t> buffer(SIG_BUFFER_SIZE);
-            const size_t step = SIG_BUFFER_SIZE - sigSize + 1;
+            const size_t step = SIG_BUFFER_SIZE - sig.size() + 1;
 
             for (const auto &[rStart, rEnd] : dr->GetScanRegions())
             {
-                if (rEnd - rStart < sigSize) continue;
+                if (rEnd <= rStart || rEnd - rStart < sig.size()) continue;
 
-                for (uintptr_t addr = rStart; addr <= rEnd - sigSize; addr += step)
+                for (uintptr_t addr = rStart; addr <= rEnd - sig.size(); addr += step)
                 {
-                    size_t readSize = std::min(static_cast<size_t>(rEnd - addr), SIG_BUFFER_SIZE);
+                    const size_t readSize = std::min(static_cast<size_t>(rEnd - addr), SIG_BUFFER_SIZE);
                     if (dr->Read(addr, buffer.data(), readSize) != static_cast<int>(readSize)) continue;
 
-                    size_t searchEnd = readSize - sigSize;
-                    for (size_t off = 0; off <= searchEnd; ++off)
+                    size_t offset = 0;
+                    while (const auto match = sig.find({buffer.data(), readSize}, offset))
                     {
-                        bool matched = true;
-                        for (size_t i = 0; i < sigSize; ++i)
-                        {
-                            if (sig.mask[i] && buffer[off + i] != sig.bytes[i])
-                            {
-                                matched = false;
-                                break;
-                            }
-                        }
-                        if (matched) matches.push_back(addr + off + rangeOffset);
+                        matches.push_back(addr + *match + rangeOffset);
+                        offset = *match + 1;
                     }
                 }
             }
@@ -175,7 +111,7 @@ namespace SignatureScanner
             return status;
         }
 
-        int WriteSigFile(const char *filename, uintptr_t addr, int range, const SigElement &sig)
+        int WriteSigFile(const char *filename, uintptr_t addr, int range, const BytePattern &sig)
         {
             int status = 0;
             for (std::string path = NormalizeSigFileName(filename);; path = ResolveSigPath(path))
@@ -194,7 +130,7 @@ namespace SignatureScanner
                 if (file)
                 {
                     fd.release();
-                    if (std::fprintf(file.get(), "目标地址: 0x%" PRIXPTR "\n范围: %d\n总字节: %zu\n特征码: %s\n", addr, range, sig.bytes.size(), FormatSignature(sig).c_str()) < 0)
+                    if (std::fprintf(file.get(), "目标地址: 0x%" PRIXPTR "\n范围: %d\n总字节: %zu\n特征码: %s\n", addr, range, sig.size(), sig.format().c_str()) < 0)
                         status = errno ? -errno : -EIO;
                     if (fclose(file.release()) != 0 && status == 0) status = errno ? -errno : -EIO;
                     if (status == 0 && rename(temporary.path.c_str(), path.c_str()) != 0) status = -errno;
@@ -223,28 +159,23 @@ namespace SignatureScanner
             return status;
         }
 
-        size_t totalSize = static_cast<size_t>(range) * 2;
-        SigElement sig;
-        sig.bytes.resize(totalSize);
-
-        status = dr->Read(addr - range, sig.bytes.data(), totalSize);
-        if (status != static_cast<int>(totalSize))
+        std::vector<uint8_t> bytes(static_cast<size_t>(range) * 2);
+        status = dr->Read(addr - range, bytes.data(), bytes.size());
+        if (status != static_cast<int>(bytes.size()))
         {
             if (status >= 0) status = -EIO;
             LS_LOGE_TAG_FMT("Signature", "读取失败: 0x{:X}", addr - range);
             return status;
         }
 
-        sig.mask.assign(totalSize, true);
-
-        status = WriteSigFile(filename, addr, range, sig);
+        status = WriteSigFile(filename, addr, range, BytePattern(bytes));
         if (status != 0)
         {
             LS_LOGE_TAG_FMT("Signature", "写文件失败: {}", filename);
             return status;
         }
 
-        LS_LOGI_TAG_FMT("Signature", "生成完成: 地址=0x{:X} 范围=±{} 字节={}", addr, range, totalSize);
+        LS_LOGI_TAG_FMT("Signature", "生成完成: 地址=0x{:X} 范围=±{} 字节={}", addr, range, bytes.size());
         return status;
     }
 
@@ -260,8 +191,8 @@ namespace SignatureScanner
             return result;
         }
 
-        SigElement oldSig = ParseSignature(oldSigText);
-        if (oldSig.bytes.empty())
+        auto sig = BytePattern::Parse(oldSigText);
+        if (!sig)
         {
             LS_LOGE_TAG("Signature", "特征码解析失败");
             return result;
@@ -273,35 +204,19 @@ namespace SignatureScanner
             return result;
         }
 
-        size_t totalSize = static_cast<size_t>(range) * 2;
-        std::vector<uint8_t> curData(totalSize);
-
-        if (dr->Read(addr - range, curData.data(), totalSize) != static_cast<int>(totalSize))
+        std::vector<uint8_t> curData(static_cast<size_t>(range) * 2);
+        if (dr->Read(addr - range, curData.data(), curData.size()) != static_cast<int>(curData.size()))
         {
             LS_LOGE_TAG_FMT("Signature", "过滤读取失败: 0x{:X}", addr - range);
             return result;
         }
 
-        size_t cmpSize = std::min(oldSig.bytes.size(), curData.size());
-        SigElement newSig;
-        newSig.bytes.resize(cmpSize);
-        newSig.mask.resize(cmpSize);
-        result.totalCount = static_cast<int>(cmpSize);
+        result.changedCount = static_cast<int>(sig->retainMatching(curData));
+        result.totalCount = static_cast<int>(sig->size());
+        result.oldSignature = std::move(oldSigText);
+        result.newSignature = sig->format();
 
-        for (size_t i = 0; i < cmpSize; ++i)
-        {
-            if (oldSig.mask[i] && oldSig.bytes[i] == curData[i])
-            {
-                newSig.bytes[i] = curData[i];
-                newSig.mask[i] = true;
-            }
-            else if (oldSig.mask[i]) ++result.changedCount;
-        }
-
-        result.oldSignature = oldSigText;
-        result.newSignature = FormatSignature(newSig);
-
-        if (WriteSigFile(filename, addr, range, newSig) != 0)
+        if (WriteSigFile(filename, addr, range, *sig) != 0)
         {
             LS_LOGE_TAG_FMT("Signature", "过滤结果写文件失败: {}", filename);
             return result;
@@ -314,15 +229,15 @@ namespace SignatureScanner
 
     inline std::vector<uintptr_t> ScanSignature(const char *pattern, int range = 0)
     {
-        SigElement sig = ParseSignature(pattern);
-        if (sig.bytes.empty())
+        const auto sig = BytePattern::Parse(pattern);
+        if (!sig)
         {
             LS_LOGE_TAG("Signature", "扫描特征码解析失败");
             return {};
         }
 
-        LS_LOGI_TAG_FMT("Signature", "开始扫描: 长度={} 偏移={}", sig.bytes.size(), range);
-        auto matches = ScanCore(sig, range);
+        LS_LOGI_TAG_FMT("Signature", "开始扫描: 长度={} 偏移={}", sig->size(), range);
+        auto matches = ScanCore(*sig, range);
         LS_LOGI_TAG_FMT("Signature", "扫描完成: 找到 {} 个匹配", matches.size());
         return matches;
     }
@@ -337,11 +252,11 @@ namespace SignatureScanner
             return {};
         }
 
-        SigElement sig = ParseSignature(sigText);
-        if (sig.bytes.empty()) return {};
+        const auto sig = BytePattern::Parse(sigText);
+        if (!sig) return {};
 
-        LS_LOGI_TAG_FMT("Signature", "开始文件扫描: 长度={} 范围偏移={}", sig.bytes.size(), range);
-        auto matches = ScanCore(sig, range);
+        LS_LOGI_TAG_FMT("Signature", "开始文件扫描: 长度={} 范围偏移={}", sig->size(), range);
+        auto matches = ScanCore(*sig, range);
         LS_LOGI_TAG_FMT("Signature", "文件扫描完成: 找到 {} 个匹配", matches.size());
 
         const std::string outPath = ResolveSigPath(NormalizeSigFileName(filename));
