@@ -21,6 +21,8 @@ Android/Kernel/android/jni/
 	|   |-- vector.h
 	|   |-- transform.h
 	|   `-- projection.h
+	|-- process/
+	|   `-- arm64_remote_call.h
 	`-- text/
 		`-- utf.h
 ```
@@ -31,11 +33,12 @@ Android/Kernel/android/jni/
 | --- | --- | --- |
 | `containers/` | 通用数据结构、容器及其算法，以及内部同步与内存回收实现；不包含业务采集或驱动控制 | 原子值容器、固定缓冲池、字节掩码模式、区间合并查询、跨块值遍历窗口 |
 | `math/` | 数学类型及算法；只接收计算参数，不读取游戏内存或依赖绘图库 | 向量、四元数、TRS、投影、二维仿射变换、浮点区间、符号幅值偏移 |
+| `process/` | 不依赖具体项目的进程与线程操作机制；目标选择、地址和业务策略由调用方提供 | `arm64_remote_call.h`：ARM64 `call` 远程调用、线程选择及调用栈保护 |
 | `text/` | 通用文本与字符编码处理；不包含项目文案、名称数据库或业务解析规则 | `utf.h`：UTF-16 转 UTF-8，支持代理对，孤立代理项替换为 U+FFFD |
 
 - `common/` 根目录放目录说明，代码按职责放入对应子目录；不放入共享 `jni/include/`。
 - 新增实现优先归入已有类别；确有新的通用职责时，再新增同级目录并更新本说明。紧密相关的类型与算法放在一起，不为每个小函数单独建目录或文件。
-- 项目 SDK 的内存布局、偏移、业务数据读取、断点控制及绘制逻辑留在项目侧。比如包含业务填充和偏移的 `MinimalViewInfo` 留在项目 SDK，通用投影只接收位置、旋转和水平 FOV。
+- 项目 SDK 的内存布局、偏移、业务数据读取、目标线程选择、业务断点位置及绘制逻辑留在项目侧。不依赖业务的通用进程调用机制可放入 `process/`。比如包含业务填充和偏移的 `MinimalViewInfo` 留在项目 SDK，通用投影只接收位置、旋转和水平 FOV。
 - 公共代码不反向包含项目头文件；各项目直接引用公共实现，不保留重复副本或仅转发包含的包装头文件。
 
 数学实现保留必要的尺寸、偏移和对齐断言。投影的矩阵排列、坐标轴、角度单位和裁剪约定见函数注释；AArch64 使用 NEON，其他平台使用标量融合乘加。
@@ -54,6 +57,41 @@ Android/Kernel/android/jni/
 
 `SignedOffset` 分开保存符号和 `uint64_t` 幅值；`Difference` 计算两个无符号数之差，`FromSigned` 拆分有符号整数，均覆盖完整输入范围。
 
+## ARM64 远程调用
+
+`common/process/arm64_remote_call.h` 提供 ARM64 远程函数调用。调用方只需提供目标进程 TGID、被调用函数地址、可选的安全触发函数地址和寄存器参数。
+
+### 在项目中引用
+
+将共享 JNI 根目录 `Android/Kernel/android/jni` 加入项目 include path。`ndk-build` 项目在 `Android.mk` 中配置该目录，然后在源码中引用头文件：
+
+```make
+LOCAL_C_INCLUDES += $(COMMON_JNI_ROOT)
+```
+
+```cpp
+#include "common/process/arm64_remote_call.h"
+```
+
+`COMMON_JNI_ROOT` 指向共享 JNI 根目录；新项目按自身目录结构设置该路径即可。
+
+### 唯一调用接口
+
+`call` 接收目标进程 TGID、目标函数地址、安全触发函数地址和可变数量的寄存器参数。触发地址为 `0` 时，共享层选择线程并立即调用，优先用硬件断点捕获返回，硬件断点不可用时才回退零地址异常；非零时，共享层只用硬件断点等待目标进程中的线程命中该地址后再调用。
+
+```cpp
+const uint64_t result = remote_call::call(
+	tgid, functionAddress, 0, argument0, argument1);
+```
+
+指定安全触发函数时，共享层只使用硬件断点等待入口：
+
+```cpp
+const uint64_t result = remote_call::call(
+	tgid, functionAddress, triggerAddress, argument0, argument1, argument2);
+```
+
+调用参数为最多八个整数、枚举或指针；调用方负责解析函数/触发地址、准备目标进程中的业务缓冲区，并提供符合目标函数 ABI 的参数。共享层只通过 `call` 执行指定函数，内部负责选择线程、附加与暂停、触发/返回捕获、寄存器和调用栈恢复以及分离。共享层不提供地址解析或业务数据缓冲接口。
 ## 引用方式
 
 项目将共享 JNI 根目录加入包含路径，按职责直接引用，例如：
@@ -68,5 +106,6 @@ Android/Kernel/android/jni/
 #include "common/math/geometry2d.h"
 #include "common/math/projection.h"
 #include "common/math/signed_offset.h"
+#include "common/process/arm64_remote_call.h"
 #include "common/text/utf.h"
 ```
