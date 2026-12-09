@@ -22,13 +22,6 @@ Z：高度
 */
 
 
-struct alignas(16) FMatrix
-{
-    float M[4][4];
-};
-
-static_assert(sizeof(FMatrix) == 0x40 && alignof(FMatrix) == 16);
-
 // 行向量 [x,y,z,1] 乘矩阵，NDC 的 Y 轴向上，屏幕原点在左上角。
 // W < 0.001 时返回 {-9999,-9999}；不裁剪屏幕边界。
 inline Vector2 WorldToScreen_Matrix(const Vector3 &WorldPos, const FMatrix &Matrix, int ScreenWidth, int ScreenHeight)

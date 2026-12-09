@@ -31,25 +31,20 @@ rw-p (读写) 段:
 760264a000
 7602780000
 7602784000
-Modifier's View :
-[0] -> 7600ef1000 (第一个 r-xp)
-[1] -> 760277c000 (第二个 r-xp)
-[2] -> 7583e30000 (第一个 r--p)
-[3] -> 7600a50000 (第二个 r--p)
-[4] -> 76025d4000 (第一个 rw-p)
-[5] -> 760264a000 (第二个 rw-p)
+Modifier's View（仅示意最终保留区段的编号顺序）:
+[0] -> 7583e30000 (第一个 r--p)
+[1] -> 7600a50000 (第二个 r--p)
+[2] -> 7600ef1000 (第一个 r-xp)
+[3] -> 76025d4000 (第一个 rw-p)
+[4] -> 760264a000 (第二个 rw-p)
+[5] -> 760277c000 (第二个 r-xp)
 [6] -> 7602780000 (第三个 rw-p)
 [7] -> 7602784000 (第四个 rw-p)
 规则如下：
-优先级分组: 将所有内存段按权限分为三组，并按固定的优先级顺序排列它们。
-最高优先级: r-xp (可执行)
-中等优先级: r--p (只读)
-最低优先级: rw-p (可读写)
-组内排序 : 在每一个权限组内部，所有的段都严格按照内存地址从低到高进行排序。
-展平为最终列表 : 将这三个排好序的组按优先级顺序拼接成一个大的虚拟列表，然后呈现。
-先放所有排好序的 r-xp 段。
-然后紧接着放所有排好序的 r--p 段。
-最后放所有排好序的 rw-p 段。
+地址排序: 普通文件模块的区段按虚拟起始地址从低到高排序，不按权限分组。
+区段合并: 模块主体筛选后，仅合并首尾相连且分类标签一致的区段。
+最终编号: 合并后的非 BSS 段按地址顺序编号为 0, 1, 2, 3...。
+BSS 保留 index=-1，不占用普通段编号。
 
 */
 
@@ -414,10 +409,11 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int virtual_memory_enum(pid_t
         应对极端的乱序映射干扰。
 
     步骤 2：改进版体积聚类 (寻找生命主干)
-        ARM64 寻址限制要求真实 .so 内存紧凑相连。遍历碎片，相邻块缝隙超过
+        遍历碎片，相邻块缝隙超过
         16MB (0x1000000) 即视为"内存断层"，划分不同群落。
         累加每个群落的真实映射体积（严防重叠映射导致体积虚高），
-        体积最大的群落即为真实的 .so 本体。
+        优先选择含执行段的群落，再比较映射体积。
+        否则多份相邻的完整只读副本会因总体积更大而抢占模块基址。
 
     步骤 3：物理抹杀假诱饵 + BSS 豁免保留
         锁定真实本体的 [best_base, best_end] 范围，剔除范围外的假诱饵碎片。
@@ -426,22 +422,20 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int virtual_memory_enum(pid_t
         就视为合法的本体尾部延伸，保留并动态扩展 best_end。
         这直接解决了 反调试程序 将 BSS 权限设为 -w-p 后尾部被误杀的问题。
 
-    步骤 4：严谨拓扑标记 (破解权限篡改)
-        寻找天然的"防波堤"：向后扫描找到第一个"纯原生数据段 (有W无X)"。
-        在 Header 和第一个数据段之间的所有碎片，无论现在权限是 RO 还是 RWX，
-        物理拓扑上必定属于"核心代码段"，强制内部标签重置为 0(RX)。
-        跨过数据段后恢复原生判定，不越界吞噬。
+    步骤 4：按当前权限标记
+        含 X 的碎片归入代码，含 W 且无 X 的碎片归入数据，其余归入只读段。
+        不将首个可写数据段之前的 RO 碎片强制归入代码，避免吞掉 RELRO。
         内部临时标签约定：1=RO(头部), 0=RX(代码), 2=RW(数据), -1=BSS(保持不变)
 
     步骤 5：强制规范化 prot (消除权限污染)
         反调试程序的 RWX hook 页在步骤 4 中已被正确归入代码段（index=0），
         但其 W 位仍残留在 prot 字段中。
-        此步骤根据步骤 4 确立的权威拓扑标签，强制覆写每个碎片的 prot：
+        此步骤根据步骤 4 的分类标签，强制覆写每个碎片的 prot：
           index=1(Header/RELRO) → prot=1(R)
           index=0(Code)         → prot=5(RX)
           index=2(Data)         → prot=3(RW)
           index=-1(BSS)         → prot=3(RW)
-        彻底断绝 prot 污染，使对外输出的 prot 与原生 ELF 加载完全一致。
+        对外 prot 表示规范化后的段类型，不是当前 VMA 的实际权限。
 
     步骤 6：拉链式缝合 (还原原生边界)
        遍历洗白后的碎片，仅当相邻碎片【首尾绝对相连】且【拓扑标签一致】时，
@@ -452,8 +446,8 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int virtual_memory_enum(pid_t
        给缝合后的完美区段重新发放 0, 1, 2, 3... 的连续 Index，BSS 保留 -1。
 
      【最终】：
-      无论反调试程序怎么切分、放诱饵、异化权限，跑完后，
-      产出结果与干净手机上的原生 ELF 映射 差不多一致。
+        按执行权限和映射体积选择模块主体，合并相邻同类碎片。
+        这是基于 VMA 的启发式归类，还原原生 ELF 的 PT_LOAD 边界。
 
     典型输出（libil2cpp.so，保护环境）：
       seg[0] index=0  prot=1(R)  → PT_LOAD[0] ELF Header
@@ -494,31 +488,36 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int virtual_memory_enum(pid_t
                 m->segs[y + 1] = key;
             }
 
-            /* 步骤 2：体积聚类 (寻找生命主干)  */
+            /* 步骤 2：优先含执行段的聚类，再比较体积 */
             uint64_t current_base = m->segs[0].start;
             uint64_t current_end = m->segs[0].end;
             uint64_t current_volume = m->segs[0].end - m->segs[0].start;
+            bool current_has_exec = (m->segs[0].prot & 4) != 0;
 
             uint64_t max_volume = 0;
             uint64_t best_base = current_base;
             uint64_t best_end = current_end;
+            bool best_has_exec = false;
 
             for (int j = 1; j < m->seg_count; j++)
             {
                 if (m->segs[j].start >= current_end && (m->segs[j].start - current_end > 0x1000000))
                 {
-                    if (current_volume > max_volume)
+                    if ((current_has_exec && !best_has_exec) || (current_has_exec == best_has_exec && current_volume > max_volume))
                     {
                         max_volume = current_volume;
                         best_base = current_base;
                         best_end = current_end;
+                        best_has_exec = current_has_exec;
                     }
                     current_base = m->segs[j].start;
                     current_end = m->segs[j].end;
                     current_volume = m->segs[j].end - m->segs[j].start;
+                    current_has_exec = (m->segs[j].prot & 4) != 0;
                 }
                 else
                 {
+                    current_has_exec |= (m->segs[j].prot & 4) != 0;
                     if (m->segs[j].end > current_end)
                     {
                         uint64_t increment_start = (m->segs[j].start > current_end) ? m->segs[j].start : current_end;
@@ -527,7 +526,7 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int virtual_memory_enum(pid_t
                     }
                 }
             }
-            if (current_volume > max_volume)
+            if ((current_has_exec && !best_has_exec) || (current_has_exec == best_has_exec && current_volume > max_volume))
             {
                 best_base = current_base;
                 best_end = current_end;
@@ -557,47 +556,22 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int virtual_memory_enum(pid_t
 
             if (m->seg_count == 0) continue;
 
-            /* --- 步骤 4：严谨拓扑标记 --- */
-            int first_data_idx = -1;
+            /* --- 步骤 4：按当前权限标记 --- */
             cond_resched(); // 主动调度让出cpu,这几步的超大循环连续跑会单核长时间不进入 RCU 静止态
             for (int j = 0; j < m->seg_count; j++)
             {
                 if (m->segs[j].index == -1) continue;
 
-                if ((m->segs[j].prot & 2) && !(m->segs[j].prot & 4))
-                {
-                    first_data_idx = j;
-                    break;
-                }
-            }
-
-            for (int j = 0; j < m->seg_count; j++)
-            {
-                if (m->segs[j].index == -1) continue;
-
-                if (j == 0)
-                {
-                    if (!(m->segs[j].prot & 4) && !(m->segs[j].prot & 2)) m->segs[j].index = 1;
-                    else if (m->segs[j].prot & 4) m->segs[j].index = 0;
-                    else m->segs[j].index = 2;
-                }
-                else if (first_data_idx != -1 && j < first_data_idx)
-                {
-                    m->segs[j].index = 0;
-                }
-                else
-                {
-                    if (m->segs[j].prot & 4) m->segs[j].index = 0;
-                    else if (m->segs[j].prot & 2) m->segs[j].index = 2;
-                    else m->segs[j].index = 1;
-                }
+                if (m->segs[j].prot & 4) m->segs[j].index = 0;
+                else if (m->segs[j].prot & 2) m->segs[j].index = 2;
+                else m->segs[j].index = 1;
             }
 
             /*
             步骤 5：强制规范化 prot (消除反调试程序权限污染)
-            前面步骤 4 已建立权威拓扑标签，此处根据标签反推标准 prot，
+            根据步骤 4 的权限分类标签设置标准 prot，
             同时修正 BSS 的 -w-p 异常权限为标准 RW。
-            缝合阶段（步骤 5）不再需要合并 prot。
+            缝合阶段（步骤 6）不再需要合并 prot。
             */
             for (int j = 0; j < m->seg_count; j++)
             {
