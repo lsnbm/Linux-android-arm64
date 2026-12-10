@@ -541,8 +541,8 @@ namespace DriverLoader
         const std::vector<std::string> candidates = GetModuleCandidates();
         if (candidates.empty()) return -ENOTSUP;
 
-        // vivo 依次尝试 "aarch64 vivo " 和 "vivo aarch64"，成功即返回；
-        // 其他设备仍只加载一次下载模块的原始内容。
+        // 先加载原始模块，失败且为 vivo 时依次尝试 "aarch64 vivo " 和 "vivo aarch64"；
+        // 任意一次成功即返回，其他设备只尝试原始内容。
         const bool is_vivo_device = Vivo::IsDevice();
         int last_error = -EIO;
         for (const std::string &module_name : candidates)
@@ -564,14 +564,14 @@ namespace DriverLoader
                 continue;
             }
 
-            for (int attempt = 0; attempt < (is_vivo_device ? 2 : 1); ++attempt)
+            for (int attempt = 0; attempt < (is_vivo_device ? 3 : 1); ++attempt)
             {
                 // 每种格式都从下载的原始镜像生成，不叠加前一次的 .modinfo 修补。
                 std::vector<uint8_t> patched_image;
-                if (is_vivo_device)
+                if (attempt != 0)
                 {
                     patched_image = module_image;
-                    if (!PatchVermagic(patched_image, Vivo::VermagicToken, attempt != 0))
+                    if (!PatchVermagic(patched_image, Vivo::VermagicToken, attempt == 2))
                     {
                         std::println(stderr, "[DriverLoader] vivo 设备模块 vermagic 修补失败: {}", module_name);
                         std::fflush(stderr);
@@ -580,7 +580,7 @@ namespace DriverLoader
                     }
                 }
 
-                const auto &load_image = is_vivo_device ? patched_image : module_image;
+                const auto &load_image = attempt != 0 ? patched_image : module_image;
                 errno = 0;
                 const long result = syscall(SYS_init_module, load_image.data(), static_cast<unsigned long>(load_image.size()), "");
                 if (result == 0)
