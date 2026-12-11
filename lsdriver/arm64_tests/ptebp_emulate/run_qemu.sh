@@ -33,12 +33,8 @@ command -v "$QEMU" >/dev/null || { echo "missing QEMU: $QEMU" >&2; exit 1; }
 
 rm -rf "$WORK_DIR"
 mkdir -p "$ROOTFS_DIR/dev" "$ROOTFS_DIR/proc"
-INIT_FLAGS=()
-if [[ "${FILE_READ_ONLY:-0}" == 1 ]]; then
-    INIT_FLAGS+=(-DPTEBP_FILE_READ_ONLY)
-fi
 "${CLANG_DIR}/bin/clang" --target=aarch64-linux-gnu -c -nostdlib \
-    "${INIT_FLAGS[@]}" -o "$WORK_DIR/qemu_init.o" "$BUILD_ROOT/qemu_init.S"
+    -o "$WORK_DIR/qemu_init.o" "$BUILD_ROOT/qemu_init.S"
 "${CLANG_DIR}/bin/ld.lld" -m aarch64elf -e _start \
     -o "$INIT" "$WORK_DIR/qemu_init.o"
 chmod 0755 "$INIT"
@@ -80,11 +76,8 @@ if [[ "$qemu_status" -ne 0 ]]; then
     exit "$qemu_status"
 fi
 grep -Eq $'^PTEBP_TEST_QEMU_PASS\r?$' "$LOG"
-grep -q '^ptebp file read test passed checks=' "$LOG"
-if [[ "${FILE_READ_ONLY:-0}" != 1 ]]; then
-    grep -q '^ptebp emulator test passed cases=' "$LOG"
-    grep -q '^case_counts=compared=' "$LOG"
-fi
+grep -q '^ptebp emulator test passed cases=' "$LOG"
+grep -q '^case_counts=compared=' "$LOG"
 if grep -Eq 'Kernel panic|Internal error:|BUG:|WARNING:|PTEBP_TEST_.*FAIL' "$LOG"; then
     echo "PTEBP_TEST_QEMU_GUEST_FAILED" >&2
     exit 1

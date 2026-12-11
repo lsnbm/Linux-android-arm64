@@ -255,11 +255,7 @@ dev_path: .asciz "/dev"
 module_path: .asciz "/ptebp_emulate_test_module.ko"
 module_name: .asciz "ptebp_emulate_test_module"
 runner_path: .asciz "/ptebp_emulate_test_runner"
-#ifdef PTEBP_FILE_READ_ONLY
-instruction_path: .asciz "--file-read-only"
-#else
 instruction_path: .asciz "/instruction.txt"
-#endif
 device_path: .asciz "/proc/ptebp_emulate_test"
 proc_source: .asciz "proc"
 proc_type: .asciz "proc"
