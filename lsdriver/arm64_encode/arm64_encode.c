@@ -90,6 +90,14 @@ static int arm64_encode_system_register(uint32_t base, uint8_t rt, uint8_t op0, 
     return 0;
 }
 
+int arm64_encode_ic_ivau(uint8_t rt, uint32_t *instruction)
+{
+    if (!instruction || !arm64_encode_valid_reg(rt)) return -EINVAL;
+
+    *instruction = 0xD50B7520U | ARM64_ENCODE_FIELD(rt, 4U, 0U, 0U);
+    return 0;
+}
+
 int arm64_encode_nop(uint32_t *instruction)
 {
     if (!instruction) return -EINVAL;

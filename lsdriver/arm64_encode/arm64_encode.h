@@ -57,6 +57,7 @@ int arm64_encode_load_store_gpr64_pre_post_indexed(bool load, bool pre_index, ui
 int arm64_encode_load_store_pair_gpr64(bool load, uint8_t rt, uint8_t rt2, uint8_t rn, int16_t byte_offset, uint32_t *instruction);
 int arm64_encode_ldr_literal(enum arm64_encode_load_store_kind kind, uint8_t rt, uint64_t pc, uint64_t target, uint32_t *instruction);
 int arm64_encode_prfm_literal(uint8_t operation, uint64_t pc, uint64_t target, uint32_t *instruction);
+int arm64_encode_ic_ivau(uint8_t rt, uint32_t *instruction);
 int arm64_encode_mrs(uint8_t rt, uint8_t op0, uint8_t op1, uint8_t crn, uint8_t crm, uint8_t op2, uint32_t *instruction);
 int arm64_encode_msr_register(uint8_t rt, uint8_t op0, uint8_t op1, uint8_t crn, uint8_t crm, uint8_t op2, uint32_t *instruction);
 int arm64_encode_fill_nops(uint32_t *output, size_t word_count);
