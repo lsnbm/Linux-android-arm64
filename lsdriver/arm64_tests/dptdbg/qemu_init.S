@@ -8,6 +8,7 @@
 .equ __NR_openat, 56
 .equ __NR_close, 57
 .equ __NR_mmap, 222
+.equ __NR_munmap, 215
 .equ __NR_mprotect, 226
 .equ __NR_write, 64
 .equ __NR_exit, 93
@@ -47,6 +48,35 @@ _start:
     add x1, x1, :lo12:message_load_ok
     mov x2, #message_load_ok_len
     bl write_message
+
+    mov x25, #2
+fault_test_pages:
+    mov x0, #0x40000000
+    add x0, x0, #0x2000
+    mov x1, #0x1000
+    mov x2, #3
+    mov x3, #0x32
+    mov x4, #-1
+    mov x5, #0
+    mov x8, #__NR_mmap
+    svc #0
+    cmp x0, #0
+    b.lt test_function_failed
+    mov x26, x0
+    ldr x9, [x26]
+    cbnz x9, test_function_failed
+    mov x9, #0x1234
+    str x9, [x26]
+    ldr x10, [x26]
+    cmp x9, x10
+    b.ne test_function_failed
+    mov x0, x26
+    mov x1, #0x1000
+    mov x8, #__NR_munmap
+    svc #0
+    cbnz x0, test_function_failed
+    subs x25, x25, #1
+    b.ne fault_test_pages
 
     mov x25, #0x40000000
     add x26, x25, #0x2000
