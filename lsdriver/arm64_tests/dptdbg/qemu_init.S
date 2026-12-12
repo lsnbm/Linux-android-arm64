@@ -67,6 +67,9 @@ protect_test_pages:
     cmp x25, x26
     b.lo protect_test_pages
 
+    mov x25, #0x40000000
+    ldr w9, [x25]
+    cbnz w9, test_function_failed
     bl run_worker_thread
     cbnz x0, test_function_failed
 

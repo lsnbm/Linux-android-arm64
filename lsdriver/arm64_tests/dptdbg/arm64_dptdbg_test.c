@@ -1,5 +1,7 @@
 #include <linux/errno.h>
 #include <linux/atomic.h>
+#include <linux/completion.h>
+#include <linux/kthread.h>
 #include <linux/module.h>
 #include <linux/types.h>
 
@@ -26,8 +28,8 @@ static void dptbp_test_on_hit(void *regs, void *fp_regs, void *hit_point)
 
 static bool dptbp_test_state_empty(void)
 {
-    if (dptbp_context_valid() || g_dptbp_current.mm || g_dptbp_current.info || g_dptbp_current.shadow_pgd || g_dptbp_current.mmu_notifier.ops) return false;
-    if (g_dptbp_current.restoring || g_dptbp_current.sync_refs || g_dptbp_current.switch_refs || g_dptbp_current.notifier_refs || g_dptbp_current.mprotect_refs || g_dptbp_current.split_task || g_dptbp_current.mapping_updates) return false;
+    if (g_dptbp_current.mm || g_dptbp_current.info || g_dptbp_current.shadow_pgd || g_dptbp_current.mmu_notifier.ops || g_dptbp_current.register_notifier || g_dptbp_current.unregister_notifier) return false;
+    if (g_dptbp_current.sync_refs || g_dptbp_current.switch_refs || g_dptbp_current.notifier_refs || g_dptbp_current.mapping_updates || g_dptbp_current.mapping_paused || g_dptbp_current.table_page_count) return false;
     for (size_t index = 0; index < ARRAY_SIZE(g_dptbp_current.slots); index++)
     {
         if (g_dptbp_current.slots[index].hook_addr || g_dptbp_current.slots[index].shadow_page) return false;
@@ -43,6 +45,263 @@ static bool dptbp_test_state_empty(void)
     return true;
 }
 
+static int dptbp_test_stop_worker(void *data)
+{
+    stop_dptbp_monitor();
+    complete(data);
+    return 0;
+}
+
+static bool dptbp_test_wait_hook_removed(size_t index)
+{
+    unsigned long deadline = jiffies + 5 * HZ;
+
+    while (READ_ONCE(g_dptbp_hooks[index][0].installed))
+    {
+        if (time_after(jiffies, deadline)) return false;
+        cond_resched();
+    }
+    return true;
+}
+
+static int dptbp_test_drain_refs(void)
+{
+    int status = start_dptbp_monitor(&g_dptbp_test_info);
+    if (status) return status;
+
+    size_t sync_hook = g_dptbp_hooks[0][0].installed ? 0 : 1;
+    DECLARE_COMPLETION_ONSTACK(stopped);
+    for (enum dptbp_ref_type ref_type = DPTBP_REF_SYNC; ref_type < DPTBP_REF_COUNT; ref_type++) dptbp_get_ref(ref_type);
+
+    struct task_struct *worker = kthread_create(dptbp_test_stop_worker, &stopped, "dptbp-stop-test");
+    if (IS_ERR(worker))
+    {
+        for (enum dptbp_ref_type ref_type = DPTBP_REF_SYNC; ref_type < DPTBP_REF_COUNT; ref_type++) dptbp_put_ref(ref_type);
+        stop_dptbp_monitor();
+        return PTR_ERR(worker);
+    }
+    get_task_struct(worker);
+    wake_up_process(worker);
+
+    if (!dptbp_test_wait_hook_removed(2)) status = -ETIMEDOUT;
+    if (!READ_ONCE(g_dptbp_hooks[sync_hook][0].installed) || completion_done(&stopped)) status = -EINVAL;
+    dptbp_put_ref(DPTBP_REF_SWITCH);
+
+    if (!dptbp_test_wait_hook_removed(sync_hook)) status = -ETIMEDOUT;
+    if (completion_done(&stopped) || !READ_ONCE(g_dptbp_current.mm) || !READ_ONCE(g_dptbp_current.info) || !READ_ONCE(g_dptbp_current.shadow_pgd)) status = -EINVAL;
+    dptbp_put_ref(DPTBP_REF_SYNC);
+    if (completion_done(&stopped) || !READ_ONCE(g_dptbp_current.mm) || !READ_ONCE(g_dptbp_current.info)) status = -EINVAL;
+    dptbp_put_ref(DPTBP_REF_NOTIFIER);
+
+    wait_for_completion(&stopped);
+    kthread_stop(worker);
+    put_task_struct(worker);
+    if (!dptbp_test_state_empty()) status = -EINVAL;
+    if (!status) pr_info("DPTDBG_TEST_DRAIN_PASS refs=3\n");
+    return status;
+}
+
+static pte_t *dptbp_test_shadow_pte(unsigned long addr)
+{
+    pgd_t *pgd = g_dptbp_current.shadow_pgd + pgd_index(addr);
+    return dptbp_table_write_address(pte_offset_kernel(pmd_offset(pud_offset(p4d_offset(pgd, addr), addr), addr), addr));
+}
+
+static unsigned int g_dptbp_test_register_mode;
+static unsigned int g_dptbp_test_register_calls;
+
+static int dptbp_test_register_entry(struct pt_regs *regs)
+{
+    struct mmu_notifier *notifier = (struct mmu_notifier *)regs->regs[0];
+    struct mm_struct *mm = (struct mm_struct *)regs->regs[1];
+    if (notifier != &g_dptbp_current.mmu_notifier) return 0;
+    g_dptbp_test_register_calls++;
+    if (!mmap_write_trylock(mm))
+    {
+        regs->regs[0] = -EBUSY;
+        return 1;
+    }
+    if (g_dptbp_test_register_mode < 2)
+    {
+        pte_t *entry = get_user_pte(mm, g_dptbp_test_register_mode ? 0x40000000 : 0x40001000);
+        set_pte(entry, g_dptbp_test_register_mode ? __pte(0) : __pte(pte_val(*entry) ^ PTE_UXN));
+    }
+    else
+    {
+        struct mmu_notifier_range range = {
+            .mm = mm,
+            .start = 0x40000000,
+            .end = 0x40002000,
+            .event = MMU_NOTIFY_CLEAR,
+            .flags = MMU_NOTIFIER_RANGE_BLOCKABLE,
+        };
+        dptbp_mmu_notifier_invalidate_range_start(notifier, &range);
+    }
+    mmap_write_unlock(mm);
+    return 0;
+}
+
+static int dptbp_test_register_window(void)
+{
+    struct hook_entry hooks[] = {HOOK_ENTRY("mmu_notifier_register", dptbp_test_register_entry)};
+    int status = inline_hook_install(hooks);
+    if (status) return status;
+
+    struct mm_struct *mm = current->mm;
+    for (unsigned int mode = 0; mode < 3; mode++)
+    {
+        mmap_read_lock(mm);
+        pte_t *entry = get_user_pte(mm, mode ? 0x40000000 : 0x40001000);
+        pte_t original = READ_ONCE(*entry);
+        mmap_read_unlock(mm);
+        g_dptbp_test_register_mode = mode;
+        int result = start_dptbp_monitor(&g_dptbp_test_info);
+        int expected = mode == 0 ? 0 : mode == 1 ? -ESTALE : -EAGAIN;
+        if (result != expected) status = -EINVAL;
+        if (!result && !mode)
+        {
+            if (pte_val(*dptbp_test_shadow_pte(0x40001000)) != (pte_val(original) ^ PTE_UXN) || !dptbp_task_uses_shadow(current)) status = -EINVAL;
+        }
+        if (mode && !dptbp_test_state_empty()) status = -EINVAL;
+        stop_dptbp_monitor();
+        mmap_write_lock(mm);
+        set_pte(entry, original);
+        flush_tlb_all();
+        mmap_write_unlock(mm);
+        if (!dptbp_test_state_empty()) status = -EINVAL;
+        if (status) break;
+    }
+    inline_hook_remove(hooks);
+    if (g_dptbp_test_register_calls != 3) status = -EINVAL;
+    if (!status) pr_info("DPTDBG_TEST_REGISTER_WINDOW_PASS cases=3\n");
+    return status;
+}
+
+static int dptbp_test_sync_mappings(void)
+{
+    struct mm_struct *mm = current->mm;
+    struct mmu_notifier_range range = {
+        .mm = mm,
+        .start = 0x40000000,
+        .end = 0x40002000,
+        .event = MMU_NOTIFY_PROTECTION_VMA,
+        .flags = MMU_NOTIFIER_RANGE_BLOCKABLE,
+    };
+    pte_t *normal_pte = get_user_pte(mm, range.start);
+    pte_t original = READ_ONCE(*normal_pte);
+    size_t table_count = g_dptbp_current.table_page_count;
+    void *first_table = g_dptbp_current.table_pages[0];
+    int status = 0;
+
+    for (unsigned int cycle = 0; cycle < 8; cycle++)
+    {
+        mmap_write_lock(mm);
+        dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range);
+        dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range);
+        if (dptbp_task_uses_shadow(current) || g_dptbp_current.restoring || !g_dptbp_current.mapping_paused || g_dptbp_current.mapping_updates != 2) status = -EINVAL;
+        pte_t expected = __pte(pte_val(original) | ((cycle & 1) ? 0 : PTE_UXN));
+        set_pte(normal_pte, expected);
+        pte_t *neighbor = get_user_pte(mm, range.start + PAGE_SIZE);
+        pte_t saved_neighbor = READ_ONCE(*neighbor);
+        set_pte(dptbp_test_shadow_pte(range.start + PAGE_SIZE), __pte(0));
+        size_t empty_index = 0;
+        size_t root_entries = PGD_SIZE / sizeof(pgd_t);
+        while (empty_index < root_entries && !pgd_none(mm->pgd[empty_index])) empty_index++;
+        if (empty_index < root_entries) g_dptbp_shadow_pgd[empty_index] = mm->pgd[pgd_index(range.start)];
+        dptbp_mmu_notifier_invalidate_range_end(&g_dptbp_current.mmu_notifier, &range);
+        if (g_dptbp_current.mapping_updates != 1 || !g_dptbp_current.mapping_paused || dptbp_task_uses_shadow(current)) status = -EINVAL;
+        dptbp_mmu_notifier_invalidate_range_end(&g_dptbp_current.mmu_notifier, &range);
+
+        if (!dptbp_task_uses_shadow(current) || g_dptbp_current.mapping_updates || g_dptbp_current.mapping_paused) status = -EINVAL;
+        pteval_t value = pte_val(READ_ONCE(*dptbp_test_shadow_pte(range.start)));
+        pteval_t pfn_mask = __phys_to_pte_val(PHYS_MASK & PAGE_MASK);
+        if ((value & pfn_mask) != __phys_to_pte_val(virt_to_phys(g_dptbp_current.slots[0].shadow_page)) || (value & ~pfn_mask) != (pte_val(expected) & ~pfn_mask)) status = -EINVAL;
+        if (pte_val(READ_ONCE(*dptbp_test_shadow_pte(range.start + PAGE_SIZE))) != pte_val(saved_neighbor)) status = -EINVAL;
+        if (empty_index < root_entries && !pgd_none(g_dptbp_current.shadow_pgd[empty_index])) status = -EINVAL;
+        if (g_dptbp_current.table_page_count != table_count || g_dptbp_current.table_pages[0] != first_table) status = -EINVAL;
+        if (READ_ONCE(((uint32_t *)g_dptbp_current.slots[0].shadow_page)[0]) || READ_ONCE(((uint32_t *)g_dptbp_current.slots[0].shadow_page)[1])) status = -EINVAL;
+        mmap_write_unlock(mm);
+    }
+
+    mmap_write_lock(mm);
+    dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range);
+    set_pte(normal_pte, __pte(0));
+    dptbp_mmu_notifier_invalidate_range_end(&g_dptbp_current.mmu_notifier, &range);
+    if (dptbp_task_uses_shadow(current) || g_dptbp_current.restoring || !g_dptbp_current.mapping_paused || g_dptbp_current.mapping_updates || !g_dptbp_current.mm || !g_dptbp_current.info) status = -EINVAL;
+    mmap_write_unlock(mm);
+    mmap_write_lock(mm);
+    dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range);
+    set_pte(normal_pte, original);
+    dptbp_mmu_notifier_invalidate_range_end(&g_dptbp_current.mmu_notifier, &range);
+    if (!dptbp_task_uses_shadow(current) || g_dptbp_current.mapping_paused || g_dptbp_current.mapping_updates) status = -EINVAL;
+    mmap_write_unlock(mm);
+    if (!status) pr_info("DPTDBG_TEST_SYNC_PASS cycles=8 missing-page-retry=1 direct=1\n");
+    return status;
+}
+
+struct dptbp_test_notifiers
+{
+    struct completion begin;
+    struct completion done;
+    struct mmu_notifier_range range;
+};
+
+static int dptbp_test_notifier_worker(void *data)
+{
+    struct dptbp_test_notifiers *test = data;
+    wait_for_completion(&test->begin);
+    for (unsigned int cycle = 0; cycle < 32; cycle++)
+    {
+        dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &test->range);
+        cond_resched();
+        dptbp_mmu_notifier_invalidate_range_end(&g_dptbp_current.mmu_notifier, &test->range);
+    }
+    complete(&test->done);
+    return 0;
+}
+
+static int dptbp_test_parallel_notifiers(void)
+{
+    struct dptbp_test_notifiers test = {
+        .range = {
+            .mm = current->mm,
+            .start = 0x40000000,
+            .end = 0x40002000,
+            .event = MMU_NOTIFY_PROTECTION_VMA,
+            .flags = MMU_NOTIFIER_RANGE_BLOCKABLE,
+        },
+    };
+    init_completion(&test.begin);
+    init_completion(&test.done);
+    struct task_struct *workers[2];
+    size_t count = 0;
+    int status = 0;
+    mmap_write_lock(current->mm);
+    for (size_t index = 0; index < ARRAY_SIZE(workers); index++)
+    {
+        workers[index] = kthread_create(dptbp_test_notifier_worker, &test, "dptbp-notify-test");
+        if (IS_ERR(workers[index]))
+        {
+            status = PTR_ERR(workers[index]);
+            break;
+        }
+        get_task_struct(workers[index]);
+        count++;
+        wake_up_process(workers[index]);
+    }
+    complete_all(&test.begin);
+    for (size_t index = 0; index < count; index++)
+    {
+        wait_for_completion(&test.done);
+        kthread_stop(workers[index]);
+        put_task_struct(workers[index]);
+    }
+    if (g_dptbp_current.mapping_paused || g_dptbp_current.mapping_updates || !dptbp_task_uses_shadow(current)) status = -EINVAL;
+    mmap_write_unlock(current->mm);
+    if (!status) pr_info("DPTDBG_TEST_PARALLEL_PASS threads=2 rounds=32\n");
+    return status;
+}
+
 static int __init arm64_dptdbg_test_init(void)
 {
     uint64_t composed_ttbr;
@@ -50,17 +309,20 @@ static int __init arm64_dptdbg_test_init(void)
 
     bypass_cfi();
 
-    for (enum dptbp_ref_type ref_type = DPTBP_REF_SYNC; ref_type < DPTBP_REF_NONE; ref_type++)
+    for (enum dptbp_ref_type ref_type = DPTBP_REF_SYNC; ref_type < DPTBP_REF_COUNT; ref_type++)
     {
-        if (dptbp_try_get_ref(ref_type) || *dptbp_context_refs(ref_type)) return -EINVAL;
-        __atomic_store_n(&g_dptbp_current.valid, 1, __ATOMIC_SEQ_CST);
-        if (!dptbp_try_get_ref(ref_type) || *dptbp_context_refs(ref_type) != 1) return -EINVAL;
-        __atomic_store_n(&g_dptbp_current.valid, 0, __ATOMIC_SEQ_CST);
-        if (dptbp_try_get_ref(ref_type) || *dptbp_context_refs(ref_type) != 1) return -EINVAL;
+        dptbp_get_ref(ref_type);
+        if (*dptbp_context_refs(ref_type) != 1) return -EINVAL;
+        __atomic_store_n(&g_dptbp_current.restoring, 1, __ATOMIC_SEQ_CST);
+        dptbp_get_ref(ref_type);
+        if (*dptbp_context_refs(ref_type) != 2) return -EINVAL;
         dptbp_put_ref(ref_type);
+        dptbp_put_ref(ref_type);
+        if (*dptbp_context_refs(ref_type)) return -EINVAL;
+        __atomic_store_n(&g_dptbp_current.restoring, 0, __ATOMIC_SEQ_CST);
     }
     dptbp_wait_refs();
-    if (dptbp_try_get_ref(DPTBP_REF_NONE)) return -EINVAL;
+    if (dptbp_context_refs(DPTBP_REF_COUNT)) return -EINVAL;
     if (!dptbp_begin_restore() || dptbp_begin_restore()) return -EINVAL;
     __atomic_store_n(&g_dptbp_current.restoring, 0, __ATOMIC_SEQ_CST);
 
@@ -95,11 +357,31 @@ static int __init arm64_dptdbg_test_init(void)
     if (start_dptbp_monitor(&g_dptbp_test_info) != -ESTALE || !dptbp_test_state_empty()) goto failed;
     g_dptbp_test_info.points[1].hit_addr = 0x40000004ULL;
 
+    for (size_t index = 1; index < ARRAY_SIZE(g_dptbp_hooks); index++)
+    {
+        const char *saved_symbol = g_dptbp_hooks[index][0].target_sym;
+        const char *saved_sync_symbol = g_dptbp_hooks[0][0].target_sym;
+        g_dptbp_hooks[index][0].target_sym = "__dptbp_test_missing_entry";
+        if (index == 1) g_dptbp_hooks[0][0].target_sym = "__dptbp_test_missing_entry";
+        status = start_dptbp_monitor(&g_dptbp_test_info);
+        g_dptbp_hooks[index][0].target_sym = saved_symbol;
+        g_dptbp_hooks[0][0].target_sym = saved_sync_symbol;
+        if (status != -ENOENT || !dptbp_test_state_empty()) goto failed;
+    }
+    pr_info("DPTDBG_TEST_INSTALL_ROLLBACK_PASS stages=2\n");
+
+    if (dptbp_test_register_window()) goto failed;
+
     for (unsigned int cycle = 0; cycle < 2; cycle++)
     {
         status = start_dptbp_monitor(&g_dptbp_test_info);
         if (status) goto failed;
-        if (!dptbp_context_valid() || !dptbp_task_uses_shadow(current)) goto failed;
+        if (g_dptbp_current.info != &g_dptbp_test_info || !dptbp_task_uses_shadow(current)) goto failed;
+        if (offset_in_page(g_dptbp_shadow_pgd) || virt_to_phys(g_dptbp_current.shadow_pgd) != page_to_phys(vmalloc_to_page(g_dptbp_shadow_pgd))) goto failed;
+        for (size_t index = 0; index < ARRAY_SIZE(g_dptbp_current.table_pages); index++)
+        {
+            if (offset_in_page(g_dptbp_table_pages[index]) || virt_to_phys(g_dptbp_current.table_pages[index]) != page_to_phys(vmalloc_to_page(g_dptbp_table_pages[index]))) goto failed;
+        }
         if (g_dptbp_current.slots[0].shadow_page != g_dptbp_current.slots[1].shadow_page) goto failed;
         if (g_dptbp_current.slots[0].orig_inst != 0x91000400U || g_dptbp_current.slots[1].orig_inst != 0xd65f03c0U) goto failed;
         if (READ_ONCE(((uint32_t *)g_dptbp_current.slots[0].shadow_page)[0]) || READ_ONCE(((uint32_t *)g_dptbp_current.slots[0].shadow_page)[1])) goto failed;
@@ -107,37 +389,8 @@ static int __init arm64_dptdbg_test_init(void)
         if (read_user_pte_value(current->mm, 0x40000000ULL, &orig_value)) goto failed;
         if (pte_pfn(__pte(orig_value)) != pte_pfn(g_dptbp_current.slots[0].orig_pte)) goto failed;
 
-        const unsigned long protections[] = {PROT_NONE, PROT_READ | PROT_WRITE | PROT_EXEC, PROT_READ | PROT_EXEC};
-        for (size_t protection_index = 0; protection_index < ARRAY_SIZE(protections); protection_index++)
-        {
-            struct pt_regs sys_regs = {};
-            struct pt_regs hook_regs = {};
-            sys_regs.regs[0] = 0x40000000;
-            sys_regs.regs[1] = PAGE_SIZE;
-            sys_regs.regs[2] = protections[protection_index];
-            hook_regs.regs[0] = (uint64_t)&sys_regs;
-            if (dptbp_handle_mprotect(&hook_regs) != 1 || hook_regs.regs[0]) goto failed;
-            if (!dptbp_task_uses_shadow(current)) goto failed;
-            pte_t *normal_ptep = get_user_pte(current->mm, 0x40000000);
-            pte_t *shadow_ptep = dptbp_get_shadow_pte(0x40000000);
-            if (!normal_ptep || !shadow_ptep) goto failed;
-            pteval_t normal_value = READ_ONCE(pte_val(*normal_ptep));
-            pteval_t shadow_value = READ_ONCE(pte_val(*shadow_ptep));
-            pteval_t pfn_mask = __phys_to_pte_val(PHYS_MASK & PAGE_MASK);
-            if ((normal_value & pfn_mask) != (orig_value & pfn_mask)) goto failed;
-            if ((shadow_value & pfn_mask) != __phys_to_pte_val(virt_to_phys(g_dptbp_current.slots[0].shadow_page))) goto failed;
-            if ((normal_value & ~pfn_mask) != (shadow_value & ~pfn_mask)) goto failed;
-            if (pte_val(g_dptbp_current.slots[0].orig_pte) != normal_value || pte_val(g_dptbp_current.slots[1].orig_pte) != normal_value) goto failed;
-
-            sys_regs.regs[0] = 0x40001000;
-            hook_regs.regs[0] = (uint64_t)&sys_regs;
-            if (dptbp_handle_mprotect(&hook_regs) != 1 || hook_regs.regs[0]) goto failed;
-            if (!dptbp_task_uses_shadow(current)) goto failed;
-            normal_ptep = get_user_pte(current->mm, 0x40001000);
-            shadow_ptep = dptbp_get_shadow_pte(0x40001000);
-            if (!normal_ptep || !shadow_ptep || normal_ptep == shadow_ptep) goto failed;
-            if (READ_ONCE(pte_val(*normal_ptep)) != READ_ONCE(pte_val(*shadow_ptep))) goto failed;
-        }
+        if (dptbp_test_sync_mappings()) goto failed;
+        if (dptbp_test_parallel_notifiers()) goto failed;
 
         struct mmu_notifier_range range = {
             .mm = current->mm,
@@ -145,35 +398,26 @@ static int __init arm64_dptdbg_test_init(void)
             .end = (current->mm->start_stack & PGDIR_MASK) + PAGE_SIZE,
             .event = MMU_NOTIFY_UNMAP,
         };
-        if (dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range)) goto failed;
-        if (!dptbp_task_uses_shadow(current)) goto failed;
-        range.flags = MMU_NOTIFIER_RANGE_BLOCKABLE;
-        if (dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range)) goto failed;
-        if (!dptbp_task_uses_shadow(current)) goto failed;
-        range.end = range.start + PGDIR_SIZE;
-        if (dptbp_unmap_uses_shared_tables(&range)) goto failed;
-        range.start = 0x40000000UL;
-        range.end = 0x40001000UL;
-        WRITE_ONCE(g_dptbp_current.split_task, current);
-        range.event = MMU_NOTIFY_CLEAR;
-        range.flags = MMU_NOTIFIER_RANGE_BLOCKABLE;
-        if (dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range)) goto failed;
-        if (g_dptbp_current.mapping_updates != 1 || dptbp_task_uses_shadow(current)) goto failed;
+        for (unsigned int blocking = 0; blocking < 2; blocking++)
+        {
+            range.flags = blocking ? MMU_NOTIFIER_RANGE_BLOCKABLE : 0;
+            if (dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range)) goto failed;
+            if (dptbp_task_uses_shadow(current) || g_dptbp_current.restoring) goto failed;
+            dptbp_mmu_notifier_invalidate_range_end(&g_dptbp_current.mmu_notifier, &range);
+            if (!dptbp_task_uses_shadow(current)) goto failed;
+        }
+        dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range);
+        if (!dptbp_drop_all_monitors()) goto failed;
         dptbp_mmu_notifier_invalidate_range_end(&g_dptbp_current.mmu_notifier, &range);
-        WRITE_ONCE(g_dptbp_current.split_task, NULL);
-        if (g_dptbp_current.mapping_updates || !dptbp_task_uses_shadow(current)) goto failed;
-        range.event = MMU_NOTIFY_UNMAP;
-        range.flags = 0;
-        if (dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range) != -EAGAIN) goto failed;
-        if (!dptbp_task_uses_shadow(current)) goto failed;
-        range.flags = MMU_NOTIFIER_RANGE_BLOCKABLE;
-        if (dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range)) goto failed;
-        if (dptbp_mmu_notifier_invalidate_range_start(&g_dptbp_current.mmu_notifier, &range)) goto failed;
-        if (dptbp_task_uses_shadow(current) || !dptbp_context_valid() || !g_dptbp_current.info || !g_dptbp_current.mm) goto failed;
+        if (!g_dptbp_current.restoring || !g_dptbp_current.mapping_paused || g_dptbp_current.mapping_updates || dptbp_task_uses_shadow(current)) goto failed;
+        pr_info("DPTDBG_TEST_PAUSED_CANCEL_PASS\n");
         stop_dptbp_monitor();
         stop_dptbp_monitor();
         if (!dptbp_test_state_empty()) goto failed;
     }
+
+    status = dptbp_test_drain_refs();
+    if (status) goto failed;
 
     status = start_dptbp_monitor(&g_dptbp_test_info);
     if (status)
