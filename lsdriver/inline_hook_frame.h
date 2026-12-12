@@ -73,7 +73,7 @@ saved_inst[] 继续保留目标入口的 BRK 现场，供卸载 inline hook 时�
 
 #define TRAMP_WORDS             120
 #define TRAMP_BYTES             (TRAMP_WORDS * 4)
-#define TRAMP_SLOT_COUNT        32
+#define TRAMP_SLOT_COUNT        50
 #define TRAMP_REPLAY_INST_INDEX 57
 #define TRAMP_RET_TO_ORIG_INDEX 62
 #define TRAMP_RET_SLOT_INDEX    116
