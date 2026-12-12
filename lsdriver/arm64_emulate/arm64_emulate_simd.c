@@ -4647,6 +4647,13 @@ static inline void emu_fmov_scalar_immediate_s_imm70(struct pt_regs *regs, struc
     read_fpsr(&fp_regs->fpsr);
     return;
 }
+static inline void emu_fmov_scalar_immediate_s_imm78(struct pt_regs *regs, struct fp_regs *fp_regs, const struct arm64_executor_entry *entry)
+{
+    fmov_s_imm78((uint64_t)&fp_regs->q[entry->decoded.rd], 0, 0, 0, 0, &fp_regs->q[entry->decoded.rd], 0, 0, 0, 0);
+    regs->pc += 4;
+    read_fpsr(&fp_regs->fpsr);
+    return;
+}
 static inline void emu_fmov_scalar_immediate_s_imme0(struct pt_regs *regs, struct fp_regs *fp_regs, const struct arm64_executor_entry *entry)
 {
     fmov_s_imme0((uint64_t)&fp_regs->q[entry->decoded.rd], 0, 0, 0, 0, &fp_regs->q[entry->decoded.rd], 0, 0, 0, 0);
@@ -14132,6 +14139,8 @@ void (*emu_build_simd_executor(const struct arm64_decoded_instruction *decoded))
                 return emu_fmov_scalar_immediate_s_imm60;
             case 0x70:
                 return emu_fmov_scalar_immediate_s_imm70;
+            case 0x78:
+                return emu_fmov_scalar_immediate_s_imm78;
             case 0xE0:
                 return emu_fmov_scalar_immediate_s_imme0;
             case 0xF0:

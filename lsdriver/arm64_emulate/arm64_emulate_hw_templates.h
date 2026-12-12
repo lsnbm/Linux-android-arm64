@@ -8458,6 +8458,13 @@ ARM64_HW_TEMPLATE void fmov_s_imm70(uint64_t input0, uint64_t input1, uint64_t i
     : [input0] "r"(input0), [input5] "r"(output0)
     : "memory");
 }
+ARM64_HW_TEMPLATE void fmov_s_imm78(uint64_t input0, uint64_t input1, uint64_t input2, uint64_t input3, uint64_t input4, void *output0, void *output1, void *output2, void *output3, void *output4)
+{
+    asm volatile("ldr %q[vec0], [%[input0]]\nfmov %s[vec0], #1.50000000"
+    : [vec0] "=&w"(*(__uint128_t *)output0)
+    : [input0] "r"(input0), [input5] "r"(output0)
+    : "memory");
+}
 ARM64_HW_TEMPLATE void fmov_s_immf0(uint64_t input0, uint64_t input1, uint64_t input2, uint64_t input3, uint64_t input4, void *output0, void *output1, void *output2, void *output3, void *output4)
 {
     asm volatile("ldr %q[vec0], [%[input0]]\nfmov %s[vec0], #-1.00000000"

@@ -36,6 +36,7 @@
 #include "virtual_memory_rw.h"
 #include "virtual_memory_enum.h"
 #include "break_point.h"
+#include "arm64_hwdbg_limit.h"
 #include "network/ipv4_ping.h"
 //#include "kernel_render/cpu/cpu_render.h"
 
@@ -601,6 +602,13 @@ static int __init lsdriver_init(void)
     // print_el2_status(); // 输出Hypervisor相关信息
 
     bypass_cfi(); // 5系尝试绕过 CFI，失败时继续初始化，6系下默认失败也继续初始化
+
+    // status = limit_breakpoints();
+    // if (status < 0)
+    // {
+    //     ls_log_always_tag("hwbp", "limit init status=%d\n", status);
+    //     return status;
+    // }
 
     // PTE 读写需要，线性地址读写不需要；为每个 possible CPU 创建独立虚拟槽位
     status = allocate_physical_page_info();
