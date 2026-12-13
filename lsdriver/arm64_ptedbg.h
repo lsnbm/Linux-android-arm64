@@ -4,8 +4,8 @@
 #include <linux/errno.h>
 #include <linux/kernel.h>
 #include <linux/mm.h>
+#include <linux/mutex.h>
 #include <linux/sched.h>
-#include <linux/spinlock.h>
 #include <asm/esr.h>
 #include <asm/memory.h>
 #include <asm/ptrace.h>
@@ -15,6 +15,14 @@
 #include "io_version/io_struct.h"
 #include "arm64_emulate/emulate_inst.h"
 #include "klog/lsdriver_log.h"
+
+/*
+控制路径串行管理资源生命周期，只持有一份目标 mm 引用。
+安装时先准备全部页面和原始 PTE，发布 info，再安装异常 hook，最后逐页设置 UXN。
+异常路径只持有资源使用引用；模拟失败时恢复 PTE，不卸载 hook、不清理资源或释放 mm。
+卸载先恢复 PTE，再移除全部 hook，等待已有异常引用归零后清理 context 并释放 mm。
+PTE 恢复失败时保留 hook 和资源，供后续控制路径重试。
+*/
 
 /*
 单次取指异常中连续模拟的最大指令数量，避免页内循环长期占用异常上下文。
@@ -55,34 +63,36 @@ struct ptebp_page
 {
     pte_t orig_pte;
     uint64_t page_vaddr;
-    bool armed;
 };
 
-static struct break_point *g_ptebp_info;
-static struct mm_struct *g_ptebp_mm;
-static struct ptebp_page g_ptebp_pages[BP_CONFIG_MAX];
-static DEFINE_SPINLOCK(g_ptebp_lock);
-static bool g_ptebp_stopping;
-
-// 检查受管页面的当前 PTE 是否仍与原始 PTE 及指定标志匹配。
-static bool ptebp_page_matches(const struct ptebp_page *page, struct mm_struct *mm, pteval_t flags)
+struct ptebp_context
 {
-    pteval_t mutable = 0;
+    struct mm_struct *mm;
+    struct break_point *info;
+    struct ptebp_page pages[BP_CONFIG_MAX];
+    int exec_fault_refs;
+};
 
-    pte_t *ptep = get_user_pte(mm, page->page_vaddr);
-    if (!ptep) return false;
-    pte_t pte_now = READ_ONCE(*ptep);
-    if (!pte_present(pte_now) || !pfn_valid(pte_pfn(pte_now))) return false;
+static struct ptebp_context g_ptebp_current;
+static DEFINE_MUTEX(g_ptebp_control_lock);
 
-#ifdef PTE_AF
-    mutable |= PTE_AF;
-#endif
-#ifdef PTE_DIRTY
-    mutable |= PTE_DIRTY;
-#endif
+static inline void ptebp_get_ref(void)
+{
+    __atomic_add_fetch(&g_ptebp_current.exec_fault_refs, 1, __ATOMIC_SEQ_CST);
+}
 
-    // UXN 生效期间硬件仍可能更新访问位和脏页位，比较时忽略这些可变位。
-    return !((pte_val(pte_now) ^ (pte_val(page->orig_pte) | flags)) & ~mutable);
+static inline void ptebp_put_ref(void)
+{
+    __atomic_sub_fetch(&g_ptebp_current.exec_fault_refs, 1, __ATOMIC_SEQ_CST);
+}
+
+static inline void ptebp_wait_refs(void)
+{
+    while (__atomic_load_n(&g_ptebp_current.exec_fault_refs, __ATOMIC_SEQ_CST))
+    {
+        cpu_relax();
+        cond_resched();
+    }
 }
 
 // 根据任意虚拟地址，查找它所在页面对应的 PTE 断点页面记录。
@@ -94,74 +104,35 @@ static struct ptebp_page *ptebp_find_page(struct ptebp_page *pages, uint64_t add
     return NULL;
 }
 
-//停止 PTE 执行断点，并尝试把所有受监控页面的 PTE 从 orig_pte | PTE_UXN 恢复为原始 orig_pte。
-static void ptebp_drop_all_monitors(bool lock_mm)
+/*
+恢复全部受管页的原始 PTE，保留 context、hook 和 mm 引用。
+控制路径持有控制锁并获取 mmap 读锁；异常回退只尝试获取 mmap 读锁，失败交回原异常处理。
+每个受管页直接写回保存的原始 PTE，写入失败时保留资源供后续控制路径重试。
+*/
+static int ptebp_drop_all_monitors(bool lock_mm)
 {
-    struct ptebp_page pages[ARRAY_SIZE(g_ptebp_pages)];
-    struct mm_struct *mm;
-    unsigned long flags;
-    // 单行日志统一报告：mode 区分卸载来源(stop=主动停止/fault=异常回滚)，cause 记录首个失败原因。
-    uint64_t fail_page = 0;
-    const char *cause = "ok";
+    struct mm_struct *mm = READ_ONCE(g_ptebp_current.mm);
+    if (!mm) return 0;
 
-    spin_lock_irqsave(&g_ptebp_lock, flags);
-    mm = g_ptebp_mm;
-    if (!mm || (g_ptebp_stopping && !lock_mm))
+    if (lock_mm) mmap_read_lock(mm);
+    else if (!mmap_read_trylock(mm)) return -EAGAIN;
+
+    for (size_t point_slot = 0; point_slot < ARRAY_SIZE(g_ptebp_current.pages); point_slot++)
     {
-        cause = mm ? "already-stopping" : "no-mm";
-        spin_unlock_irqrestore(&g_ptebp_lock, flags);
-    }
-    else
-    {
-        // 在复制待恢复页面前阻止新的批量模拟进入。
-        g_ptebp_stopping = true;
-        __builtin_memcpy(pages, g_ptebp_pages, sizeof(pages));
-        if (lock_mm)
+        const struct ptebp_page *page = &g_ptebp_current.pages[point_slot];
+        if (!page->page_vaddr) continue;
+
+        int status = write_user_pte_value(mm, page->page_vaddr, pte_val(page->orig_pte));
+        if (status)
         {
-            spin_unlock_irqrestore(&g_ptebp_lock, flags);
-            mmap_read_lock(mm);
-            spin_lock_irqsave(&g_ptebp_lock, flags);
+            mmap_read_unlock(mm);
+            ls_log_always_tag("ptebp", "stop failed source=%s page=0x%llx status=%d\n", lock_mm ? "control" : "exception", (unsigned long long)page->page_vaddr, status);
+            return status;
         }
-
-        for (size_t point_slot = 0; point_slot < ARRAY_SIZE(pages); point_slot++)
-        {
-            struct ptebp_page *page = &pages[point_slot];
-            struct ptebp_page *live = &g_ptebp_pages[point_slot];
-
-            if (!page->page_vaddr || !page->armed) continue;
-
-            // 页面 PTE 若已被其他路径修改，则不能用旧快照覆盖；只记录首个失败页。
-            bool match = ptebp_page_matches(page, mm, PTE_UXN);
-            if (match && write_user_pte_value(mm, page->page_vaddr, pte_val(page->orig_pte))) continue;
-            live->armed = false;
-            if (fail_page) continue;
-            fail_page = page->page_vaddr;
-            cause = match ? "pte-writeback" : "pte-mismatch";
-        }
-
-        spin_unlock_irqrestore(&g_ptebp_lock, flags);
-
-        if (lock_mm) mmap_read_unlock(mm);
     }
 
-    ls_log_always_tag("ptebp", "drop mode=%s cause=%s page=0x%llx\n", lock_mm ? "stop" : "fault", cause, (unsigned long long)fail_page);
-}
-
-// 清空 PTE 执行断点的全部软件状态，并释放启动监控时持有的 mm_struct 引用
-static void ptebp_clear_monitors(void)
-{
-    struct mm_struct *mm;
-    unsigned long flags;
-
-    spin_lock_irqsave(&g_ptebp_lock, flags);
-    mm = g_ptebp_mm;
-    g_ptebp_info = NULL;
-    g_ptebp_mm = NULL;
-    __builtin_memset(g_ptebp_pages, 0, sizeof(g_ptebp_pages));
-    g_ptebp_stopping = false;
-    spin_unlock_irqrestore(&g_ptebp_lock, flags);
-
-    if (mm) mmput(mm);
+    mmap_read_unlock(mm);
+    return 0;
 }
 
 /*
@@ -183,7 +154,7 @@ L3 条目：4KiB   页          PTE
 // 处理受管 UXN 页的用户态取指异常，并在一次异常中批量模拟当前页指令。
 static int ptebp_handle_exec_fault(struct pt_regs *hook_regs)
 {
-
+    ptebp_get_ref();
     // 用户态软件寄存器现场是 el0t_64_sync_handler(regs) 的唯一参数，保存在 hook 入口 x0 中。
     struct pt_regs *regs = (struct pt_regs *)hook_regs->regs[0];
     struct mm_struct *mm = current->mm;
@@ -198,25 +169,19 @@ static int ptebp_handle_exec_fault(struct pt_regs *hook_regs)
     uint64_t esr = read_sysreg(esr_el1);
     bool batch_ok = true;
 
-    // IABT_LOW 已确认异常来自 EL0；非 L3 指令权限异常不访问 PTEBP 状态。
-    if (ESR_ELx_EC(esr) != ESR_ELx_EC_IABT_LOW || (esr & ESR_ELx_FSC) != (ESR_ELx_FSC_PERM | ESR_ELx_FSC_LEVEL)) return 0;
+    // IABT_LOW 已确认异常来自 EL0；非 L3 指令权限异常直接交回原处理函数。
+    if (ESR_ELx_EC(esr) != ESR_ELx_EC_IABT_LOW || (esr & ESR_ELx_FSC) != (ESR_ELx_FSC_PERM | ESR_ELx_FSC_LEVEL)) goto exec_unhandled;
 
     // 即使虚拟地址相同，不同 mm 中也可能对应完全不同的映射，必须精确匹配目标地址空间。
-    if (READ_ONCE(g_ptebp_mm) != mm) return 0;
-    info = READ_ONCE(g_ptebp_info);
+    if (!mm || READ_ONCE(g_ptebp_current.mm) != mm) goto exec_unhandled;
+    info = READ_ONCE(g_ptebp_current.info);
 
     // PTE_UXN 按页安装，因此故障 PC 所在页必须属于受管页面表。
-    page = ptebp_find_page(g_ptebp_pages, regs->pc);
-    if (!page) return 0;
-
-    // 停止阶段的受管迟到异常已经完成归属确认，直接跳过原异常处理函数。
-    if (READ_ONCE(g_ptebp_stopping)) return 1;
-
-    // 页面必须仍处于启用状态，且整组断点配置已经完整发布。
-    if (!READ_ONCE(page->armed) || !info) return 0;
+    page = ptebp_find_page(g_ptebp_current.pages, regs->pc);
+    if (!page) goto exec_unhandled;
 
     // 页面记录位于首个断点对应槽位；同页其他断点仍可通过配置表查找。C中 两个指向同一数组元素的同类型会自动除以元素大小，结果是它们之间相隔的元素数量
-    primary_point = &info->points[page - g_ptebp_pages];
+    primary_point = &info->points[page - g_ptebp_current.pages];
 
     // 以已确认的受管页记录固定本批模拟区间；FP/SIMD 现场整批只读取一次。
     page_start = READ_ONCE(page->page_vaddr);
@@ -226,9 +191,6 @@ static int ptebp_handle_exec_fault(struct pt_regs *hook_regs)
     // 每条指令前主动确认 PC 仍在受管页 [page_start, page_end)；达到上限后返回 EL0，由 UXN 触发下一批。
     for (uint32_t executed = 0; executed < PTEBP_BATCH_INST_LIMIT && regs->pc >= page_start && regs->pc < page_end; executed++)
     {
-        // 批量模拟期间监控可能被另一 CPU 停止或替换；每条指令前都验证原配置仍然有效。
-        if (READ_ONCE(g_ptebp_stopping) || READ_ONCE(g_ptebp_mm) != mm || READ_ONCE(g_ptebp_info) != info) break;
-
         // 常见的单断点页直接命中页面所属槽位；同页其他断点才扫描配置表。
         struct bp_point *hit_point = READ_ONCE(primary_point->hit_addr) == regs->pc ? primary_point : bp_info_find_point_by_pc(info, regs->pc);
         if (hit_point && hit_point->on_hit)
@@ -248,14 +210,19 @@ static int ptebp_handle_exec_fault(struct pt_regs *hook_regs)
         }
     }
 
-    // 将本批最终 FP/SIMD 软件现场提交回 CPU。
+    // 将本批最终 FP/SIMD 软件现场提交回 CPU。模拟到中途失败用当前模拟的最终软件现场让cpu原生重试
     write_all_q_regs(&fp_regs);
 
     // 模拟失败时恢复受管页执行权限，避免同一条 UXN 指令持续重入异常。
-    if (!batch_ok) ptebp_drop_all_monitors(false);
+    if (!batch_ok && ptebp_drop_all_monitors(false)) goto exec_unhandled;
 
     // 返回 1 让 hook 跳板跳过原 EL0 同步异常处理函数，直接进入 ret_to_user。
+    ptebp_put_ref();
     return 1;
+
+exec_unhandled:
+    ptebp_put_ref();
+    return 0;
 }
 
 static struct hook_entry g_ptebp_fault_hooks[][1] = {
@@ -263,12 +230,26 @@ static struct hook_entry g_ptebp_fault_hooks[][1] = {
     {HOOK_ENTRY("el0_sync_handler", ptebp_handle_exec_fault)},
 };
 
-// 停止 PTE 执行断点，移除异常钩子并清理全部监控状态。
+static int ptebp_stop_locked(void)
+{
+    int status = ptebp_drop_all_monitors(true);
+    if (status) return status;
+
+    for (size_t index = ARRAY_SIZE(g_ptebp_fault_hooks); index > 0; index--) inline_hook_remove(g_ptebp_fault_hooks[index - 1]);
+    ptebp_wait_refs();
+
+    WRITE_ONCE(g_ptebp_current.info, NULL);
+    __builtin_memset(g_ptebp_current.pages, 0, sizeof(g_ptebp_current.pages));
+    if (g_ptebp_current.mm) mmput(__atomic_exchange_n(&g_ptebp_current.mm, NULL, __ATOMIC_SEQ_CST));
+    return 0;
+}
+
+// 串行恢复 PTE、卸载 hook，排空异常引用后释放本文件持有的 mm 引用。
 static inline void stop_ptebp_monitor(void)
 {
-    ptebp_drop_all_monitors(true);
-    for (size_t index = 0; index < ARRAY_SIZE(g_ptebp_fault_hooks); index++) inline_hook_remove(g_ptebp_fault_hooks[index]);
-    ptebp_clear_monitors();
+    mutex_lock(&g_ptebp_control_lock);
+    (void)ptebp_stop_locked();
+    mutex_unlock(&g_ptebp_control_lock);
 }
 
 // 按地址顺序输出受管页的全部 ARM64 指令，每行 1 条。
@@ -290,8 +271,8 @@ static void ptebp_log_page_instructions(uint64_t page_vaddr, pte_t pte)
     ls_log_always_tag("ptebp", "managed page instructions end page=0x%llx\n", (unsigned long long)page_vaddr);
 }
 
-// 为指定执行断点所在页面保存原始 PTE 并设置 UXN 监控。
-static int ptebp_install_page(struct break_point *info, size_t point_slot, struct mm_struct *mm)
+// 为指定执行断点所在页面准备原始 PTE，全部资源就绪后由安装路径统一设置 UXN。
+static int ptebp_prepare_page(struct break_point *info, size_t point_slot, struct mm_struct *mm)
 {
     struct bp_point *point = &info->points[point_slot];
     uint64_t hook_addr = untagged_addr(point->hit_addr) & ~0x3ULL;
@@ -301,8 +282,8 @@ static int ptebp_install_page(struct break_point *info, size_t point_slot, struc
     struct bp_point *duplicate_point = bp_info_find_point_by_pc(info, hook_addr);
     if (duplicate_point != point) return -EEXIST;
 
-    struct ptebp_page *page = ptebp_find_page(g_ptebp_pages, page_vaddr);
-    if (page) return ptebp_page_matches(page, mm, PTE_UXN) ? 0 : -EFAULT;
+    struct ptebp_page *page = ptebp_find_page(g_ptebp_current.pages, page_vaddr);
+    if (page) return 0;
 
     pte_t *ptep = get_user_pte(mm, page_vaddr);
     if (!ptep) return -EFAULT;
@@ -313,21 +294,15 @@ static int ptebp_install_page(struct break_point *info, size_t point_slot, struc
 
     ptebp_log_page_instructions(page_vaddr, orig_pte);
 
-    int status = write_user_pte_value(mm, page_vaddr, pte_val(orig_pte) | PTE_UXN);
-    if (status) return status;
-    page = &g_ptebp_pages[point_slot];
-    *page = (struct ptebp_page){.orig_pte = orig_pte, .page_vaddr = page_vaddr, .armed = true};
+    page = &g_ptebp_current.pages[point_slot];
+    *page = (struct ptebp_page){.orig_pte = orig_pte, .page_vaddr = page_vaddr};
     return 0;
 }
 
-// 校验断点配置、安装异常钩子并启用全部 PTE 执行断点页面。
+// 停止旧监控，准备全部页面并发布配置，再安装异常钩子并逐页启用 UXN。
 static inline int start_ptebp_monitor(struct break_point *info)
 {
     int status;
-    size_t hook_index;
-    size_t point_slot;
-    struct mm_struct *mm;
-    unsigned long flags;
 
     if (!bp_info_is_valid(info))
     {
@@ -341,14 +316,39 @@ static inline int start_ptebp_monitor(struct break_point *info)
         return -EINVAL;
     }
 
-    mm = get_mm_by_pid(info->tgid);
-    if (!mm)
+    mutex_lock(&g_ptebp_control_lock);
+    status = ptebp_stop_locked();
+    if (status)
     {
-        ls_log_always_tag("ptebp", "start failed tgid=%d phase=mm status=%d\n", info->tgid, -EINVAL);
-        return -EINVAL;
+        mutex_unlock(&g_ptebp_control_lock);
+        return status;
     }
 
+    WRITE_ONCE(g_ptebp_current.mm, get_mm_by_pid(info->tgid));
+    if (!g_ptebp_current.mm)
+    {
+        ls_log_always_tag("ptebp", "start failed tgid=%d phase=mm status=%d\n", info->tgid, -EINVAL);
+        status = -EINVAL;
+        goto remove_hooks;
+    }
+
+    mmap_read_lock(g_ptebp_current.mm);
+    size_t next_slot = 0;
+    struct bp_point *point;
+    while ((point = bp_info_find_configured_type(info, BP_BREAKPOINT_X, &next_slot)))
+    {
+        size_t point_slot = point - info->points;
+        status = ptebp_prepare_page(info, point_slot, g_ptebp_current.mm);
+        if (status)
+        {
+            ls_log_always_tag("ptebp", "start failed tgid=%d phase=page slot=%zu status=%d\n", info->tgid, point_slot, status);
+            goto finish_install;
+        }
+    }
+
+    WRITE_ONCE(g_ptebp_current.info, info);
     status = -ENOENT;
+    size_t hook_index;
     for (hook_index = 0; hook_index < ARRAY_SIZE(g_ptebp_fault_hooks); hook_index++)
     {
         status = inline_hook_install(g_ptebp_fault_hooks[hook_index]);
@@ -357,36 +357,34 @@ static inline int start_ptebp_monitor(struct break_point *info)
     if (status)
     {
         ls_log_always_tag("ptebp", "start failed tgid=%d phase=hook status=%d\n", info->tgid, status);
-        goto err_put_mm;
+        goto finish_install;
     }
 
-    mmap_read_lock(mm);
-    spin_lock_irqsave(&g_ptebp_lock, flags);
-    g_ptebp_mm = mm;
-    size_t next_slot = 0;
-    struct bp_point *point;
-    while ((point = bp_info_find_configured_type(info, BP_BREAKPOINT_X, &next_slot)))
+    for (size_t page_slot = 0; page_slot < ARRAY_SIZE(g_ptebp_current.pages); page_slot++)
     {
-        point_slot = point - info->points;
-        status = ptebp_install_page(info, point_slot, mm);
-        if (status) break;
-    }
-    if (!status) g_ptebp_info = info;
-    spin_unlock_irqrestore(&g_ptebp_lock, flags);
-    mmap_read_unlock(mm);
+        const struct ptebp_page *page = &g_ptebp_current.pages[page_slot];
+        if (!page->page_vaddr) continue;
 
+        status = write_user_pte_value(g_ptebp_current.mm, page->page_vaddr, pte_val(page->orig_pte) | PTE_UXN);
+        if (status)
+        {
+            ls_log_always_tag("ptebp", "start failed tgid=%d phase=arm slot=%zu status=%d\n", info->tgid, page_slot, status);
+            break;
+        }
+    }
+
+finish_install:
+    mmap_read_unlock(g_ptebp_current.mm);
     if (!status)
     {
-        ls_log_always_tag("ptebp", "start ok tgid=%d symbol=%s target=0x%llx mm=0x%llx\n", info->tgid, g_ptebp_fault_hooks[hook_index][0].target_sym, (unsigned long long)g_ptebp_fault_hooks[hook_index][0].target_addr, (unsigned long long)mm);
+        ls_log_always_tag("ptebp", "start ok tgid=%d symbol=%s target=0x%llx mm=0x%llx\n", info->tgid, g_ptebp_fault_hooks[hook_index][0].target_sym, (unsigned long long)g_ptebp_fault_hooks[hook_index][0].target_addr, (unsigned long long)g_ptebp_current.mm);
+        mutex_unlock(&g_ptebp_control_lock);
         return 0;
     }
 
-    ls_log_always_tag("ptebp", "start failed tgid=%d phase=page slot=%zu status=%d\n", info->tgid, point_slot, status);
-    stop_ptebp_monitor();
-    return status;
-
-err_put_mm:
-    mmput(mm);
+remove_hooks:
+    (void)ptebp_stop_locked();
+    mutex_unlock(&g_ptebp_control_lock);
     return status;
 }
 
