@@ -14,16 +14,6 @@
 
 #define PTEBP_EMULATE_DEVICE_NAME "ptebp_emulate_test"
 
-struct ptebp_emulate_pending
-{
-    struct ptebp_emulate_completion completion;
-    void *code_shadow;
-    void *data_shadow;
-};
-
-static DEFINE_MUTEX(ptebp_emulate_lock);
-static struct ptebp_emulate_pending *ptebp_emulate_pending;
-static struct proc_dir_entry *ptebp_emulate_proc_entry;
 static struct break_point *ptebp_target_info;
 static int target_tgid;
 static unsigned long target_address;
@@ -36,9 +26,9 @@ static int ptebp_target_active_get(char *buffer, const struct kernel_param *para
     if (g_ptebp_current.mm)
     {
         mmap_read_lock(g_ptebp_current.mm);
-        const struct ptebp_slot *slot = &g_ptebp_current.slots[0];
+        const struct ptebp_page *page = ptebp_find_page(g_ptebp_current.pages, target_address);
         pteval_t value;
-        active = slot->hook_addr && slot->paddr && !read_user_pte_value(g_ptebp_current.mm, slot->page_vaddr, &value) && value == ptebp_make_data_guard_pte(pte_val(slot->orig_pte)) && READ_ONCE(*(uint32_t *)phys_to_virt(slot->paddr)) == 0;
+        active = page && !read_user_pte_value(g_ptebp_current.mm, page->page_vaddr, &value) && value == (pte_val(page->orig_pte) | PTE_UXN);
         mmap_read_unlock(g_ptebp_current.mm);
     }
     mutex_unlock(&g_ptebp_control_lock);
@@ -73,8 +63,7 @@ static int ptebp_target_start(void)
     ptebp_target_info->tgid = target_tgid;
     ptebp_target_info->points[0].hit_addr = target_address;
     ptebp_target_info->points[0].bt = BP_BREAKPOINT_X;
-    ptebp_target_info->points[0].on_hit = ptebp_target_hit;
-    int status = start_ptebp_monitor(ptebp_target_info);
+    int status = start_ptebp_monitor(ptebp_target_info, ptebp_target_hit);
     if (status)
     {
         kvfree(ptebp_target_info);
@@ -83,20 +72,35 @@ static int ptebp_target_start(void)
     return status;
 }
 
-static int ptebp_target_stop(void)
+static void ptebp_target_stop(void)
 {
-    if (!ptebp_target_info) return 0;
+    if (!ptebp_target_info) return;
 
-    mutex_lock(&g_ptebp_control_lock);
-    int status = ptebp_stop_locked();
-    mutex_unlock(&g_ptebp_control_lock);
-    if (!status)
+    remove_process_ptebp();
+    if (g_ptebp_current.mm || g_ptebp_current.info || g_ptebp_current.on_hit)
     {
-        kvfree(ptebp_target_info);
-        ptebp_target_info = NULL;
+        ls_log_always_tag("test", "PTEBP target stop failed: context still active\n");
+        return;
     }
-    return status;
+    if (memchr_inv(ptebp_target_info, 0, sizeof(*ptebp_target_info))) ls_log_always_tag("test", "PTEBP target stop failed: config not cleared\n");
+    kvfree(ptebp_target_info);
+    ptebp_target_info = NULL;
 }
+
+#ifdef PTEBP_TARGET_ONLY
+module_init(ptebp_target_start);
+module_exit(ptebp_target_stop);
+#else
+struct ptebp_emulate_pending
+{
+    struct ptebp_emulate_completion completion;
+    void *code_shadow;
+    void *data_shadow;
+};
+
+static DEFINE_MUTEX(ptebp_emulate_lock);
+static struct ptebp_emulate_pending *ptebp_emulate_pending;
+static struct proc_dir_entry *ptebp_emulate_proc_entry;
 
 static void ptebp_emulate_clear_slots(void)
 {
@@ -158,7 +162,7 @@ static int ptebp_emulate_prepare(const struct ptebp_emulate_case *request)
 #else
     kernel_neon_begin();
 #endif
-    emulated = ptebp_emulate_load_store(&regs, &fp_regs, request->raw);
+    emulated = ptebp_emulate_load_store(&regs, &fp_regs, request->raw, false);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
     kernel_neon_end(&kernel_fp_state);
 #else
@@ -292,8 +296,7 @@ static void __exit ptebp_emulate_exit(void)
 {
     if (target_tgid)
     {
-        int status = ptebp_target_stop();
-        if (status) ls_log_always_tag("test", "PTEBP target stop failed status=%d\n", status);
+        ptebp_target_stop();
         return;
     }
 
@@ -306,6 +309,7 @@ static void __exit ptebp_emulate_exit(void)
 
 module_init(ptebp_emulate_init);
 module_exit(ptebp_emulate_exit);
+#endif
 
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("PTEBP load/store emulator oracle test");

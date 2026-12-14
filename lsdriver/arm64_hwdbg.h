@@ -1,29 +1,9 @@
-#include <linux/bitops.h>
-#include <linux/kernel.h>
-#include <linux/percpu.h>
-#include <linux/perf_event.h>
-#include <linux/cpu.h>
-#include <linux/rcupdate.h>
-#include <linux/smp.h>
-#include <linux/sched.h>
-#include <asm/cacheflush.h>
-#include <asm/debug-monitors.h>
-#include <asm/esr.h>
-#include <asm/hw_breakpoint.h>
-#include <asm/insn.h>
-#include <asm/virt.h>
-#include "export_fun.h"
-#include "arm64_reg.h"
-#include "inline_hook_frame.h"
-#include "klog/lsdriver_log.h"
-#include "io_version/io_struct.h"
-#include "arm64_emulate/emulate_inst.h"
+#ifndef ARM64_HWDBG_H
+#define ARM64_HWDBG_H
 
 /*
-DBGBVRn_EL1：第 n 个执行断点地址寄存器
-DBGBCRn_EL1：第 n 个执行断点控制寄存器
-DBGWVRn_EL1：第 n 个数据观察点地址寄存器
-DBGWCRn_EL1：第 n 个数据观察点控制寄存器
+DBGBVRn_EL1、DBGBCRn_EL1：第 n 个执行断点的地址和控制寄存器。
+DBGWVRn_EL1、DBGWCRn_EL1：第 n 个观察点的地址和控制寄存器。
 
 这里用全局变量来传递异常回调和断点写入上下文
 应为异常处理路径的调用约定是硬件决定的，我没办法附加参数
@@ -31,16 +11,44 @@ DBGWCRn_EL1：第 n 个数据观察点控制寄存器
 既然使用全局指针传递上下文，那么<统一>使用传递的全局上下文，不在使用附带参数
 内核很多子系统的做法也一样
 */
-struct break_point *g_bp_info __attribute__((__section__(".data..read_mostly")));
-int num_brps, num_wrps __attribute__((__section__(".data..read_mostly"))); // 硬件执行和访问槽位总数
-static struct perf_event * __percpu * bp_on_reg __attribute__((__section__(".data..read_mostly")));
-static struct perf_event * __percpu * wp_on_reg __attribute__((__section__(".data..read_mostly")));
-static void (*fn_perf_bp_event)(struct perf_event *event, void *data) __attribute__((__section__(".data..read_mostly")));
-static void (*fn_perf_event_output_forward)(struct perf_event *, struct perf_sample_data *, struct pt_regs *) __attribute__((__section__(".data..read_mostly")));
-static void (*fn_perf_event_output_backward)(struct perf_event *, struct perf_sample_data *, struct pt_regs *) __attribute__((__section__(".data..read_mostly")));
+
+#include <linux/bitops.h>
+#include <linux/cache.h>
+#include <linux/cpu.h>
+#include <linux/kernel.h>
+#include <linux/percpu.h>
+#include <linux/perf_event.h>
+#include <linux/rcupdate.h>
+#include <linux/sched.h>
+#include <linux/smp.h>
+
+#include <asm/cacheflush.h>
+#include <asm/debug-monitors.h>
+#include <asm/esr.h>
+#include <asm/hw_breakpoint.h>
+#include <asm/insn.h>
+#include <asm/virt.h>
+
+#include "export_fun.h"
+#include "arm64_reg.h"
+#include "inline_hook_frame.h"
+#include "klog/lsdriver_log.h"
+#include "io_version/io_struct.h"
+#include "arm64_emulate/emulate_inst.h"
+
+struct break_point *g_bp_info __read_mostly;
+static void (*g_hwbp_on_hit)(void *, void *, void *) __read_mostly;
+
+int num_brps, num_wrps __read_mostly; // 每个 CPU 的执行断点和观察点槽位数
+static struct perf_event * __percpu * bp_on_reg __read_mostly;
+static struct perf_event * __percpu * wp_on_reg __read_mostly;
+
+static void (*fn_perf_bp_event)(struct perf_event *event, void *data) __read_mostly;
+static void (*fn_perf_event_output_forward)(struct perf_event *, struct perf_sample_data *, struct pt_regs *) __read_mostly;
+static void (*fn_perf_event_output_backward)(struct perf_event *, struct perf_sample_data *, struct pt_regs *) __read_mostly;
 
 /*
-把外部断点参数转换成ARM架构内部格式，并完成基础检测/修正。
+将 EL0 断点配置转换为 ARM 硬件格式，校验长度并对齐地址。
 这里只处理用户态断点（EL0）场景。
 在32位的task和per-cpu 场景不能按compat处理，要=0
 */
@@ -49,7 +57,7 @@ static int hw_breakpoint_parse(struct bp_point *point, bool is_compat, struct ar
     if (!point || !hw) return -EINVAL;
     memset(hw, 0, sizeof(*hw));
 
-    // 类型转换：对应 arch_build_bp_info()
+    // 类型和长度按 arch_build_bp_info() 的规则逐项映射。
     switch (point->bt)
     {
     case BP_BREAKPOINT_X:
@@ -68,7 +76,6 @@ static int hw_breakpoint_parse(struct bp_point *point, bool is_compat, struct ar
         return -EINVAL;
     }
 
-    // 长度转换：对应 arch_build_bp_info()（精确映射，防止枚举不连续）
     switch (point->bl)
     {
     case BP_BREAKPOINT_LEN_1:
@@ -99,7 +106,6 @@ static int hw_breakpoint_parse(struct bp_point *point, bool is_compat, struct ar
         return -EINVAL;
     }
 
-    // 执行断点/观察点长度合法性检查：对应 arch_build_bp_info()
     if (hw->ctrl.type == ARM_BREAKPOINT_EXECUTE)
     {
         if (is_compat)
@@ -108,7 +114,7 @@ static int hw_breakpoint_parse(struct bp_point *point, bool is_compat, struct ar
         }
         else
         {
-            // AArch64 执行断点只允许 4 字节。源码里这里不是直接报错，而是修正成 4。
+            // AArch64 执行断点统一修正为 4 字节。
             if (hw->ctrl.len != ARM_BREAKPOINT_LEN_4) hw->ctrl.len = ARM_BREAKPOINT_LEN_4;
         }
     }
@@ -120,7 +126,7 @@ static int hw_breakpoint_parse(struct bp_point *point, bool is_compat, struct ar
     hw->ctrl.privilege = AARCH64_BREAKPOINT_EL0;
     hw->ctrl.enabled = 1;
 
-    // 对齐检查和修正：对应内核源码 hw_breakpoint_arch_parse()
+    // 对齐规则对应 hw_breakpoint_arch_parse()。
     uint64_t alignment_mask;
     uint64_t offset;
     if (is_compat)
@@ -152,7 +158,6 @@ static int hw_breakpoint_parse(struct bp_point *point, bool is_compat, struct ar
     // 地址向下对齐到硬件要求的边界
     hw->address &= ~alignment_mask;
     hw->ctrl.len <<= offset;
-
     return 0;
 }
 
@@ -164,11 +169,8 @@ static uint64_t get_distance_from_watchpoint(uint64_t fault_addr, uint64_t watch
     fault_addr = untagged_addr(fault_addr);
     watch_addr = untagged_addr(watch_addr);
 
-    uint32_t lens = __ffs(ctrl->len);
-    uint32_t lene = __fls(ctrl->len);
-
-    uint64_t wp_low = watch_addr + lens;
-    uint64_t wp_high = watch_addr + lene;
+    uint64_t wp_low = watch_addr + __ffs(ctrl->len);
+    uint64_t wp_high = watch_addr + __fls(ctrl->len);
 
     if (fault_addr < wp_low) return wp_low - fault_addr;
     if (fault_addr > wp_high) return fault_addr - wp_high;
@@ -195,14 +197,13 @@ static bool perf_breakpoint_requires_step(struct perf_event *event)
     return (fn_perf_event_output_forward && event->overflow_handler == fn_perf_event_output_forward) || (fn_perf_event_output_backward && event->overflow_handler == fn_perf_event_output_backward);
 }
 
-// 执行断异常处理跳板工作函数
+// 执行断点入口：breakpoint_handler(unused, esr, regs)。
 __attribute__((no_sanitize("cfi", "kcfi"))) static int work_trampoline_breakpoint(struct pt_regs *hook_regs)
 {
-    // breakpoint_handler(unused, esr, regs)
     struct break_point *bp_info = g_bp_info;
+    void (*on_hit)(void *, void *, void *) = READ_ONCE(g_hwbp_on_hit);
     struct pt_regs *regs = (struct pt_regs *)hook_regs->regs[2];
-
-    if (!bp_info_targets_task(bp_info, current)) return 0;
+    if (!on_hit || !bp_info_targets_task(bp_info, current)) return 0;
 
     struct fp_regs fp_regs __attribute__((__uninitialized__));
     read_all_q_regs(&fp_regs);
@@ -210,22 +211,21 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int work_trampoline_breakpoin
     // 执行断点没有独立的命中地址参数，内核使用异常现场的 PC 进行派发。
     uint64_t current_pc = regs->pc;
     struct perf_event **perf_slots = this_cpu_ptr(bp_on_reg);
-    bool own_hit = false;
-    bool perf_hit = false;
-    bool perf_requires_step = false;
 
+    bool own_hit = false;
     size_t point_slot = 0;
     struct bp_point *point;
-    while ((point = bp_info_find_active_point(bp_info, &point_slot)))
+    while ((point = bp_info_find_configured_point(bp_info, &point_slot)))
     {
         struct arch_hw_breakpoint info;
-
         if (hw_breakpoint_parse(point, 0, &info) || info.ctrl.type != ARM_BREAKPOINT_EXECUTE || info.address != current_pc) continue;
 
         own_hit = true;
-        point->on_hit(regs, &fp_regs, point);
+        on_hit(regs, &fp_regs, point);
     }
 
+    bool perf_hit = false;
+    bool perf_requires_step = false;
     for (int slot = 0; slot < num_brps; slot++)
     {
         struct perf_event *event = READ_ONCE(perf_slots[slot]);
@@ -251,34 +251,32 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int work_trampoline_breakpoin
     return 1;
 }
 
-// 访问断异常处理跳板工作函数
+// 观察点入口：watchpoint_handler(addr, esr, regs)。
 __attribute__((no_sanitize("cfi", "kcfi"))) static int work_trampoline_watchpoint(struct pt_regs *hook_regs)
 {
-    // watchpoint_handler(addr, esr, regs)，
     uint64_t fault_addr = hook_regs->regs[0];
     uint64_t esr = hook_regs->regs[1];
-    struct break_point *bp_info = g_bp_info;
-    struct pt_regs *regs = (struct pt_regs *)hook_regs->regs[2];
 
-    if (!bp_info_targets_task(bp_info, current)) return 0;
+    struct break_point *bp_info = g_bp_info;
+    void (*on_hit)(void *, void *, void *) = READ_ONCE(g_hwbp_on_hit);
+    struct pt_regs *regs = (struct pt_regs *)hook_regs->regs[2];
+    if (!on_hit || !bp_info_targets_task(bp_info, current)) return 0;
 
     struct fp_regs fp_regs __attribute__((__uninitialized__));
     read_all_q_regs(&fp_regs);
+
     struct perf_event **perf_slots = this_cpu_ptr(wp_on_reg);
     struct bp_point *closest_point = NULL;
     struct perf_event *closest_event = NULL;
     uint64_t min_dist = ~0ULL;
     bool exact_hit = false;
-    bool own_hit = false;
-    bool perf_hit = false;
-    bool perf_requires_step = false;
 
+    bool own_hit = false;
     size_t point_slot = 0;
     struct bp_point *point;
-    while ((point = bp_info_find_active_point(bp_info, &point_slot)))
+    while ((point = bp_info_find_configured_point(bp_info, &point_slot)))
     {
         struct arch_hw_breakpoint info;
-
         if (hw_breakpoint_parse(point, 0, &info) || info.ctrl.type == ARM_BREAKPOINT_EXECUTE || !watchpoint_access_matches(&info, esr)) continue;
 
         uint64_t dist = get_distance_from_watchpoint(fault_addr, info.address, &info.ctrl);
@@ -292,9 +290,11 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int work_trampoline_watchpoin
 
         exact_hit = true;
         own_hit = true;
-        point->on_hit(regs, &fp_regs, point);
+        on_hit(regs, &fp_regs, point);
     }
 
+    bool perf_hit = false;
+    bool perf_requires_step = false;
     for (int slot = 0; slot < num_wrps; slot++)
     {
         struct perf_event *event = READ_ONCE(perf_slots[slot]);
@@ -331,7 +331,7 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int work_trampoline_watchpoin
         if (closest_point)
         {
             own_hit = true;
-            closest_point->on_hit(regs, &fp_regs, closest_point);
+            on_hit(regs, &fp_regs, closest_point);
         }
         else if (closest_event)
         {
@@ -363,11 +363,12 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int work_trampoline_watchpoin
 }
 
 /*
-bp_on_reg/wp_on_reg 不是全局断点配置表，而是 perf 对各 CPU 硬件槽位的当前软件记录：
-槽位中的 perf_event 表示 perf 认为该配置已经安装到对应 CPU 的 BRP/WRP 寄存器。
-按 task 注册的断点会随 task 调度进出 CPU 而安装/卸载，因此不同 CPU 的槽位内容可以不同；
-按 CPU 注册的断点只会出现在绑定 CPU 的槽位中。
+bp_on_reg 和 wp_on_reg 记录当前 CPU 上由 perf 占用的硬件槽位，不是全局配置表。
+按 task 注册的事件保存在 perf_event_context 中，随线程调入和调出 CPU。
+按 CPU 注册的事件只出现在指定 CPU 上，不随某个线程迁移。
 
+例如 8 个 CPU 各有 6 个执行断点槽位，全机共 48 个，每个 CPU 仍只能同时使用 6 个。
+this_cpu_ptr 访问当前 CPU 的槽位，per_cpu_ptr 可指定 CPU。
 */
 static void dump_perf_breakpoint_slots(void)
 {
@@ -383,7 +384,10 @@ static void dump_perf_breakpoint_slots(void)
         if (!event) continue;
 
         struct arch_hw_breakpoint *info = &event->hw.info;
-        ls_log_always_tag("hwbp-perf", "cpu=%d kind=bp slot=%d addr=0x%llx len=%llu type=0x%x disabled=%u arch_addr=0x%llx enabled=%u privilege=%u type=0x%x len=0x%x ctrl=0x%x\n", cpu, slot, (unsigned long long)event->attr.bp_addr, (unsigned long long)event->attr.bp_len, event->attr.bp_type, event->attr.disabled, (unsigned long long)info->address, info->ctrl.enabled, info->ctrl.privilege, info->ctrl.type, info->ctrl.len, encode_ctrl_reg(info->ctrl));
+        ls_log_always_tag("hwbp-perf",
+                          "cpu=%d kind=bp slot=%d addr=0x%llx len=%llu type=0x%x disabled=%u "
+                          "arch_addr=0x%llx enabled=%u privilege=%u type=0x%x len=0x%x ctrl=0x%x\n",
+                          cpu, slot, (unsigned long long)event->attr.bp_addr, (unsigned long long)event->attr.bp_len, event->attr.bp_type, event->attr.disabled, (unsigned long long)info->address, info->ctrl.enabled, info->ctrl.privilege, info->ctrl.type, info->ctrl.len, encode_ctrl_reg(info->ctrl));
     }
 
     for (int slot = 0; slot < num_wrps; slot++)
@@ -392,8 +396,12 @@ static void dump_perf_breakpoint_slots(void)
         if (!event) continue;
 
         struct arch_hw_breakpoint *info = &event->hw.info;
-        ls_log_always_tag("hwbp-perf", "cpu=%d kind=wp slot=%d addr=0x%llx len=%llu type=0x%x disabled=%u arch_addr=0x%llx enabled=%u privilege=%u type=0x%x len=0x%x ctrl=0x%x\n", cpu, slot, (unsigned long long)event->attr.bp_addr, (unsigned long long)event->attr.bp_len, event->attr.bp_type, event->attr.disabled, (unsigned long long)info->address, info->ctrl.enabled, info->ctrl.privilege, info->ctrl.type, info->ctrl.len, encode_ctrl_reg(info->ctrl));
+        ls_log_always_tag("hwbp-perf",
+                          "cpu=%d kind=wp slot=%d addr=0x%llx len=%llu type=0x%x disabled=%u "
+                          "arch_addr=0x%llx enabled=%u privilege=%u type=0x%x len=0x%x ctrl=0x%x\n",
+                          cpu, slot, (unsigned long long)event->attr.bp_addr, (unsigned long long)event->attr.bp_len, event->attr.bp_type, event->attr.disabled, (unsigned long long)info->address, info->ctrl.enabled, info->ctrl.privilege, info->ctrl.type, info->ctrl.len, encode_ctrl_reg(info->ctrl));
     }
+
     rcu_read_unlock();
     put_cpu();
 }
@@ -403,15 +411,15 @@ static void install_hwbp_regs_on_cpu(struct break_point *bp_info)
 {
     struct perf_event **breakpoint_slots = this_cpu_ptr(bp_on_reg);
     struct perf_event **watchpoint_slots = this_cpu_ptr(wp_on_reg);
-    int brp_slot = 0, wrp_slot = 0;
+    int brp_slot = 0;
+    int wrp_slot = 0;
+
+    // 按 task 注册的事件随调度变化，调试时只需查看当前 CPU 的槽位。
+    // dump_perf_breakpoint_slots();
+
     size_t point_slot = 0;
     struct bp_point *point;
-
-    //目标进程有调度才会输出一直运行的话，也是符合常理perf task断点也是调度安装不是安装到所有cpu，调度时输出当前cpu的即可
-    //实际测试发现目标在断点检测下会疯狂调用ptrace让task进调度安装硬件断点
-    //dump_perf_breakpoint_slots();
-
-    while ((point = bp_info_find_active_point(bp_info, &point_slot)))
+    while ((point = bp_info_find_configured_point(bp_info, &point_slot)))
     {
         struct arch_hw_breakpoint info;
         if (hw_breakpoint_parse(point, 0, &info)) continue;
@@ -457,7 +465,7 @@ static void clear_hwbp_regs_on_cpu(void *data)
 
         size_t point_slot = 0;
         struct bp_point *point;
-        while ((point = bp_info_find_active_point(bp_info, &point_slot)))
+        while ((point = bp_info_find_configured_point(bp_info, &point_slot)))
         {
             struct arch_hw_breakpoint info;
 
@@ -478,7 +486,7 @@ static void clear_hwbp_regs_on_cpu(void *data)
 
         size_t point_slot = 0;
         struct bp_point *point;
-        while ((point = bp_info_find_active_point(bp_info, &point_slot)))
+        while ((point = bp_info_find_configured_point(bp_info, &point_slot)))
         {
             struct arch_hw_breakpoint info;
 
@@ -494,7 +502,7 @@ static void __attribute__((used, __noinline__)) ret_work_finish_task_switch(void
 {
     struct break_point *bp_info = g_bp_info;
 
-    if (bp_info_targets_task(bp_info, current) && bp_info_find_active_point(bp_info, NULL))
+    if (bp_info_targets_task(bp_info, current) && bp_info_find_configured_point(bp_info, NULL))
     {
         enable_hardware_debug_on_cpu(NULL);
         install_hwbp_regs_on_cpu(bp_info);
@@ -667,11 +675,9 @@ static struct hook_entry g_hwbp_hooks[] = {
 };
 
 // 安装硬件调试异常 hook 和 finish_task_switch return hook，开始监听
-static int start_task_run_monitor(struct break_point *bp_info)
+static int start_task_run_monitor(struct break_point *bp_info, void (*on_hit)(void *, void *, void *))
 {
-    int ret;
-
-    if (!bp_info || !bp_info_find_active_point(bp_info, NULL))
+    if (!on_hit || !bp_info_find_configured_point(bp_info, NULL))
     {
         ls_log_always_tag("hwbp", "breakpoint info error\n");
         return -EINVAL;
@@ -682,17 +688,17 @@ static int start_task_run_monitor(struct break_point *bp_info)
     bp_info->num_brps = num_brps;
     bp_info->num_wrps = num_wrps;
 
-    //配置存在说明安装过了，这里只替换更新配置指针
     if (g_bp_info)
     {
+        WRITE_ONCE(g_hwbp_on_hit, on_hit);
         g_bp_info = bp_info;
         return 0;
     }
 
+    // 符号查找会注册 kprobe 并可能睡眠，必须在发布上下文和安装异常 hook 前完成。
     bp_on_reg = (struct perf_event * __percpu *)generic_kallsyms_lookup_name("bp_on_reg");
     wp_on_reg = (struct perf_event * __percpu *)generic_kallsyms_lookup_name("wp_on_reg");
     fn_perf_bp_event = (void (*)(struct perf_event *, void *))generic_kallsyms_lookup_name("perf_bp_event");
-    // 符号查找会注册 kprobe 并可能睡眠，必须在发布上下文和安装异常 hook 前完成。
     fn_perf_event_output_forward = (void *)generic_kallsyms_lookup_name("perf_event_output_forward");
     fn_perf_event_output_backward = (void *)generic_kallsyms_lookup_name("perf_event_output_backward");
     if (!bp_on_reg || !wp_on_reg || !fn_perf_bp_event || !fn_perf_event_output_forward || !fn_perf_event_output_backward)
@@ -701,30 +707,38 @@ static int start_task_run_monitor(struct break_point *bp_info)
         return -ENOENT;
     }
 
-    // 传递上下文给全局指针，让异常处理和断点写入都能互相传递配置信息
+    WRITE_ONCE(g_hwbp_on_hit, on_hit);
     g_bp_info = bp_info;
 
-    // 统一安装异常 hook 和 finish_task_switch return hook。
-    ret = inline_hook_install(g_hwbp_hooks);
+    int ret = inline_hook_install(g_hwbp_hooks);
     if (ret)
     {
         ls_log_always_tag("hwbp", "inline_hook_install hwbp hooks failed: %d\n", ret);
         g_bp_info = NULL;
+        WRITE_ONCE(g_hwbp_on_hit, NULL);
         return ret;
     }
 
     return 0;
 }
 
-// 注销 hook，取消监听
-static void stop_task_run_monitor(void)
+// 先清理所有在线 CPU 的寄存器，再卸载 hook。
+static void stop_task_run_monitor(bool clear_config)
 {
-    if (!READ_ONCE(g_bp_info)) return;
+    struct break_point *info = READ_ONCE(g_bp_info);
+    if (!info) return;
 
     int cpu;
-    // 遍历所有在线 CPU，清理寄存器
-    for_each_online_cpu(cpu) smp_call_function_single(cpu, clear_hwbp_regs_on_cpu, NULL, 1);
+    for_each_online_cpu(cpu)
+    {
+        smp_call_function_single(cpu, clear_hwbp_regs_on_cpu, NULL, 1);
+    }
 
     inline_hook_remove(g_hwbp_hooks);
+
     WRITE_ONCE(g_bp_info, NULL);
+    WRITE_ONCE(g_hwbp_on_hit, NULL);
+    if (clear_config) __builtin_memset(info, 0, sizeof(*info));
 }
+
+#endif // ARM64_HWDBG_H

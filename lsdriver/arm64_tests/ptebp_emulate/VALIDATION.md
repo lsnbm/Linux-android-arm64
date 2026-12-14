@@ -31,7 +31,7 @@ Build the target-mode test module and pass the original binary to the device
 script:
 
 ```powershell
-wsl.exe --exec make -C /mnt/e/1.CodeRepository/Android/Kernel/lsdriver/arm64_tests/ptebp_emulate module KCFLAGS=-w
+wsl.exe --exec make -C /mnt/e/1.CodeRepository/Android/Kernel/lsdriver/arm64_tests/ptebp_emulate module KCFLAGS=-DPTEBP_TARGET_ONLY
 & .\lsdriver\arm64_tests\run-ptebp-target-test-device.ps1 `
 	-Serial 2912b4a6 -TargetBinary 'C:\path\to\hwbreak_test'
 ```

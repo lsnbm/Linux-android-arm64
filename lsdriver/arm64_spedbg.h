@@ -19,6 +19,7 @@
 #define SPE_PERCPU_BUFFER_SIZE 4096
 
 struct break_point *g_bp_info;
+static void (*g_spe_on_hit)(void *, void *, void *);
 static void *__percpu *g_spe_buffers; // 每个 CPU 专属的 SPE 硬件写入缓冲区
 
 // 检查当前 CPU 硬件是否支持 ARMv8.2+ SPE
@@ -30,8 +31,7 @@ static bool is_cpu_support_spe(void)
 // 在当前 CPU 上安装并激活 SPE 地址过滤监控
 static void install_spe_regs_on_cpu(struct break_point *bp_info)
 {
-    size_t point_slot = 0;
-    struct bp_point *point = bp_info_find_active_point(bp_info, &point_slot);
+    struct bp_point *point = bp_info_find_configured_point(bp_info, NULL);
     if (!point) return;
 
     void *buf = *this_cpu_ptr(g_spe_buffers);
@@ -88,7 +88,8 @@ static void clear_spe_regs_on_cpu(void *data)
 static int work_trampoline_spe_irq(struct pt_regs *hook_regs)
 {
     struct break_point *bp_info = g_bp_info;
-    if (!bp_info || !bp_info_targets_task(bp_info, current)) return 0;
+    void (*on_hit)(void *, void *, void *) = READ_ONCE(g_spe_on_hit);
+    if (!on_hit || !bp_info_targets_task(bp_info, current)) return 0;
 
     // hook_regs 即为硬件中断打断时的上下文现场
     struct pt_regs *regs = hook_regs;
@@ -101,7 +102,7 @@ static int work_trampoline_spe_irq(struct pt_regs *hook_regs)
     struct bp_point *point;
 
     // 遍历活动断点，判断当前 PC 是否落在允许的滑步窗口 [hit_addr, hit_addr + 0x10]
-    while ((point = bp_info_find_active_point(bp_info, &point_slot)))
+    while ((point = bp_info_find_configured_point(bp_info, &point_slot)))
     {
         uint64_t target_pc = untagged_addr(point->hit_addr) & ~0x3ULL;
 
@@ -112,10 +113,7 @@ static int work_trampoline_spe_irq(struct pt_regs *hook_regs)
             ls_log_always_tag("spe-hit", "SPE Hit! target=0x%llx actual_pc=0x%llx (skid=+%lld bytes)\n", target_pc, regs->pc, regs->pc - target_pc);
 
             // 触发用户的只读监控回调
-            if (point->on_hit)
-            {
-                point->on_hit(regs, &fp_regs, point);
-            }
+            on_hit(regs, &fp_regs, point);
             break;
         }
     }
@@ -140,7 +138,7 @@ static void __attribute__((used, __noinline__)) ret_work_finish_task_switch(void
 {
     struct break_point *bp_info = g_bp_info;
 
-    if (bp_info_targets_task(bp_info, current) && bp_info_find_active_point(bp_info, NULL))
+    if (bp_info_targets_task(bp_info, current) && bp_info_find_configured_point(bp_info, NULL))
     {
         install_spe_regs_on_cpu(bp_info);
     }
@@ -177,11 +175,11 @@ static struct hook_entry g_spe_hooks[] = {
 };
 
 // 启动 SPE 监控
-static int start_task_run_monitor(struct break_point *bp_info)
+static int start_task_run_monitor(struct break_point *bp_info, void (*on_hit)(void *, void *, void *))
 {
     int ret, cpu;
 
-    if (!bp_info || !bp_info_find_active_point(bp_info, NULL))
+    if (!on_hit || !bp_info_find_configured_point(bp_info, NULL))
     {
         ls_log_always_tag("spe", "breakpoint info error\n");
         return -EINVAL;
@@ -206,6 +204,7 @@ static int start_task_run_monitor(struct break_point *bp_info)
         }
     }
 
+    WRITE_ONCE(g_spe_on_hit, on_hit);
     g_bp_info = bp_info;
 
     // 安装 hook
@@ -214,6 +213,7 @@ static int start_task_run_monitor(struct break_point *bp_info)
     {
         ls_log_always_tag("spe", "inline_hook_install spe hooks failed: %d\n", ret);
         g_bp_info = NULL;
+        WRITE_ONCE(g_spe_on_hit, NULL);
         return ret;
     }
 
@@ -221,9 +221,10 @@ static int start_task_run_monitor(struct break_point *bp_info)
 }
 
 // 停止 SPE 监控并释放资源
-static void stop_task_run_monitor(void)
+static void stop_task_run_monitor(bool clear_config)
 {
-    if (!READ_ONCE(g_bp_info)) return;
+    struct break_point *info = READ_ONCE(g_bp_info);
+    if (!info) return;
 
     int cpu;
     // 遍历所有 CPU 关闭 SPE 硬件
@@ -234,6 +235,8 @@ static void stop_task_run_monitor(void)
 
     inline_hook_remove(g_spe_hooks);
     WRITE_ONCE(g_bp_info, NULL);
+    WRITE_ONCE(g_spe_on_hit, NULL);
+    if (clear_config) __builtin_memset(info, 0, sizeof(*info));
 
     if (g_spe_buffers)
     {
