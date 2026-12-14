@@ -200,13 +200,12 @@ public: // 公共类型定义
     // 单个观点地址结构
     struct bp_point
     {
-        void (*on_hit)(void *regs, void *fp_regs, void *hit_point); // 触发回调，命中时调用
-        enum bp_type bt;                                            // 断点类型
-        enum bp_len bl;                                             // 断点长度
-        enum bp_scope bs;                                           // 断点作用线程范围
-        uint64_t hit_addr;                                          // 监控的地址
-        int record_count;                                           // 当前已记录的不同 PC 数量
-        struct bp_record records[BP_RECORD_MAX];                    // 记录不同 PC 触发状态的数组
+        enum bp_type bt;                         // 断点类型
+        enum bp_len bl;                          // 断点长度
+        enum bp_scope bs;                        // 断点作用线程范围
+        uint64_t hit_addr;                       // 监控的地址
+        int record_count;                        // 当前已记录的不同 PC 数量
+        struct bp_record records[BP_RECORD_MAX]; // 记录不同 PC 触发状态的数组
     };
 
     // 存储整体命中信息

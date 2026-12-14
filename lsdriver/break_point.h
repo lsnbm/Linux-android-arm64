@@ -48,12 +48,6 @@ static inline bool bp_point_is_configured(const struct bp_point *point)
     return point && READ_ONCE(point->hit_addr) != 0;
 }
 
-// 判断断点槽位是否已经配置并安装了命中回调。
-static inline bool bp_point_is_active(const struct bp_point *point)
-{
-    return bp_point_is_configured(point) && READ_ONCE(point->on_hit);
-}
-
 // 判断断点槽位是否已经配置且类型匹配。
 static inline bool bp_point_is_configured_type(const struct bp_point *point, enum bp_type type)
 {
@@ -86,21 +80,6 @@ static inline struct bp_point *bp_info_find_configured_point(struct break_point 
     for (size_t slot = next_slot ? *next_slot : 0; slot < BP_CONFIG_MAX; slot++)
     {
         if (!bp_point_is_configured(&info->points[slot])) continue;
-        if (next_slot) *next_slot = slot + 1;
-        return &info->points[slot];
-    }
-
-    return NULL;
-}
-
-// 查找下一个已安装命中回调的活动断点；next_slot 非空时由函数自动推进迭代位置。
-static inline struct bp_point *bp_info_find_active_point(struct break_point *info, size_t *next_slot)
-{
-    if (!bp_info_is_valid(info)) return NULL;
-
-    for (size_t slot = next_slot ? *next_slot : 0; slot < BP_CONFIG_MAX; slot++)
-    {
-        if (!bp_point_is_active(&info->points[slot])) continue;
         if (next_slot) *next_slot = slot + 1;
         return &info->points[slot];
     }
@@ -617,90 +596,53 @@ static void sample_hbp_handler_entry(void *regs, void *fp_regs, void *hit_point)
     sample_hbp_handler((struct pt_regs *)regs, (struct fp_regs *)fp_regs, (struct bp_point *)hit_point);
 }
 
-static void prepare_break_point_handlers(struct break_point *info)
-{
-    size_t point_slot = 0;
-    struct bp_point *point;
-
-    while ((point = bp_info_find_configured_point(info, &point_slot)))
-    {
-        point->on_hit = sample_hbp_handler_entry;
-    }
-}
-
 #include "arm64_hwdbg.h"
 static int set_process_hwbp(struct break_point *info)
 {
     if (!info) return -EINVAL;
-
-    prepare_break_point_handlers(info);
-
-    int ret = start_task_run_monitor(info);
-    if (ret) return ret;
-
-    return 0;
+    return start_task_run_monitor(info, sample_hbp_handler_entry);
 }
 
 static void remove_process_hwbp(void)
 {
-    struct break_point *info = READ_ONCE(g_bp_info);
-
-    stop_task_run_monitor();
-    if (info) __builtin_memset(info, 0, sizeof(*info));
+    //clear_config 区分主动卸载和安装回滚。控制路径入口区分：true 固定清配置
+    stop_task_run_monitor(true);
 }
 
-#include "arm64_ptedbg.h"
-//#include "arm64_ptedbg-20260822-000439.h"
+//#include "arm64_ptedbg.h"
+#include "arm64_ptedbg-20260822-000439.h"
 static int set_process_ptebp(struct break_point *info)
 {
     if (!info) return -EINVAL;
-
-    prepare_break_point_handlers(info);
-
-    return start_ptebp_monitor(info);
+    return start_ptebp_monitor(info, sample_hbp_handler_entry);
 }
 
 static void remove_process_ptebp(void)
 {
-    struct break_point *info = g_ptebp_current.info;
-
-    stop_ptebp_monitor();
-    if (info) __builtin_memset(info, 0, sizeof(*info));
+    stop_ptebp_monitor(true);
 }
 
 #include "arm64_dptdbg.h"
 static int set_process_dptbp(struct break_point *info)
 {
     if (!info) return -EINVAL;
-
-    prepare_break_point_handlers(info);
-
-    return start_dptbp_monitor(info);
+    return start_dptbp_monitor(info, sample_hbp_handler_entry);
 }
 
 static void remove_process_dptbp(void)
 {
-    struct break_point *info = READ_ONCE(g_dptbp_current.info);
-
-    stop_dptbp_monitor();
-    if (info) __builtin_memset(info, 0, sizeof(*info));
+    stop_dptbp_monitor(true);
 }
 
 #include "arm64_stepdbg.h"
 static int set_process_stepbp(struct break_point *info)
 {
     if (!info) return -EINVAL;
-
-    prepare_break_point_handlers(info);
-
-    return start_stepbp_monitor(info);
+    return start_stepbp_monitor(info, sample_hbp_handler_entry);
 }
 
 static void remove_process_stepbp(void)
 {
-    struct break_point *info = g_stepbp_info;
-
-    stop_stepbp_monitor();
-    if (info) __builtin_memset(info, 0, sizeof(*info));
+    stop_stepbp_monitor(true);
 }
 #endif // BREAK_POINT_H

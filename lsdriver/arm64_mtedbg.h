@@ -25,10 +25,10 @@ CPU 核心设计支持 MTE，但当前底层平台/固件链未向 Android 开�
 
 /*
 使用 UDF 替换执行断点指令，以 allocation tag 不匹配触发同步 MTE 访存异常。
-控制路径准备全部 mm、info 和槽位后安装 hook，先修改全部 tag，再写入全部 UDF。
+控制路径准备 mm、槽位和回调后安装 hook，先修改全部 tag，再写入全部 UDF。
 异常入口持有资源使用引用；访存模拟读取原始指令视图，写入同时更新原指令并保留 UDF。
 异常回退只恢复指令和 tag；控制卸载先恢复指令、再恢复 tag，卸载全部 hook 后等待引用归零，
-最后清理 info、槽位并释放 mm。控制锁串行管理安装卸载，异常引用保护资源生命周期。
+最后清理槽位并释放 mm。控制锁串行管理安装卸载，异常引用保护资源生命周期。
 */
 #include <linux/bitops.h>
 #include <linux/errno.h>
@@ -68,6 +68,7 @@ struct mtebp_slot
     uint32_t orig_inst;     // 被 UDF #0 覆盖的原始指令，也是逻辑访存视图中应看到的指令字节。
     uint8_t orig_tag;       // 安装前 allocation tag，停止监控或安装失败时恢复。
     uint8_t monitor_tag;    // 监控期间写入该 granule 的 allocation tag，通常为 orig_tag ^ 1。
+    struct bp_binding binding;
 };
 
 enum mtebp_ref_type
@@ -80,7 +81,6 @@ enum mtebp_ref_type
 struct mtebp_context
 {
     struct mm_struct *mm;
-    struct break_point *info;
     struct mtebp_slot slots[BP_CONFIG_MAX];
     uint32_t udf_inst;
     int data_abort_refs;
@@ -1834,7 +1834,7 @@ emulate_failed:
 }
 /*
 撤销整组 UDF/MTE 监控。
-先恢复全部原始指令，再恢复 allocation tag；info、slot、hook 和 mm 引用均保留。
+先恢复全部原始指令，再恢复 allocation tag；slot、hook 和 mm 引用均保留。
 lock_mm=true 用于持有控制锁的停止路径；false 用于异常回退，只尝试 mmap 读锁。
 本函数不增减或等待引用，资源由外层 hook 引用保护，控制卸载最后统一清理。
 */
@@ -1982,19 +1982,17 @@ static int mtebp_handle_undef_sync(struct pt_regs *hook_regs)
 
     uint64_t pc = regs->pc;
     const struct mtebp_slot *hit_slot = NULL;
-    struct bp_point *hit_point = NULL;
     for (size_t point_slot = 0; point_slot < ARRAY_SIZE(g_mtebp_current.slots); point_slot++)
     {
         if (READ_ONCE(g_mtebp_current.slots[point_slot].hook_addr) != pc) continue;
         hit_slot = &g_mtebp_current.slots[point_slot];
-        hit_point = &g_mtebp_current.info->points[point_slot];
         break;
     }
     if (unlikely(!hit_slot)) goto undef_unhandled;
 
     struct fp_regs fp_regs __attribute__((__uninitialized__));
     read_all_q_regs(&fp_regs);
-    if (hit_point->on_hit) hit_point->on_hit(regs, &fp_regs, hit_point);
+    if (hit_slot->binding.on_hit) hit_slot->binding.on_hit(regs, &fp_regs, hit_slot->binding.hit_point);
 
     // 若回调未改写 PC 则模拟执行原指令；模拟失败则撤销监控使原生重试。
     if (regs->pc == pc && !emulate_inst(regs, &fp_regs, READ_ONCE(hit_slot->orig_inst)))
@@ -2045,7 +2043,7 @@ static inline int mtebp_install_hooks(void)
     return 0;
 }
 
-static int mtebp_stop_locked(void)
+static int mtebp_stop_locked(bool clear_config)
 {
     int status = mtebp_drop_all_monitors(true);
     if (status) return status;
@@ -2054,17 +2052,27 @@ static int mtebp_stop_locked(void)
 
     mtebp_wait_refs();
 
-    WRITE_ONCE(g_mtebp_current.info, NULL);
+    if (clear_config)
+    {
+        for (size_t index = 0; index < ARRAY_SIZE(g_mtebp_current.slots); index++)
+        {
+            struct bp_point *point = g_mtebp_current.slots[index].binding.hit_point;
+            if (!point) continue;
+            bp_clear_config(point, index);
+            break;
+        }
+    }
     memset(g_mtebp_current.slots, 0, sizeof(g_mtebp_current.slots));
     if (g_mtebp_current.mm) mmput(__atomic_exchange_n(&g_mtebp_current.mm, NULL, __ATOMIC_SEQ_CST));
     return 0;
 }
 
-static inline void mtebp_stop_monitor(void)
+static inline int mtebp_stop_monitor(bool clear_config)
 {
     mutex_lock(&g_mtebp_control_lock);
-    (void)mtebp_stop_locked();
+    int status = mtebp_stop_locked(clear_config);
     mutex_unlock(&g_mtebp_control_lock);
+    return status;
 }
 
 // 先准备资源并安装 hook，再设置全部 MTE tag，最后写入全部 UDF。
@@ -2078,7 +2086,7 @@ static int mtebp_start_monitor(struct break_point *info)
     if (status) return status;
 
     mutex_lock(&g_mtebp_control_lock);
-    status = mtebp_stop_locked();
+    status = mtebp_stop_locked(false);
     if (status) goto out_unlock;
 
     g_mtebp_current.udf_inst = marker_inst;
@@ -2141,11 +2149,11 @@ static int mtebp_start_monitor(struct break_point *info)
             .orig_inst = orig_inst,
             .orig_tag = orig_tag,
             .monitor_tag = orig_tag ^ 1U,
+            .binding = bp_bind_point(&info->points[point_slot]),
         };
     }
     if (status) goto finish_install;
 
-    WRITE_ONCE(g_mtebp_current.info, info);
     status = mtebp_install_hooks();
     if (status) goto finish_install;
 
@@ -2180,7 +2188,7 @@ finish_install:
     if (!status) goto out_unlock;
 
 remove_hooks:
-    (void)mtebp_stop_locked();
+    (void)mtebp_stop_locked(false);
 out_unlock:
     mutex_unlock(&g_mtebp_control_lock);
     return status;
