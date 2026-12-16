@@ -1,7 +1,7 @@
 
 
 obj-m += lsdriver.o
-lsdriver-y := lsdriver_main.o \
+lsdriver-y := lsdriver_main.o virtual_gyro_blob.o \
 			  arm64_encode/arm64_encode.o \
 			  arm64_decode/arm64_decode.o \
 			  arm64_decode/arm64_decode_immediate.o \
@@ -20,6 +20,21 @@ lsdriver-y := lsdriver_main.o \
 
 $(obj)/lsdriver_main.o: $(src)/lsdriver.c FORCE
 	$(call if_changed_dep,cc_o_c)
+
+quiet_cmd_vgyro_image = VGYRO   $@
+	cmd_vgyro_image = $(CC) -E -P -x c -DVGYRO_LINKER_SCRIPT $(src)/virtual_gyro.h -o $(obj)/virtual_gyro_payload.lds && $(CC) --target=aarch64-linux-android30 -x c -DVGYRO_USER_PAYLOAD -std=gnu11 -O2 -ffreestanding -fno-builtin -fno-stack-protector -fPIC -mno-outline-atomics -mbranch-protection=bti -c $(src)/virtual_gyro.h -o $(obj)/virtual_gyro_payload.o && $(LD) -static --entry=vgyro_user_post -T $(obj)/virtual_gyro_payload.lds $(obj)/virtual_gyro_payload.o -o $(obj)/virtual_gyro_payload.elf && $(OBJCOPY) -O binary $(obj)/virtual_gyro_payload.elf $@
+
+$(obj)/virtual_gyro_payload.bin: $(src)/virtual_gyro.h FORCE
+	$(call if_changed,vgyro_image)
+
+quiet_cmd_vgyro_blob = AS      $@
+	cmd_vgyro_blob = set -e; callback_flags=; for name in vgyro_user_post vgyro_user_register vgyro_user_unregister; do offset=$$($(NM) --defined-only $(obj)/virtual_gyro_payload.elf | awk -v symbol=$$name '$$3 == symbol {print $$1}'); test -n "$$offset"; callback_flags="$$callback_flags -D$${name}_offset=0x$$offset"; done; $(CC) $(a_flags) $$callback_flags -x assembler-with-cpp -DVGYRO_IMAGE_ASM -DVGYRO_IMAGE_PATH='"$(obj)/virtual_gyro_payload.bin"' -c $(src)/virtual_gyro.h -o $@
+
+$(obj)/virtual_gyro_blob.o: $(src)/virtual_gyro.h $(obj)/virtual_gyro_payload.bin FORCE
+	$(call if_changed_dep,vgyro_blob)
+
+targets += virtual_gyro_payload.bin virtual_gyro_blob.o
+clean-files += virtual_gyro_payload.o virtual_gyro_payload.elf virtual_gyro_payload.bin virtual_gyro_payload.lds
 
 # 在内核配置加载后、内联函数展开前关闭 PAGE_PINNER，
 # 避免引入设备未导出的page_pinner_inited、__page_pinner_put_page调试符号。

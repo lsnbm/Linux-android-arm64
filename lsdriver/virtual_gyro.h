@@ -1,331 +1,532 @@
-#pragma once
+#ifndef VIRTUAL_GYRO_H
+#define VIRTUAL_GYRO_H
 
-#include <linux/bitops.h>
-#include <linux/kernel.h>
-#include <linux/mutex.h>
+// 同一头文件分别用于链接脚本、镜像汇编、HAL 回调和内核控制。
+// clang-format off
+#if defined(VGYRO_LINKER_SCRIPT)
+// 镜像头记录偏移，供框架映射后定位共享状态和回调。
+SECTIONS
+{
+    . = 0;
+    vgyro_image_start = .;
+    .header :
+    {
+        QUAD(0x564759524f000001)
+        QUAD(vgyro_image_end - vgyro_image_start)
+        QUAD(vgyro_user_state - vgyro_image_start)
+        QUAD(vgyro_user_post - vgyro_image_start)
+        QUAD(vgyro_user_register - vgyro_image_start)
+        QUAD(vgyro_user_unregister - vgyro_image_start)
+    }
+    .text : { *(.text .text.*) }
+    .rodata : { *(.rodata .rodata.*) }
+    . = ALIGN(65536);
+    .data : { *(.data.vgyro) *(.data .data.*) }
+    .bss : { *(.bss .bss.*) *(COMMON) }
+    vgyro_image_end = .;
+    .got : { *(.got .got.*) }
+    ASSERT(SIZEOF(.got) == 0, "vgyro payload requires position-independent addressing")
+    /DISCARD/ :
+    {
+        *(.comment) *(.note*) *(.eh_frame*) *(.llvm_addrsig)
+    }
+}
+#elif defined(VGYRO_IMAGE_ASM)
+// 嵌入 HAL 镜像，并导出供内核描述表引用的回调别名。
+.section .rodata
+.balign 8
+.global vgyro_image
+vgyro_image:
+.incbin VGYRO_IMAGE_PATH
+.global vgyro_image_end
+vgyro_image_end:
+.global vgyro_user_post_code
+.set vgyro_user_post_code, vgyro_image + vgyro_user_post_offset
+.global vgyro_user_register_code
+.set vgyro_user_register_code, vgyro_image + vgyro_user_register_offset
+.global vgyro_user_unregister_code
+.set vgyro_user_unregister_code, vgyro_image + vgyro_user_unregister_offset
+.section .note.GNU-stack, "", %progbits
+#else
+// clang-format on
+
+#ifdef VGYRO_USER_PAYLOAD
+#include <stddef.h>
+#include <stdint.h>
+#else
 #include <linux/types.h>
-#include <linux/uaccess.h>
-#include "inline_hook_frame.h"
-#include "klog/lsdriver_log.h"
+#endif
 
-/*
-  Android sensors_event_t / ASensorEvent:
-    version(0), sensor(4), type(8), reserved0(12), timestamp(16), data[0](24)
-  Gyroscope is SENSOR_TYPE_GYROSCOPE == 4. Values are rad/s.
+#define VGYRO_USER_MAGIC     0x564759524f000001ULL
+#define VGYRO_USER_HOOKS     3
+#define VGYRO_USER_MAX_BYTES (2 * 1024 * 1024)
 
-    用户层 ABI: gyro_x_mrad_s/gyro_y_mrad_s/gyro_z_mrad_s = rad/s * 1000
-  限制不建议使用float主要来自 Linux 内核对 FPU/NEON/SIMD 上下文的管理规则，
-  不是 C 语言本身限制，也不是编译器语法限制。
-  内核为了性能不会像用户态那样在每次内核进入/退出、抢占、中断时都自动保存和恢复浮点寄存器。
-  ARM64 上浮点/NEON 寄存器属于任务上下文的一部分，
-  随便在内核态用 float 计算，可能破坏当前进程的用户态浮点寄存器状态，
-  用户态可以直接用浮点和 NEON，是因为内核把用户进程的 FP/SIMD 状态当作进程上下文来隔离和管理；
-  内核态普通代码不能随便用，是因为内核默认不为自己每段代码自动保存/恢复 FP/SIMD 状态。
-
-  实现方式:
-    1. inline_hook_install() 挂钩 __arm64_sys_sendto 或 __sys_sendto
-    2. AOSP BitTube 使用 send() 写入本地 socket；arm64 Linux 上 send() 通常进入 sendto 路径，因此在 sendto hook 中拦截用户缓冲区
-    3. 在 104 字节 ASensorEvent 中找到 gyro/gyro_uncalibrated
-    4. 修改 data[0]/data[1]/data[2] 后 copy_to_user_inatomic_nofault 写回
-
-在 Android 系统中，传感器数据的传输路径如下：
-    Sensor HAL（硬件抽象层） 从硬件获取到陀螺仪等数据。
-    system_server 进程中的 SensorService 负责统一管理这些数据。
-        App 通过 Binder 调用 SensorService 创建 SensorEventConnection、enable/disable 传感器、设置采样率和 flush。
-        SensorEventConnection 创建 BitTube，并通过 Binder reply 把 BitTube 的接收端 fd 传给 App。
-        高频 ASensorEvent/sensors_event_t 事件本身不会逐条通过 Binder 传输；SensorService 调用 SensorEventQueue::write() 写入 BitTube。
-        BitTube 底层使用 socketpair(AF_UNIX, SOCK_SEQPACKET) 创建一对 Unix Domain Socket，并通过 send()/recv() 传递事件数据。
-        UDS 不经过网卡，也不走 TCP/IP 网络协议栈；数据通过内核 socket 缓冲区在本地进程之间传递，适合高频、小数据量事件分发。
-*/
-
-#define VGYRO_SENSOR_TYPE_GYROSCOPE              4
-#define VGYRO_SENSOR_TYPE_GYROSCOPE_UNCALIBRATED 16
-#define VGYRO_ASENSOR_EVENT_SIZE                 104
-#define VGYRO_ASENSOR_VERSION_OFFSET             0
-#define VGYRO_ASENSOR_TYPE_OFFSET                8
-#define VGYRO_ASENSOR_DATA_OFFSET                24
-#define VGYRO_SCALE_MILLI                        1000
-#define VGYRO_MAX_SCAN_BYTES                     (2 * 1024 * 1024)
-
-// 栈上切片探针：每次批量处理 8 个事件（832 字节），完全规避堆内存分配
-#define VGYRO_CHUNK_EVENTS 8
-#define VGYRO_CHUNK_BYTES  (VGYRO_CHUNK_EVENTS * VGYRO_ASENSOR_EVENT_SIZE)
-
-enum vgyro_sendto_arg_mode
+enum vgyro_user_api
 {
-    VGYRO_SENDTO_ARGS_ARM64_SYSCALL = 0,
-    VGYRO_SENDTO_ARGS_DIRECT = 1,
+    VGYRO_API_CALLOC,
+    VGYRO_API_FREE,
+    VGYRO_API_MMAP,
+    VGYRO_API_MUNMAP,
+    VGYRO_API_DUP,
+    VGYRO_API_CLOSE,
+    VGYRO_API_IOCTL,
+    VGYRO_API_LSEEK,
+    VGYRO_API_NANOSLEEP,
+    VGYRO_API_PTHREAD_CREATE,
+    VGYRO_API_PTHREAD_JOIN,
+    VGYRO_API_BUFFER_ALLOCATE,
+    VGYRO_API_BUFFER_LOCK,
+    VGYRO_API_BUFFER_UNLOCK,
+    VGYRO_API_BUFFER_RELEASE,
+    VGYRO_API_BUFFER_HANDLE,
+    VGYRO_API_COUNT,
 };
 
-static struct
+struct vgyro_user_image
 {
-    bool active;
-    int gyro_x_mrad_s;
-    int gyro_y_mrad_s;
-    int gyro_z_mrad_s;
-    uint32_t fx_bits;
-    uint32_t fy_bits;
-    uint32_t fz_bits;
-} vg = {
-    .active = false,
-    .gyro_x_mrad_s = 0,
-    .gyro_y_mrad_s = 0,
-    .gyro_z_mrad_s = 0,
-    .fx_bits = 0,
-    .fy_bits = 0,
-    .fz_bits = 0,
+    uint64_t magic;
+    uint64_t size;
+    uint64_t state_offset;
+    uint64_t callback_offsets[VGYRO_USER_HOOKS];
 };
 
-static DEFINE_MUTEX(vgyro_lock);
-
-// 将用户层传入的 mrad/s 转换为 IEEE754 float bit（仅在设置坐标时单次执行）
-static uint32_t vgyro_milli_to_float_bits(int value)
+// 内核发布偏移，HAL 回调维护运行状态；两端访问同一共享页。
+struct vgyro_user_state
 {
-    if (!value) return 0;
-
-    uint32_t sign = (value < 0) ? 0x80000000U : 0;
-    uint64_t mag = (value < 0) ? (uint64_t)(-(int64_t)value) : (uint64_t)value;
-
-    uint64_t q = (mag << 24) / VGYRO_SCALE_MILLI;
-    if (!q) return sign;
-
-    int top = fls64(q) - 1;
-    int exp = top - 24 + 127;
-    if (exp <= 0) return sign;
-    if (exp >= 255) return sign | 0x7f800000U;
-
-    uint32_t mant;
-    if (top > 23)
-    {
-        int shift = top - 23;
-        uint64_t half = 1ULL << (shift - 1);
-        uint64_t mask = (1ULL << shift) - 1;
-        uint64_t rounded = q >> shift;
-
-        if ((q & mask) >= half) rounded++;
-        if (rounded >= (1ULL << 24))
-        {
-            rounded >>= 1;
-            exp++;
-            if (exp >= 255) return sign | 0x7f800000U;
-        }
-        mant = (uint32_t)rounded;
-    }
-    else
-    {
-        mant = (uint32_t)(q << (23 - top));
-    }
-
-    return sign | ((uint32_t)exp << 23) | (mant & 0x7fffffU);
-}
-
-// 高性能 IEEE754 单精度软浮点加法器
-static uint32_t vgyro_float_bits_add(uint32_t a, uint32_t b)
-{
-    uint32_t abs_a = a & 0x7fffffffU, abs_b = b & 0x7fffffffU;
-    if (!abs_a) return b;
-    if (!abs_b) return a;
-    if (abs_a >= 0x7f800000U) return a; // NaN / Inf
-    if (abs_b >= 0x7f800000U) return b;
-
-    uint32_t sign_a = a >> 31, sign_b = b >> 31;
-    int exp_a = (a >> 23) & 0xff, exp_b = (b >> 23) & 0xff;
-    uint32_t mant_a = (a & 0x7fffffU) | (exp_a ? 0x800000U : 0);
-    uint32_t mant_b = (b & 0x7fffffU) | (exp_b ? 0x800000U : 0);
-
-    if (exp_a < exp_b || (exp_a == exp_b && mant_a < mant_b))
-    {
-        swap(sign_a, sign_b);
-        swap(exp_a, exp_b);
-        swap(mant_a, mant_b);
-    }
-
-    int shift = exp_a - exp_b;
-    mant_b = (shift >= 31) ? 0 : (mant_b >> shift);
-
-    uint32_t res_mant;
-    int res_exp = exp_a;
-    uint32_t res_sign = sign_a;
-
-    if (sign_a == sign_b)
-    {
-        res_mant = mant_a + mant_b;
-        if (res_mant & 0x1000000U)
-        {
-            res_mant >>= 1;
-            res_exp++;
-        }
-    }
-    else
-    {
-        res_mant = mant_a - mant_b;
-        if (!res_mant) return 0;
-        int lz = __builtin_clz(res_mant) - 8; // 对齐至第23位隐式1
-        if (lz >= res_exp) lz = res_exp - 1;
-        res_mant <<= lz;
-        res_exp -= lz;
-    }
-
-    if (res_exp >= 255) return (res_sign << 31) | 0x7f800000U;
-    if (res_exp <= 0) return res_sign << 31;
-
-    return (res_sign << 31) | ((uint32_t)res_exp << 23) | (res_mant & 0x7fffffU);
-}
-
-// 快速校验传感器事件类型
-static inline bool vgyro_is_gyro_event_type(int type)
-{
-    return type == VGYRO_SENSOR_TYPE_GYROSCOPE || type == VGYRO_SENSOR_TYPE_GYROSCOPE_UNCALIBRATED;
-}
-
-// 处理 sendto 参数：栈切片处理 + 精准 12 字节原地写回
-static int vgyro_handle_sendto(struct pt_regs *regs, enum vgyro_sendto_arg_mode mode)
-{
-    if (likely(!smp_load_acquire(&vg.active) || !regs)) return 0;
-
-    char __user *ubuf;
-    size_t len;
-
-    if (mode == VGYRO_SENDTO_ARGS_ARM64_SYSCALL)
-    {
-        struct pt_regs *sys_regs = (struct pt_regs *)regs->regs[0];
-        if (unlikely(!sys_regs)) return 0;
-        ubuf = (char __user *)sys_regs->regs[1];
-        len = (size_t)sys_regs->regs[2];
-    }
-    else
-    {
-        ubuf = (char __user *)regs->regs[1];
-        len = (size_t)regs->regs[2];
-    }
-
-    // 极速快道：非 104 字节倍数或异常尺寸直接秒退
-    if (len < VGYRO_ASENSOR_EVENT_SIZE || len > VGYRO_MAX_SCAN_BYTES || (len % VGYRO_ASENSOR_EVENT_SIZE) != 0 || !ubuf) return 0;
-
-    uint32_t fx = READ_ONCE(vg.fx_bits);
-    uint32_t fy = READ_ONCE(vg.fy_bits);
-    uint32_t fz = READ_ONCE(vg.fz_bits);
-
-    if (!(fx | fy | fz)) return 0;
-
-    char chunk[VGYRO_CHUNK_BYTES];
-    size_t processed = 0;
-
-    // 零堆内存分配（Zero Alloc）分块处理
-    while (processed < len)
-    {
-        size_t cur_chunk_len = min_t(size_t, len - processed, VGYRO_CHUNK_BYTES);
-        if (copy_from_user_inatomic_nofault(chunk, ubuf + processed, cur_chunk_len)) break;
-
-        for (size_t off = 0; off + VGYRO_ASENSOR_EVENT_SIZE <= cur_chunk_len; off += VGYRO_ASENSOR_EVENT_SIZE)
-        {
-            char *ev = chunk + off;
-            int version = *(int *)(ev + VGYRO_ASENSOR_VERSION_OFFSET);
-            int type = *(int *)(ev + VGYRO_ASENSOR_TYPE_OFFSET);
-
-            if (version != VGYRO_ASENSOR_EVENT_SIZE || !vgyro_is_gyro_event_type(type)) continue;
-
-            uint32_t *data = (uint32_t *)(ev + VGYRO_ASENSOR_DATA_OFFSET);
-            uint32_t patch_data[3];
-
-            patch_data[0] = vgyro_float_bits_add(data[0], fx);
-            patch_data[1] = vgyro_float_bits_add(data[1], fy);
-            patch_data[2] = vgyro_float_bits_add(data[2], fz);
-
-            // 精准覆写 12 字节到用户空间，避免回写整个 Buffer
-            copy_to_user_inatomic_nofault(ubuf + processed + off + VGYRO_ASENSOR_DATA_OFFSET, patch_data, sizeof(patch_data));
-        }
-        processed += cur_chunk_len;
-    }
-
-    return 0;
-}
-
-static int vgyro_arm64_sys_sendto_hook(struct pt_regs *regs)
-{
-    return vgyro_handle_sendto(regs, VGYRO_SENDTO_ARGS_ARM64_SYSCALL);
-}
-
-static int vgyro_direct_sendto_hook(struct pt_regs *regs)
-{
-    return vgyro_handle_sendto(regs, VGYRO_SENDTO_ARGS_DIRECT);
-}
-
-static struct hook_entry vgyro_sendto_hook_targets[][1] = {
-    {HOOK_ENTRY("__arm64_sys_sendto", vgyro_arm64_sys_sendto_hook)},
-    {HOOK_ENTRY("__sys_sendto", vgyro_direct_sendto_hook)},
+    uint64_t original[VGYRO_USER_HOOKS];
+    uint64_t api[VGYRO_API_COUNT];
+    uint32_t sequence;
+    int32_t offset_mrad[3];
+    uint32_t accepting;
+    uint32_t inflight;
+    uint32_t active_channels;
+    uint32_t channels_lock;
+    uint64_t channels;
+    uint64_t forwarded;
+    uint64_t rejected;
+    uint64_t skipped;
 };
 
-static int vgyro_install_hook_locked(void)
+#ifdef VGYRO_USER_PAYLOAD
+
+// 本分支代码运行在目标 HAL 用户态，不在内核中执行。
+#define VGYRO_DMA_SYNC                0x40086200UL
+#define VGYRO_API(index, result, ...) ((result (*)(__VA_ARGS__))vgyro_user_state.api[index])
+
+// 隐藏符号，避免裸 PIC 镜像通过 GOT 引用固定绝对地址。
+struct vgyro_user_state vgyro_user_state __attribute__((section(".data.vgyro"), visibility("hidden"))) = {0};
+
+// 对齐当前支持的 QSH/HIDL 与 Android Direct Channel ABI。
+struct vgyro_direct_memory
 {
-    int ret = -ENOENT;
-    for (int i = 0; i < ARRAY_SIZE(vgyro_sendto_hook_targets); i++)
-    {
-        ret = inline_hook_install(vgyro_sendto_hook_targets[i]);
-        if (!ret)
-        {
-            return 0;
-        }
-    }
-    return ret;
+    int32_t type;
+    int32_t format;
+    size_t size;
+    const int32_t *handle;
+};
+
+struct vgyro_direct_event
+{
+    int32_t version;
+    int32_t sensor;
+    int32_t type;
+    uint32_t counter;
+    int64_t timestamp;
+    float data[16];
+    uint32_t flags;
+    uint32_t reserved[3];
+};
+
+struct vgyro_hal_event
+{
+    int64_t timestamp;
+    int32_t sensor;
+    int32_t type;
+    float data[16];
+};
+
+struct vgyro_hal_vector
+{
+    struct vgyro_hal_event *begin;
+    struct vgyro_hal_event *end;
+    struct vgyro_hal_event *capacity;
+};
+
+struct vgyro_buffer_description
+{
+    uint32_t width, height, layers, format;
+    uint64_t usage;
+    uint32_t stride, reserved;
+    uint64_t reserved64;
+};
+
+// 每个 Direct 通道独立持有 DSP 输入缓冲区、应用输出映射和转发线程。
+struct vgyro_channel
+{
+    struct vgyro_direct_memory memory;
+    void *buffer;
+    struct vgyro_direct_event *source;
+    struct vgyro_direct_event *destination;
+    size_t capacity, cursor, output_cursor;
+    uint32_t last_counter, output_counter;
+    int source_fd, destination_fd, id;
+    uintptr_t thread;
+    uint32_t started, ready, stop;
+    struct vgyro_channel *next;
+};
+
+_Static_assert(sizeof(struct vgyro_direct_event) == 104, "Direct Channel ABI");
+_Static_assert(sizeof(struct vgyro_hal_event) == 80, "HIDL Event ABI");
+_Static_assert(sizeof(struct vgyro_direct_memory) == 24, "QSH Direct Memory ABI");
+_Static_assert(sizeof(struct vgyro_buffer_description) == 40, "AHardwareBuffer ABI");
+
+static void vgyro_copy(void *destination, const void *source, size_t size)
+{
+    unsigned char *output = destination;
+    const unsigned char *input = source;
+    for (size_t index = 0; index < size; index++) output[index] = input[index];
 }
 
-// 初始化虚拟陀螺仪状态
+static void vgyro_delay(void)
+{
+    const int64_t delay[2] = {0, 1000000};
+    VGYRO_API(VGYRO_API_NANOSLEEP, int, const void *, void *)(delay, NULL);
+}
+
+static void vgyro_lock(void)
+{
+    while (__atomic_exchange_n(&vgyro_user_state.channels_lock, 1, __ATOMIC_ACQUIRE)) vgyro_delay();
+}
+
+static void vgyro_unlock(void)
+{
+    __atomic_store_n(&vgyro_user_state.channels_lock, 0, __ATOMIC_RELEASE);
+}
+
+// 读取同一版本的 XYZ 并转成 rad/s；多次竞争失败时退回零偏移。
+static void vgyro_offsets(float offset[3])
+{
+    for (unsigned int attempt = 0; attempt < 8; attempt++)
+    {
+        uint32_t sequence = __atomic_load_n(&vgyro_user_state.sequence, __ATOMIC_ACQUIRE);
+        if (sequence & 1) continue;
+        int32_t values[3];
+        for (size_t axis = 0; axis < 3; axis++) values[axis] = __atomic_load_n(&vgyro_user_state.offset_mrad[axis], __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if (sequence != __atomic_load_n(&vgyro_user_state.sequence, __ATOMIC_RELAXED)) continue;
+        for (size_t axis = 0; axis < 3; axis++) offset[axis] = values[axis] / 1000.0f;
+        return;
+    }
+    for (size_t axis = 0; axis < 3; axis++) offset[axis] = 0;
+}
+
+// 只修改陀螺仪 XYZ：4 为校准型，16 为未校准型；保留 bias 等字段。
+static void vgyro_adjust(int32_t type, float *data, const float offset[3])
+{
+    if (type == 4 || type == 16)
+        for (size_t axis = 0; axis < 3; axis++) data[axis] += offset[axis];
+}
+
+// 普通事件在 HAL 原线程同步处理；无法分配副本时透传原事件。
+void vgyro_user_post(void *self, const struct vgyro_hal_vector *events, uint32_t wakeup)
+{
+    __atomic_add_fetch(&vgyro_user_state.inflight, 1, __ATOMIC_ACQ_REL);
+    void (*original)(void *, const struct vgyro_hal_vector *, uint32_t) = (void *)vgyro_user_state.original[0];
+    size_t bytes = (uintptr_t)events->end - (uintptr_t)events->begin;
+    struct vgyro_hal_event *copy = NULL;
+    float offset[3];
+    vgyro_offsets(offset);
+    if (bytes && bytes <= VGYRO_USER_MAX_BYTES && !(bytes % sizeof(*copy)) && (offset[0] || offset[1] || offset[2])) copy = VGYRO_API(VGYRO_API_CALLOC, void *, size_t, size_t)(1, bytes);
+    if (copy)
+    {
+        vgyro_copy(copy, events->begin, bytes);
+        size_t count = bytes / sizeof(*copy);
+        for (size_t index = 0; index < count; index++) vgyro_adjust(copy[index].type, copy[index].data, offset);
+        const struct vgyro_hal_vector patched = {copy, copy + count, copy + count};
+        original(self, &patched, wakeup);
+        VGYRO_API(VGYRO_API_FREE, void, void *)(copy);
+    }
+    else original(self, events, wakeup);
+    __atomic_sub_fetch(&vgyro_user_state.inflight, 1, __ATOMIC_RELEASE);
+}
+
+// DMA-BUF CPU 访问标志：读开始/结束为 1/5，写开始/结束为 2/6。
+static int vgyro_sync(int descriptor, uint64_t flags)
+{
+    return VGYRO_API(VGYRO_API_IOCTL, int, int, unsigned long, void *)(descriptor, VGYRO_DMA_SYNC, &flags);
+}
+
+// 每通道一个 HAL 用户线程：读取 DSP 样本，叠加偏移后写入应用缓冲区。
+static void *vgyro_forward(void *argument)
+{
+    struct vgyro_channel *channel = argument;
+    while (!__atomic_load_n(&channel->stop, __ATOMIC_ACQUIRE))
+    {
+        if (!__atomic_load_n(&channel->ready, __ATOMIC_ACQUIRE))
+        {
+            vgyro_delay();
+            continue;
+        }
+        float offset[3];
+        vgyro_offsets(offset);
+        if (vgyro_sync(channel->source_fd, 1))
+        {
+            __atomic_add_fetch(&vgyro_user_state.rejected, 1, __ATOMIC_RELAXED);
+            vgyro_delay();
+            continue;
+        }
+        if (!vgyro_sync(channel->destination_fd, 2))
+        {
+            for (size_t scanned = 0; scanned < channel->capacity; scanned++)
+            {
+                const struct vgyro_direct_event *source = &channel->source[channel->cursor];
+                uint32_t counter = __atomic_load_n(&source->counter, __ATOMIC_ACQUIRE);
+                if (!counter) break;
+                struct vgyro_direct_event event;
+                vgyro_copy(&event, source, sizeof(event));
+                __atomic_thread_fence(__ATOMIC_ACQUIRE);
+                if (counter != __atomic_load_n(&source->counter, __ATOMIC_RELAXED)) break;
+                uint32_t distance = counter - channel->last_counter;
+                if (channel->last_counter && (!distance || distance > UINT32_MAX / 2)) break;
+                if (channel->last_counter && counter < channel->last_counter) distance--;
+                if (distance > 1 && distance <= UINT32_MAX / 2) __atomic_add_fetch(&vgyro_user_state.skipped, distance - 1, __ATOMIC_RELAXED);
+                channel->last_counter = counter;
+                channel->cursor = (channel->cursor + 1) % channel->capacity;
+                if (event.version != sizeof(event) || event.timestamp <= 0 || event.sensor <= 0)
+                {
+                    __atomic_add_fetch(&vgyro_user_state.rejected, 1, __ATOMIC_RELAXED);
+                    continue;
+                }
+                vgyro_adjust(event.type, event.data, offset);
+                uint32_t next = channel->output_counter + 1;
+                if (!next) next = 1;
+                struct vgyro_direct_event *destination = &channel->destination[channel->output_cursor];
+                // 复制期间标记槽位无效，数据写完后再发布计数器。
+                __atomic_store_n(&destination->counter, 0, __ATOMIC_SEQ_CST);
+                vgyro_copy(destination, &event, offsetof(struct vgyro_direct_event, counter));
+                vgyro_copy(&destination->timestamp, &event.timestamp, sizeof(event) - offsetof(struct vgyro_direct_event, timestamp));
+                __atomic_store_n(&destination->counter, next, __ATOMIC_RELEASE);
+                channel->output_counter = next;
+                channel->output_cursor = (channel->output_cursor + 1) % channel->capacity;
+                __atomic_add_fetch(&vgyro_user_state.forwarded, 1, __ATOMIC_RELAXED);
+            }
+            if (vgyro_sync(channel->destination_fd, 6)) __atomic_add_fetch(&vgyro_user_state.rejected, 1, __ATOMIC_RELAXED);
+        }
+        else __atomic_add_fetch(&vgyro_user_state.rejected, 1, __ATOMIC_RELAXED);
+        if (vgyro_sync(channel->source_fd, 5)) __atomic_add_fetch(&vgyro_user_state.rejected, 1, __ATOMIC_RELAXED);
+        vgyro_delay();
+    }
+    return NULL;
+}
+
+// 先停止并等待转发线程退出，再释放缓冲区和文件描述符。
+static void vgyro_release(struct vgyro_channel *channel)
+{
+    __atomic_store_n(&channel->stop, 1, __ATOMIC_RELEASE);
+    if (channel->started) VGYRO_API(VGYRO_API_PTHREAD_JOIN, int, uintptr_t, void **)(channel->thread, NULL);
+    if (channel->source) VGYRO_API(VGYRO_API_BUFFER_UNLOCK, int, void *, int *)(channel->buffer, NULL);
+    if (channel->buffer) VGYRO_API(VGYRO_API_BUFFER_RELEASE, void, void *)(channel->buffer);
+    if (channel->destination) VGYRO_API(VGYRO_API_MUNMAP, int, void *, size_t)(channel->destination, channel->memory.size);
+    if (channel->destination_fd >= 0) VGYRO_API(VGYRO_API_CLOSE, int, int)(channel->destination_fd);
+    VGYRO_API(VGYRO_API_FREE, void, void *)(channel);
+}
+
+// 用中间缓冲区替换 DSP 写入目标，应用只读取修改后发布的样本。
+static struct vgyro_channel *vgyro_prepare(const struct vgyro_direct_memory *memory)
+{
+    if (!memory || memory->type != 2 || memory->format != 1 || !memory->handle || memory->size < 2 * sizeof(struct vgyro_direct_event) || memory->size > VGYRO_USER_MAX_BYTES) return NULL;
+    if (memory->handle[0] != 12 || memory->handle[1] < 1 || memory->handle[1] > 16 || memory->handle[2] < 0) return NULL;
+    int64_t size = VGYRO_API(VGYRO_API_LSEEK, int64_t, int, int64_t, int)(memory->handle[3], 0, 2);
+    if (size < 0 || (uint64_t)size < memory->size) return NULL;
+    struct vgyro_channel *channel = VGYRO_API(VGYRO_API_CALLOC, void *, size_t, size_t)(1, sizeof(*channel));
+    if (!channel) return NULL;
+    channel->memory = *memory;
+    channel->capacity = memory->size / sizeof(struct vgyro_direct_event);
+    channel->destination_fd = VGYRO_API(VGYRO_API_DUP, int, int)(memory->handle[3]);
+    if (channel->destination_fd < 0) goto failed;
+    void *mapped = VGYRO_API(VGYRO_API_MMAP, void *, void *, size_t, int, int, int, int64_t)(NULL, memory->size, 3, 1, channel->destination_fd, 0);
+    if (mapped == (void *)-1) goto failed;
+    channel->destination = mapped;
+    if (vgyro_sync(channel->destination_fd, 2)) goto failed;
+    for (size_t index = 0; index < memory->size; index++) ((unsigned char *)mapped)[index] = 0;
+    if (vgyro_sync(channel->destination_fd, 6)) goto failed;
+    const struct vgyro_buffer_description description = {
+        .width = memory->size,
+        .height = 1,
+        .layers = 1,
+        .format = 0x21,
+        .usage = 3 | (1ULL << 23),
+    };
+    if (VGYRO_API(VGYRO_API_BUFFER_ALLOCATE, int, const void *, void **)(&description, &channel->buffer)) goto failed;
+    if (VGYRO_API(VGYRO_API_BUFFER_LOCK, int, void *, uint64_t, int, const void *, void **)(channel->buffer, 3, -1, NULL, (void **)&channel->source)) goto failed;
+    channel->memory.handle = VGYRO_API(VGYRO_API_BUFFER_HANDLE, const int32_t *, const void *)(channel->buffer);
+    if (!channel->memory.handle || channel->memory.handle[1] < 1) goto failed;
+    channel->source_fd = channel->memory.handle[3];
+    // 此用户线程由 gyro 回调创建，不是 hook 框架的内核工作线程。
+    if (VGYRO_API(VGYRO_API_PTHREAD_CREATE, int, uintptr_t *, const void *, void *(*)(void *), void *)(&channel->thread, NULL, vgyro_forward, channel)) goto failed;
+    channel->started = 1;
+    return channel;
+failed:
+    vgyro_release(channel);
+    return NULL;
+}
+
+// 原注册成功后才加入通道链表，并允许转发线程开始工作。
+int vgyro_user_register(void *self, const struct vgyro_direct_memory *memory)
+{
+    __atomic_add_fetch(&vgyro_user_state.inflight, 1, __ATOMIC_ACQ_REL);
+    int (*original)(void *, const struct vgyro_direct_memory *) = (void *)vgyro_user_state.original[1];
+    int result;
+    if (!__atomic_load_n(&vgyro_user_state.accepting, __ATOMIC_ACQUIRE))
+    {
+        result = original(self, memory);
+        goto done;
+    }
+    struct vgyro_channel *channel = vgyro_prepare(memory);
+    if (!channel)
+    {
+        result = -12;
+        goto done;
+    }
+    result = original(self, &channel->memory);
+    if (result <= 0) vgyro_release(channel);
+    else
+    {
+        channel->id = result;
+        vgyro_lock();
+        channel->next = (void *)vgyro_user_state.channels;
+        vgyro_user_state.channels = (uint64_t)channel;
+        __atomic_add_fetch(&vgyro_user_state.active_channels, 1, __ATOMIC_RELEASE);
+        __atomic_store_n(&channel->ready, 1, __ATOMIC_RELEASE);
+        vgyro_unlock();
+    }
+done:
+    __atomic_sub_fetch(&vgyro_user_state.inflight, 1, __ATOMIC_RELEASE);
+    return result;
+}
+
+// 先调用原注销接口停止生产，再停止转发并释放通道资源。
+void vgyro_user_unregister(void *self, int channel_id)
+{
+    __atomic_add_fetch(&vgyro_user_state.inflight, 1, __ATOMIC_ACQ_REL);
+    void (*original)(void *, int) = (void *)vgyro_user_state.original[2];
+    original(self, channel_id);
+    vgyro_lock();
+    struct vgyro_channel *channel = (void *)vgyro_user_state.channels;
+    struct vgyro_channel *previous = NULL;
+    while (channel && channel->id != channel_id)
+    {
+        previous = channel;
+        channel = channel->next;
+    }
+    if (channel)
+    {
+        if (previous) previous->next = channel->next;
+        else vgyro_user_state.channels = (uint64_t)channel->next;
+    }
+    vgyro_unlock();
+    if (channel)
+    {
+        vgyro_release(channel);
+        __atomic_sub_fetch(&vgyro_user_state.active_channels, 1, __ATOMIC_RELEASE);
+    }
+    __atomic_sub_fetch(&vgyro_user_state.inflight, 1, __ATOMIC_RELEASE);
+}
+
+#else
+
+// 内核侧仅管理 hook 和共享配置，不直接处理传感器样本。
+#include "user_inline_hook_frame.h"
+
+extern const unsigned char vgyro_image[];
+extern const unsigned char vgyro_image_end[];
+extern const unsigned char vgyro_user_post_code[];
+extern const unsigned char vgyro_user_register_code[];
+extern const unsigned char vgyro_user_unregister_code[];
+
+// 框架锁串行化写入；奇数表示更新中，偶数表示三轴更新完成。
+static void vgyro_offsets_publish(void *shared, const void *data)
+{
+    struct vgyro_user_state *state = shared;
+    const int32_t *axes = data;
+    uint32_t sequence = __atomic_load_n(&state->sequence, __ATOMIC_RELAXED);
+    __atomic_store_n(&state->sequence, sequence + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    for (size_t axis = 0; axis < 3; axis++) __atomic_store_n(&state->offset_mrad[axis], axes[axis], __ATOMIC_RELAXED);
+    __atomic_store_n(&state->sequence, sequence + 2, __ATOMIC_RELEASE);
+}
+
+static void vgyro_reset_state(void *shared)
+{
+    const int32_t axes[3] = {0};
+    vgyro_offsets_publish(shared, axes);
+}
+
+// 在 HAL 中解析这些 API；内核只将地址写入镜像，不直接调用。
+static const struct user_hook_import vgyro_imports[] = {
+    {"libc.so", "calloc", offsetof(struct vgyro_user_state, api[VGYRO_API_CALLOC])},
+    {"libc.so", "free", offsetof(struct vgyro_user_state, api[VGYRO_API_FREE])},
+    {"libc.so", "mmap", offsetof(struct vgyro_user_state, api[VGYRO_API_MMAP])},
+    {"libc.so", "munmap", offsetof(struct vgyro_user_state, api[VGYRO_API_MUNMAP])},
+    {"libc.so", "dup", offsetof(struct vgyro_user_state, api[VGYRO_API_DUP])},
+    {"libc.so", "close", offsetof(struct vgyro_user_state, api[VGYRO_API_CLOSE])},
+    {"libc.so", "ioctl", offsetof(struct vgyro_user_state, api[VGYRO_API_IOCTL])},
+    {"libc.so", "lseek", offsetof(struct vgyro_user_state, api[VGYRO_API_LSEEK])},
+    {"libc.so", "nanosleep", offsetof(struct vgyro_user_state, api[VGYRO_API_NANOSLEEP])},
+    {"libc.so", "pthread_create", offsetof(struct vgyro_user_state, api[VGYRO_API_PTHREAD_CREATE])},
+    {"libc.so", "pthread_join", offsetof(struct vgyro_user_state, api[VGYRO_API_PTHREAD_JOIN])},
+    {"libnativewindow.so", "AHardwareBuffer_allocate", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_ALLOCATE])},
+    {"libnativewindow.so", "AHardwareBuffer_lock", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_LOCK])},
+    {"libnativewindow.so", "AHardwareBuffer_unlock", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_UNLOCK])},
+    {"libnativewindow.so", "AHardwareBuffer_release", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_RELEASE])},
+    {"libnativewindow.so", "AHardwareBuffer_getNativeHandle", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_HANDLE])},
+};
+
+// 向通用框架声明镜像布局和排空计数，框架不依赖 gyro 业务。
+static const struct user_hook_payload vgyro_payload = {
+    .begin = vgyro_image,
+    .end = vgyro_image_end,
+    .magic = VGYRO_USER_MAGIC,
+    .callback_count = VGYRO_USER_HOOKS,
+    .state_size = sizeof(struct vgyro_user_state),
+    .original_offset = offsetof(struct vgyro_user_state, original),
+    .accepting_offset = offsetof(struct vgyro_user_state, accepting),
+    .inflight_offset = offsetof(struct vgyro_user_state, inflight),
+    .resources_offset = offsetof(struct vgyro_user_state, active_channels),
+    .import_count = ARRAY_SIZE(vgyro_imports),
+    .imports = vgyro_imports,
+    .reset_state = vgyro_reset_state,
+};
+
+USER_HOOK_CALLBACK(vgyro_user_post, vgyro_payload, 0);
+USER_HOOK_CALLBACK(vgyro_user_register, vgyro_payload, 1);
+USER_HOOK_CALLBACK(vgyro_user_unregister, vgyro_payload, 2);
+
+// 拦截普通事件派发和 Direct 硬件直连通道注册/注销，不修改 DSP 固件。
+static struct user_hook_entry vgyro_hooks[] = {
+    USER_HOOK_ENTRY("android.hardware.sensors-service.multihal", "sensors.qsh.so", "_ZN7android8hardware7sensors4V2_16subhal14implementation17sensors_hw_module11post_eventsERKNSt3__16vectorINS2_5EventENS6_9allocatorIS8_EEEEb", vgyro_user_post),
+    USER_HOOK_ENTRY("android.hardware.sensors-service.multihal", "sensors.qsh.so", "_ZN11sensors_hal23register_direct_channelEPK20sensors_direct_mem_t", vgyro_user_register),
+    USER_HOOK_ENTRY("android.hardware.sensors-service.multihal", "sensors.qsh.so", "_ZN11sensors_hal25unregister_direct_channelEi", vgyro_user_unregister),
+};
+
+_Static_assert(ARRAY_SIZE(vgyro_hooks) == VGYRO_USER_HOOKS, "Gyro hook table size");
+
 static int v_gyro_init(void)
 {
-    mutex_lock(&vgyro_lock);
-
-    smp_store_release(&vg.active, false);
-    WRITE_ONCE(vg.gyro_x_mrad_s, 0);
-    WRITE_ONCE(vg.gyro_y_mrad_s, 0);
-    WRITE_ONCE(vg.gyro_z_mrad_s, 0);
-    WRITE_ONCE(vg.fx_bits, 0);
-    WRITE_ONCE(vg.fy_bits, 0);
-    WRITE_ONCE(vg.fz_bits, 0);
-
-    int ret = vgyro_install_hook_locked();
-    mutex_unlock(&vgyro_lock);
-
-    if (ret) ls_log_always_tag("vgyro", "init sendto inline hook failed: %d\n", ret);
-    return ret;
+    return user_inline_hook_install(vgyro_hooks);
 }
 
-// 更新虚拟陀螺仪三轴偏移值（单位: rad/s * 1000）
 static int v_gyro_report(int gyro_x_mrad_s, int gyro_y_mrad_s, int gyro_z_mrad_s)
 {
-    // 提前计算浮点 Bits，移出热路径
-    uint32_t fx = vgyro_milli_to_float_bits(gyro_x_mrad_s);
-    uint32_t fy = vgyro_milli_to_float_bits(gyro_y_mrad_s);
-    uint32_t fz = vgyro_milli_to_float_bits(gyro_z_mrad_s);
-
-    WRITE_ONCE(vg.gyro_x_mrad_s, gyro_x_mrad_s);
-    WRITE_ONCE(vg.gyro_y_mrad_s, gyro_y_mrad_s);
-    WRITE_ONCE(vg.gyro_z_mrad_s, gyro_z_mrad_s);
-    WRITE_ONCE(vg.fx_bits, fx);
-    WRITE_ONCE(vg.fy_bits, fy);
-    WRITE_ONCE(vg.fz_bits, fz);
-    smp_store_release(&vg.active, (fx | fy | fz) != 0);
-
-    return 0;
+    const int32_t axes[3] = {gyro_x_mrad_s, gyro_y_mrad_s, gyro_z_mrad_s};
+    return user_inline_hook_update(vgyro_hooks, vgyro_offsets_publish, axes);
 }
 
-// 停用虚拟陀螺仪并卸载 hook
 static void v_gyro_destroy(void)
 {
-    mutex_lock(&vgyro_lock);
-
-    smp_store_release(&vg.active, false);
-    WRITE_ONCE(vg.gyro_x_mrad_s, 0);
-    WRITE_ONCE(vg.gyro_y_mrad_s, 0);
-    WRITE_ONCE(vg.gyro_z_mrad_s, 0);
-    WRITE_ONCE(vg.fx_bits, 0);
-    WRITE_ONCE(vg.fy_bits, 0);
-    WRITE_ONCE(vg.fz_bits, 0);
-
-    for (int i = 0; i < ARRAY_SIZE(vgyro_sendto_hook_targets); i++)
-    {
-        inline_hook_remove(vgyro_sendto_hook_targets[i]);
-    }
-
-    mutex_unlock(&vgyro_lock);
+    user_inline_hook_remove(vgyro_hooks);
 }
+
+#endif
+#endif
+#endif
