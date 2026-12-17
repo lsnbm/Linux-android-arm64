@@ -74,11 +74,9 @@ enum vgyro_user_api
     VGYRO_API_NANOSLEEP,
     VGYRO_API_PTHREAD_CREATE,
     VGYRO_API_PTHREAD_JOIN,
-    VGYRO_API_BUFFER_ALLOCATE,
-    VGYRO_API_BUFFER_LOCK,
-    VGYRO_API_BUFFER_UNLOCK,
-    VGYRO_API_BUFFER_RELEASE,
-    VGYRO_API_BUFFER_HANDLE,
+    VGYRO_API_DLOPEN,
+    VGYRO_API_DLSYM,
+    VGYRO_API_DLCLOSE,
     VGYRO_API_COUNT,
 };
 
@@ -112,6 +110,17 @@ struct vgyro_user_state
 // 本分支代码运行在目标 HAL 用户态，不在内核中执行。
 #define VGYRO_DMA_SYNC                0x40086200UL
 #define VGYRO_API(index, result, ...) ((result (*)(__VA_ARGS__))vgyro_user_state.api[index])
+#define VGYRO_BUFFER_API(channel, index, result, ...) ((result (*)(__VA_ARGS__))(channel)->api[index])
+
+enum vgyro_buffer_api
+{
+    VGYRO_BUFFER_ALLOCATE,
+    VGYRO_BUFFER_LOCK,
+    VGYRO_BUFFER_UNLOCK,
+    VGYRO_BUFFER_RELEASE,
+    VGYRO_BUFFER_HANDLE,
+    VGYRO_BUFFER_COUNT,
+};
 
 // 隐藏符号，避免裸 PIC 镜像通过 GOT 引用固定绝对地址。
 struct vgyro_user_state vgyro_user_state __attribute__((section(".data.vgyro"), visibility("hidden"))) = {0};
@@ -164,6 +173,8 @@ struct vgyro_buffer_description
 struct vgyro_channel
 {
     struct vgyro_direct_memory memory;
+    void *library;
+    uint64_t api[VGYRO_BUFFER_COUNT];
     void *buffer;
     struct vgyro_direct_event *source;
     struct vgyro_direct_event *destination;
@@ -324,10 +335,12 @@ static void vgyro_release(struct vgyro_channel *channel)
 {
     __atomic_store_n(&channel->stop, 1, __ATOMIC_RELEASE);
     if (channel->started) VGYRO_API(VGYRO_API_PTHREAD_JOIN, int, uintptr_t, void **)(channel->thread, NULL);
-    if (channel->source) VGYRO_API(VGYRO_API_BUFFER_UNLOCK, int, void *, int *)(channel->buffer, NULL);
-    if (channel->buffer) VGYRO_API(VGYRO_API_BUFFER_RELEASE, void, void *)(channel->buffer);
+    if (channel->source) VGYRO_BUFFER_API(channel, VGYRO_BUFFER_UNLOCK, int, void *, int *)(channel->buffer, NULL);
+    if (channel->buffer) VGYRO_BUFFER_API(channel, VGYRO_BUFFER_RELEASE, void, void *)(channel->buffer);
     if (channel->destination) VGYRO_API(VGYRO_API_MUNMAP, int, void *, size_t)(channel->destination, channel->memory.size);
     if (channel->destination_fd >= 0) VGYRO_API(VGYRO_API_CLOSE, int, int)(channel->destination_fd);
+    // 缓冲区释放前仍需调用库内函数，因此库句柄必须最后关闭。
+    if (channel->library) VGYRO_API(VGYRO_API_DLCLOSE, int, void *)(channel->library);
     VGYRO_API(VGYRO_API_FREE, void, void *)(channel);
 }
 
@@ -340,8 +353,26 @@ static struct vgyro_channel *vgyro_prepare(const struct vgyro_direct_memory *mem
     if (size < 0 || (uint64_t)size < memory->size) return NULL;
     struct vgyro_channel *channel = VGYRO_API(VGYRO_API_CALLOC, void *, size_t, size_t)(1, sizeof(*channel));
     if (!channel) return NULL;
+    // 按需加载失败也会进入清理，未 dup 前不能误关 calloc 留下的 fd 0。
+    channel->destination_fd = -1;
     channel->memory = *memory;
     channel->capacity = memory->size / sizeof(struct vgyro_direct_event);
+    // 冷启动 HAL 可能未加载此库；安装阶段强制解析 AHB 符号会使整组 hook 返回 -ENOENT (-2)。
+    // 仅在 Direct 注册回调中加载；先跑 Direct 基线会预热依赖，不能代替冷启动安装测试。
+    channel->library = VGYRO_API(VGYRO_API_DLOPEN, void *, const char *, int)("libnativewindow.so", 2);
+    if (!channel->library) goto failed;
+    static const char names[VGYRO_BUFFER_COUNT][40] = {
+        "AHardwareBuffer_allocate",
+        "AHardwareBuffer_lock",
+        "AHardwareBuffer_unlock",
+        "AHardwareBuffer_release",
+        "AHardwareBuffer_getNativeHandle",
+    };
+    for (size_t index = 0; index < VGYRO_BUFFER_COUNT; index++)
+    {
+        channel->api[index] = (uint64_t)VGYRO_API(VGYRO_API_DLSYM, void *, void *, const char *)(channel->library, names[index]);
+        if (!channel->api[index]) goto failed;
+    }
     channel->destination_fd = VGYRO_API(VGYRO_API_DUP, int, int)(memory->handle[3]);
     if (channel->destination_fd < 0) goto failed;
     void *mapped = VGYRO_API(VGYRO_API_MMAP, void *, void *, size_t, int, int, int, int64_t)(NULL, memory->size, 3, 1, channel->destination_fd, 0);
@@ -357,9 +388,9 @@ static struct vgyro_channel *vgyro_prepare(const struct vgyro_direct_memory *mem
         .format = 0x21,
         .usage = 3 | (1ULL << 23),
     };
-    if (VGYRO_API(VGYRO_API_BUFFER_ALLOCATE, int, const void *, void **)(&description, &channel->buffer)) goto failed;
-    if (VGYRO_API(VGYRO_API_BUFFER_LOCK, int, void *, uint64_t, int, const void *, void **)(channel->buffer, 3, -1, NULL, (void **)&channel->source)) goto failed;
-    channel->memory.handle = VGYRO_API(VGYRO_API_BUFFER_HANDLE, const int32_t *, const void *)(channel->buffer);
+    if (VGYRO_BUFFER_API(channel, VGYRO_BUFFER_ALLOCATE, int, const void *, void **)(&description, &channel->buffer)) goto failed;
+    if (VGYRO_BUFFER_API(channel, VGYRO_BUFFER_LOCK, int, void *, uint64_t, int, const void *, void **)(channel->buffer, 3, -1, NULL, (void **)&channel->source)) goto failed;
+    channel->memory.handle = VGYRO_BUFFER_API(channel, VGYRO_BUFFER_HANDLE, const int32_t *, const void *)(channel->buffer);
     if (!channel->memory.handle || channel->memory.handle[1] < 1) goto failed;
     channel->source_fd = channel->memory.handle[3];
     // 此用户线程由 gyro 回调创建，不是 hook 框架的内核工作线程。
@@ -475,11 +506,9 @@ static const struct user_hook_import vgyro_imports[] = {
     {"libc.so", "nanosleep", offsetof(struct vgyro_user_state, api[VGYRO_API_NANOSLEEP])},
     {"libc.so", "pthread_create", offsetof(struct vgyro_user_state, api[VGYRO_API_PTHREAD_CREATE])},
     {"libc.so", "pthread_join", offsetof(struct vgyro_user_state, api[VGYRO_API_PTHREAD_JOIN])},
-    {"libnativewindow.so", "AHardwareBuffer_allocate", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_ALLOCATE])},
-    {"libnativewindow.so", "AHardwareBuffer_lock", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_LOCK])},
-    {"libnativewindow.so", "AHardwareBuffer_unlock", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_UNLOCK])},
-    {"libnativewindow.so", "AHardwareBuffer_release", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_RELEASE])},
-    {"libnativewindow.so", "AHardwareBuffer_getNativeHandle", offsetof(struct vgyro_user_state, api[VGYRO_API_BUFFER_HANDLE])},
+    {"libdl.so", "dlopen", offsetof(struct vgyro_user_state, api[VGYRO_API_DLOPEN])},
+    {"libdl.so", "dlsym", offsetof(struct vgyro_user_state, api[VGYRO_API_DLSYM])},
+    {"libdl.so", "dlclose", offsetof(struct vgyro_user_state, api[VGYRO_API_DLCLOSE])},
 };
 
 // 向通用框架声明镜像布局和排空计数，框架不依赖 gyro 业务。
@@ -511,6 +540,8 @@ static struct user_hook_entry vgyro_hooks[] = {
 
 _Static_assert(ARRAY_SIZE(vgyro_hooks) == VGYRO_USER_HOOKS, "Gyro hook table size");
 
+// 本机 Enforcing 部署还需显式授权：allow hal_sensors_default hal_sensors_default process execmem。
+// 未授权时安装返回 -EACCES (-13)，不是应用读取权限问题；此接口不修改 SELinux 策略。
 static int v_gyro_init(void)
 {
     return user_inline_hook_install(vgyro_hooks);

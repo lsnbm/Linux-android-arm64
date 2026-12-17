@@ -227,6 +227,7 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int user_hook_file_read(struc
     const struct cred *saved = user_hook_override_creds(file->f_cred);
     ssize_t copied = user_hook_kernel_read(file, buffer, size, &position);
     user_hook_revert_creds(saved);
+    if (copied < 0) ls_log_always_tag("user_hook", "phase=elf_read file=%pd offset=0x%llx size=%zu status=%zd\n", file->f_path.dentry, offset, size, copied);
     return copied < 0 ? copied : copied == size ? 0 : -EIO;
 }
 
@@ -436,6 +437,47 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int user_hook_copy(struct mm_
     return copied == size ? 0 : -EFAULT;
 }
 
+static int user_hook_protect_rwx(struct mm_struct *mm, unsigned long address, size_t size)
+{
+    if (!size || !IS_ALIGNED(address, PAGE_SIZE) || !IS_ALIGNED(size, PAGE_SIZE) || size > ULONG_MAX - address) return -EINVAL;
+    int status = 0;
+    mmap_write_lock(mm);
+    for (unsigned long page_address_value = address; page_address_value < address + size; page_address_value += PAGE_SIZE)
+    {
+        status = -EFAULT;
+        struct vm_area_struct *vma = find_vma(mm, page_address_value);
+        if (!vma || page_address_value < vma->vm_start || (vma->vm_flags & (VM_READ | VM_WRITE)) != (VM_READ | VM_WRITE) || (vma->vm_flags & (VM_SHARED | VM_IO | VM_PFNMAP))) break;
+        pgd_t *pgd = pgd_offset(mm, page_address_value);
+        if (pgd_none(*pgd) || pgd_bad(*pgd)) break;
+        p4d_t *p4d = p4d_offset(pgd, page_address_value);
+        if (p4d_none(*p4d) || p4d_bad(*p4d)) break;
+        pud_t *pud = pud_offset(p4d, page_address_value);
+        if (pud_none(*pud) || pud_bad(*pud) || pud_sect(*pud)) break;
+        pmd_t *pmd = pmd_offset(pud, page_address_value);
+        if (pmd_none(*pmd) || pmd_bad(*pmd) || pmd_sect(*pmd)) break;
+        spinlock_t *ptl = pte_lockptr(mm, pmd);
+        spin_lock(ptl);
+        pte_t *ptep = pte_offset_kernel(pmd, page_address_value);
+        pte_t pte = READ_ONCE(*ptep);
+        if (!pte_valid(pte) || !pte_write(pte) || pte_special(pte) || !(pte_val(pte) & PTE_USER) || (pte_val(pte) & PTE_CONT))
+        {
+            spin_unlock(ptl);
+            break;
+        }
+        status = arm64_sync_insn_fast(page_address(pte_page(pte)), page_address_value, PAGE_SIZE);
+        if (!status)
+        {
+            pteval_t value = (pte_val(pte) | PTE_WRITE | PTE_AF | PTE_DIRTY | PTE_PXN) & ~(PTE_UXN | PTE_RDONLY);
+            set_pte(ptep, __pte(value));
+            flush_tlb_addr_all_asid_all_cpus(page_address_value);
+        }
+        spin_unlock(ptl);
+        if (status) break;
+    }
+    mmap_write_unlock(mm);
+    return status;
+}
+
 static uint32_t *user_hook_state_word(const struct user_hook_session *session, size_t offset)
 {
     return (void *)((char *)session->state + offset);
@@ -469,7 +511,12 @@ static int user_hook_validate_payload(struct user_hook_session *session)
     return 0;
 }
 
-// 在目标中映射 RX 代码和 RW 状态，并持有状态页供内核更新。
+/*
+即使已切换到 HAL 的地址空间和凭据，SELinux 仍会检查 HAL 所属域是否有 execmem 权限。
+当前传感器 HAL 策略拒绝匿名可执行映射；若直接申请，需添加 SELinux 规则：
+allow hal_sensors_default hal_sensors_default:process execmem;
+因此先申请 RW 映射，写入后直接将代码页 PTE 改为 RWX，状态页保持 RW。
+*/
 __attribute__((no_sanitize("cfi", "kcfi"))) static int user_hook_map_payload(struct user_hook_session *session)
 {
     int status = user_hook_validate_payload(session);
@@ -486,13 +533,23 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int user_hook_map_payload(str
     }
     unsigned long size = PAGE_ALIGN(image->size);
     user_hook_use_mm(mm);
-    unsigned long address = user_hook_mmap(NULL, 0, size, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, 0);
+    unsigned long address = user_hook_mmap(NULL, 0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, 0);
     status = IS_ERR_VALUE(address) ? (long)address : 0;
-    if (status) goto done;
+    if (status)
+    {
+        ls_log_always_tag("user_hook", "tgid=%d phase=payload_mmap size=%lu status=%d\n", task_tgid_nr(session->entries[0].task), size, status);
+        goto done;
+    }
     unsigned long state_address = address + image->state_offset;
     unsigned long data = user_hook_mmap(NULL, state_address, size - image->state_offset, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, 0);
     status = IS_ERR_VALUE(data) ? (long)data : data == state_address ? 0 : -EFAULT;
+    if (status) ls_log_always_tag("user_hook", "tgid=%d phase=state_mmap address=0x%lx size=%llu status=%d\n", task_tgid_nr(session->entries[0].task), state_address, size - image->state_offset, status);
     if (!status) status = user_hook_copy(mm, address, (void *)payload->begin, image->size, true);
+    if (!status)
+    {
+        status = user_hook_protect_rwx(mm, address, image->state_offset);
+        if (status) ls_log_always_tag("user_hook", "tgid=%d phase=payload_pte_rwx address=0x%lx size=%llu status=%d\n", task_tgid_nr(session->entries[0].task), address, image->state_offset, status);
+    }
     if (!status)
     {
         int locked = 1;
@@ -503,7 +560,11 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int user_hook_map_payload(str
         long pinned = get_user_pages_remote(mm, state_address, 1, FOLL_WRITE, &session->state_page, NULL, &locked);
 #endif
         if (locked) mmap_read_unlock(mm);
-        if (pinned != 1) status = pinned < 0 ? pinned : -EFAULT;
+        if (pinned != 1)
+        {
+            status = pinned < 0 ? pinned : -EFAULT;
+            ls_log_always_tag("user_hook", "tgid=%d phase=state_pin address=0x%lx status=%d\n", task_tgid_nr(session->entries[0].task), state_address, status);
+        }
     }
     if (status) user_hook_munmap(address, size);
     else
@@ -622,7 +683,7 @@ static int user_hook_relocate(uint64_t source_addr, uint64_t replay_addr, uint32
 __attribute__((no_sanitize("cfi", "kcfi"))) static int user_hook_prepare(struct mm_struct *mm, struct user_hook_entry *entry)
 {
     if (entry->installed || entry->mm || (entry->target_addr & 3) || (entry->work_addr & 3)) return -EINVAL;
-    if (!user_hook_range(mm, entry->target_addr, USER_HOOK_STUB_BYTES, VM_EXEC) || !user_hook_range(mm, entry->work_addr, sizeof(uint32_t), VM_EXEC) || !user_hook_range(mm, entry->original_pointer_addr, sizeof(uint64_t), VM_WRITE)) return -EFAULT;
+    if (!user_hook_range(mm, entry->target_addr, USER_HOOK_STUB_BYTES, VM_EXEC) || !user_hook_range(mm, entry->work_addr, sizeof(uint32_t), VM_READ | VM_WRITE) || !user_hook_range(mm, entry->original_pointer_addr, sizeof(uint64_t), VM_WRITE)) return -EFAULT;
 
     int status = user_hook_copy(mm, entry->target_addr, entry->saved_inst, sizeof(entry->saved_inst), false);
     if (status) return status;
@@ -657,12 +718,14 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int user_hook_prepare(struct 
             if (status == -ERANGE) continue;
             if (status) goto out_mm;
 
-            address = user_hook_mmap(NULL, candidate, PAGE_SIZE, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, 0);
+            // 跳板同样先申请 RW，写入后直接改 PTE 为 RWX，原因见 user_hook_map_payload 的 execmem 说明。
+            address = user_hook_mmap(NULL, candidate, PAGE_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, 0);
             if (IS_ERR_VALUE(address))
             {
                 status = (long)address;
                 address = 0;
                 if (status == -EEXIST) continue;
+                ls_log_always_tag("user_hook", "tgid=%d phase=trampoline_mmap symbol=%s address=0x%lx status=%d\n", task_tgid_nr(entry->task), entry->target_sym, candidate, status);
                 goto out_mm;
             }
             if (address != candidate)
@@ -673,6 +736,11 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int user_hook_prepare(struct 
                 goto out_mm;
             }
             status = user_hook_copy(mm, address, trampoline, sizeof(trampoline), true);
+            if (!status)
+            {
+                status = user_hook_protect_rwx(mm, address, PAGE_SIZE);
+                if (status) ls_log_always_tag("user_hook", "tgid=%d phase=trampoline_pte_rwx symbol=%s address=0x%lx status=%d\n", task_tgid_nr(entry->task), entry->target_sym, address, status);
+            }
             if (status)
             {
                 user_hook_munmap(address, PAGE_SIZE);
@@ -832,6 +900,10 @@ static int user_hook_install_session(struct user_hook_session *session)
     if (status) return status;
     status = user_hook_pause(session->entries, session->count);
     if (status) return status;
+    // use_mm 只切换地址空间；映射权限检查还需使用目标进程凭据。
+    // 切换凭据不会授予目标域 execmem；匿名可执行映射仍受 SELinux 策略限制，因此后续采用 RW 映射再直接改 PTE。
+    const struct cred *target_cred = get_task_cred(session->entries[0].task);
+    const struct cred *saved_cred = user_hook_override_creds(target_cred);
     status = user_hook_map_payload(session);
     if (!status && session->payload->reset_state) session->payload->reset_state(session->state);
     if (!status) status = user_hook_apply_entries(session->entries, session->count, true);
@@ -842,6 +914,9 @@ static int user_hook_install_session(struct user_hook_session *session)
         if (!retained) user_hook_discard_unpublished(session);
         if (session->state) __atomic_store_n(user_hook_state_word(session, session->payload->accepting_offset), 0, __ATOMIC_RELEASE);
     }
+    // 成功或失败都先恢复工作线程凭据、释放引用，再恢复目标运行；此区间不可直接 return。
+    user_hook_revert_creds(saved_cred);
+    put_cred(target_cred);
     int resumed = user_hook_kill_pid(task_pid(session->entries[0].task), SIGCONT, 1);
     return status ? status : resumed;
 }

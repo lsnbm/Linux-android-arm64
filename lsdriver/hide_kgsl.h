@@ -163,6 +163,9 @@ static int fake_enomem_and_skip(struct pt_regs *regs)
 }
 
 // kgsl_process_init_sysfs / kgsl_process_init_debugfs inline hook 工作函数
+// 实机曾见 LS 线程报告 kobject 未初始化却调用 kobject_put：
+// kgsl_release -> kgsl_process_private_put -> kobject_put；这是 KGSL 释放栈，
+// 跳过初始化时需核对厂商失败清理路径；
 static int kgsl_process_init_hook_work(struct pt_regs *regs)
 {
     return should_hide() ? fake_enomem_and_skip(regs) : 0;
