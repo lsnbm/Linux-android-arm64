@@ -1,0 +1,4 @@
+include $(src)/Makefile
+
+obj-m := vgyro_probe.o
+vgyro_probe-y := probe_main.o virtual_gyro_blob.o $(filter arm64_encode/% arm64_decode/%,$(lsdriver-y))
