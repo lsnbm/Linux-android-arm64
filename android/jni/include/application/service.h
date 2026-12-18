@@ -4,6 +4,7 @@
 #include <type_traits>
 #include <variant>
 #include "runtime.h"
+#include "shell_executor.h"
 #include "../base/system_log.h"
 #include "../memory/signature_scanner.h"
 
@@ -264,6 +265,7 @@ public:
 
     json execute(std::string_view op, const json &params)
     {
+        if (op == "shell.execute") return ShellExecutor::Execute(params);
 
         auto fail = [&](std::string_view message) -> json { return {{"ok", false}, {"operation", op}, {"error", message}}; };
 
