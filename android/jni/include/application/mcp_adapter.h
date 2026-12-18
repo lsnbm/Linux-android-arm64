@@ -68,6 +68,11 @@ namespace Mcp
             const json fileName = DefaultSchema(text, "Signature.txt");
             tools_ = {
                 Tool("android_bridge_ping", "bridge.ping", "Check the native Android service."),
+                Tool("android_shell_execute", "shell.execute", "Execute arbitrary shell commands on the Android device via /system/bin/sh -c with the debugger's UID, permissions and inherited environment. Supports pipes, redirects and scripts. No target PID required. Each call is independent, stdin is /dev/null, and there is no PTY. cwd defaults to the debugger's working directory; cd/export do not persist across calls. Returns stdout, stderr, exit_code, signal, timed_out, truncated and duration_ms. Output limit is combined across both streams; excess output is discarded while the command continues. Timeout or shell exit terminates remaining processes in its process group; detached processes may escape cleanup. Mutating/destructive commands are allowed; use only on authorized devices.",
+                    {{"command", {{"type", "string"}, {"minLength", 1}, {"maxLength", 65536}}},
+                     {"cwd", DefaultSchema({{"type", "string"}, {"maxLength", 4096}}, "")},
+                     {"timeout_ms", DefaultSchema(IntegerSchema(1, 180000), 30000)},
+                     {"max_output_bytes", DefaultSchema(IntegerSchema(1, 1048576), 65536)}}, {"command"}),
                 Tool("android_target_set_pid", "target.select", "Select the target PID shared by MCP and the desktop debugger.", {{"pid", IntegerSchema(1, 2147483647)}}, {"pid"}),
                 Tool("android_target_attach_package", "target.attach", "Find and select a running package.", {{"package_name", text}}, {"package_name"}),
                 Tool("android_target_find_pid", "target.find", "Find a running package PID.", {{"package_name", text}}, {"package_name"}),
