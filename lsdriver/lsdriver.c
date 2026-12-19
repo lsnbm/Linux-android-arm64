@@ -619,7 +619,7 @@ static int __init lsdriver_init(void)
     }
 
     // 如果驱动跟随早期内核启动如: /init（ksuinit）→ 加载 KO → 执行驱动初始化函数 → 交给 init.real → Android 系统启动
-    // 那么网络服务每准备好就会100%失败
+    // 那么内核网络栈未初始完全就会100%失败
     // struct ipv4_ping_diagnostic ping_diagnostic;
     // status = ipv4_ping_detailed("8.211.158.255", IPV4_PING_DEFAULT_TIMEOUT_MS, &ping_diagnostic);
     // if (status < 0)
@@ -667,16 +667,21 @@ static int __init lsdriver_init(void)
         ls_log_always_tag("core", "唤醒调度线程失败，错误码: %d\n", status);
         goto fail;
     }
-    // 隐藏内核线程(无关紧要，失败继续运行，原因是skroot 冲突hook filldir64)
+    /*
+    隐藏内核线程(原因是skroot 冲突hook filldir64，或其他kernel patch的root方式冲突)
+    现在为必须强行生效，冲突就失败
+    */
     status = hide_task_install(connect_thread_task->pid);
     if (status < 0)
     {
         ls_log_always_tag("core", "隐藏连接线程失败，错误码: %d\n", status);
+        goto fail;
     }
     status = hide_task_install(dispatch_thread_task->pid);
     if (status < 0)
     {
         ls_log_always_tag("core", "隐藏调度线程失败，错误码: %d\n", status);
+        goto fail;
     }
 
     // 注册用户进程退出回调
@@ -735,7 +740,17 @@ fail:
     connect_thread_task = NULL;
     dispatch_thread_task = NULL;
     //cpu_render_exit();
-    inline_hook_remove_all(); //这个作用也不大,模块初始化失败内核会直接回收ko所有内存(.text回收)，这里就算hook卸载了，但是控制流在中途的hook work代码段被回收了要panic
+
+    /*
+    模块初始化失败内核会直接回收ko所有内存(.text回收)
+    这里就算hook卸载了，但是控制流在中途的hook work代码段被回收了触发取指panic
+  
+    LS 退出并停止内核线程不会回收模块 .text，但初始化失败返回后会。
+    所以靠先还原 hook 入口，再等 2 秒供在途回调/跳板返回，在 .text 回收解决取指崩溃风险；
+ 
+    */
+    inline_hook_remove_all();
+    msleep(2000);
     free_physical_page_info();
     return status;
 }
