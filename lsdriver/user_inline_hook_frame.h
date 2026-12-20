@@ -128,6 +128,8 @@ static void (*user_hook_use_mm)(struct mm_struct *);
 static void (*user_hook_unuse_mm)(struct mm_struct *);
 static ssize_t (*user_hook_kernel_read)(struct file *, void *, size_t, loff_t *);
 static int (*user_hook_kill_pid)(struct pid *, int, int);
+static const struct cred *(*user_hook_get_task_cred)(struct task_struct *);
+static void (*user_hook_destroy_cred)(struct cred *);
 static const struct cred *(*user_hook_override_creds)(const struct cred *);
 static void (*user_hook_revert_creds)(const struct cred *);
 
@@ -140,9 +142,22 @@ static int user_hook_resolve(void)
     user_hook_unuse_mm = (void *)generic_kallsyms_lookup_name("kthread_unuse_mm");
     user_hook_kernel_read = (void *)generic_kallsyms_lookup_name("kernel_read");
     user_hook_kill_pid = (void *)generic_kallsyms_lookup_name("kill_pid");
+    // K50 5.10 内核未向模块导出 get_task_cred 和 __put_cred， Unknown symbol。改用动态解析
+    user_hook_get_task_cred = (void *)generic_kallsyms_lookup_name("get_task_cred");
+    user_hook_destroy_cred = (void *)generic_kallsyms_lookup_name("__put_cred");
     user_hook_override_creds = (void *)generic_kallsyms_lookup_name("override_creds");
     user_hook_revert_creds = (void *)generic_kallsyms_lookup_name("revert_creds");
-    return user_hook_access_vm && user_hook_mmap && user_hook_munmap && user_hook_use_mm && user_hook_unuse_mm && user_hook_kernel_read && user_hook_kill_pid && user_hook_override_creds && user_hook_revert_creds ? 0 : -ENOENT;
+    return user_hook_access_vm && user_hook_mmap && user_hook_munmap && user_hook_use_mm && user_hook_unuse_mm && user_hook_kernel_read && user_hook_kill_pid && user_hook_get_task_cred && user_hook_destroy_cred && user_hook_override_creds && user_hook_revert_creds ? 0 : -ENOENT;
+}
+
+__attribute__((no_sanitize("cfi", "kcfi"))) static void user_hook_put_cred(const struct cred *target_cred)
+{
+    if (!target_cred) return;
+    struct cred *cred = (struct cred *)target_cred;
+#ifdef CONFIG_DEBUG_CREDENTIALS
+    validate_creds(cred);
+#endif
+    if (!__atomic_sub_fetch(&cred->usage.counter, 1, __ATOMIC_SEQ_CST)) user_hook_destroy_cred(cred);
 }
 
 // 拒绝 PC 或当前返回地址落在补丁内部的暂停线程。
@@ -890,7 +905,7 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static void user_hook_discard_unpubl
 }
 
 // 依次解析、绑定、暂停、映射和安装；成功暂停后必须恢复运行。
-static int user_hook_install_session(struct user_hook_session *session)
+__attribute__((no_sanitize("cfi", "kcfi"))) static int user_hook_install_session(struct user_hook_session *session)
 {
     int status = user_hook_resolve();
     if (!status) status = user_hook_bind(session->entries, session->count);
@@ -902,7 +917,7 @@ static int user_hook_install_session(struct user_hook_session *session)
     if (status) return status;
     // use_mm 只切换地址空间；映射权限检查还需使用目标进程凭据。
     // 切换凭据不会授予目标域 execmem；匿名可执行映射仍受 SELinux 策略限制，因此后续采用 RW 映射再直接改 PTE。
-    const struct cred *target_cred = get_task_cred(session->entries[0].task);
+    const struct cred *target_cred = user_hook_get_task_cred(session->entries[0].task);
     const struct cred *saved_cred = user_hook_override_creds(target_cred);
     status = user_hook_map_payload(session);
     if (!status && session->payload->reset_state) session->payload->reset_state(session->state);
@@ -916,7 +931,7 @@ static int user_hook_install_session(struct user_hook_session *session)
     }
     // 成功或失败都先恢复工作线程凭据、释放引用，再恢复目标运行；此区间不可直接 return。
     user_hook_revert_creds(saved_cred);
-    put_cred(target_cred);
+    user_hook_put_cred(target_cred);
     int resumed = user_hook_kill_pid(task_pid(session->entries[0].task), SIGCONT, 1);
     return status ? status : resumed;
 }
