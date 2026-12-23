@@ -63,6 +63,23 @@ saved_inst[] 继续保留目标入口的 BRK 现场，供卸载 inline hook 时�
     patch为 bti: 刚好符合paciasp/pacibsp兼任的隐式 bti 落点,正常运行
     hook回放区: 顺序执行会回放paciasp/pacibsp生成签名，原函数结尾AUTIASP/AUTIBSP认证签名,由于不顺序执行下不签名也不认证所以不触发PAC Fail exception，不顺序不回放直接回上层
     所以入口paciasp/pacibsp patch bti完美运行，
+
+2026/12/23 Redmi K Pad 2：
+跳板槽位位于本模块代码段，与目标内核函数可能相距数百 MiB。回放区中的 PC 相对分支指令
+(B/BL 为 ±128 MiB，B.cond/CBZ/CBNZ 为 ±1 MiB，TBZ/TBNZ 为 ±32 KiB) 按 replay_pc 直接重编码时，
+偏移超出编码范围，arm64_encode_b() 等返回 -ERANGE(-34)，导致入口安装失败并回滚，例如：
+    lsdriver: hook: branch relocation failed source=0xffffffe8cc6f0620 replay=0xffffffe8b4f45894 target=0xffffffe8cc6f064c inst=1400000b status=-34
+    lsdriver: task_hide: proc PID hooks install failed: -34, TGID 10380
+
+修复方式：模板 120 word 与回放区索引全部不变，仅在每个槽位末尾追加 32 word 远跳桩区，
+桩区不参与顺序执行。重定位报 -ERANGE 且目标不在入口被覆盖的 5 word 内时，把 replay[i] 改写为
+同一槽位内的短跳 b <stub>，由桩完成绝对跳转：
+    B       : ldr x16, literal; ret x16; .quad target                                            (4 word)
+    BL      : ldr x16, literal; adr x30, replay_next; ret x16; .quad target; nop                  (6 word)
+    B.cond  : b.!cond continue; ldr x16, literal; ret x16; .quad target; continue: b replay_next  (6 word)
+    CBZ 等  : 同样先按相反条件跳过桩，条件成立才落入绝对跳桩，不成立顺序落到 continue 回放后续指令    (6 word)
+桩内仅用 x16(IP0) 作为暂存(与入口长跳一致)，用 ret 而非 br，避免对函数中部目标触发 BTI。
+每个桩内的 b 与 ldr literal 都只相对桩自身附近寻址，必然在范围内；5 条回放最坏 5*6=30 word <= 32 word。
 */
 
 #define HOOK_STUB_WORDS     5
@@ -71,7 +88,12 @@ saved_inst[] 继续保留目标入口的 BRK 现场，供卸载 inline hook 时�
 #define HOOK_REGS_BYTES     272
 #define HOOK_FRAME_BYTES    (HOOK_METADATA_BYTES + HOOK_REGS_BYTES)
 
-#define TRAMP_WORDS             120
+#define TRAMP_TEMPLATE_WORDS    120
+// 跳板末尾追加一段不参与顺序执行的远跳桩区：当跳板与目标函数相距超过分支指令范围时，
+// 回放区单条分支先跳到本区内的桩，由桩用 ldr+ret 完成绝对跳转再回到回放流程。
+#define TRAMP_FAR_STUB_WORDS    32
+#define TRAMP_FAR_STUB_BASE     TRAMP_TEMPLATE_WORDS
+#define TRAMP_WORDS             (TRAMP_TEMPLATE_WORDS + TRAMP_FAR_STUB_WORDS)
 #define TRAMP_BYTES             (TRAMP_WORDS * 4)
 #define TRAMP_SLOT_COUNT        50
 #define TRAMP_REPLAY_INST_INDEX 57
@@ -146,10 +168,93 @@ static void hook_save_orig_insts(uint64_t addr, uint32_t *insts, int count)
     for (int i = 0; i < count; i++) insts[i] = READ_ONCE(*(uint32_t *)(addr + i * 4));
 }
 
-// ADR/ADRP、立即数分支、literal load/prefetch 按跳板 PC 原地单条重编码，超出各自范围或无法保持语义时拒绝安装。
-__attribute__((no_sanitize("cfi", "kcfi"))) static int hook_relocate_replay_insts(uint64_t source_addr, uint64_t replay_addr, uint32_t *insts, int count)
+// 分配跳板尾部远跳桩区的空间。桩区不参与顺序执行，每个槽位各自维护游标。
+static int hook_far_stub_alloc(uint64_t *cursor, uint64_t end, int words, uint64_t *stub_addr)
 {
-    if (!insts || count <= 0 || count > HOOK_STUB_WORDS) return -EINVAL;
+    if (!cursor || !stub_addr || words <= 0) return -EINVAL;
+    uint64_t size = (uint64_t)words * sizeof(uint32_t);
+    if (*cursor + size > end) return -ENOSPC;
+    *stub_addr = *cursor;
+    *cursor += size;
+    return 0;
+}
+
+// 生成远跳桩。调用点 replay[i] 已被改写为 b <stub>，桩执行完后必须回到回放流程：
+//   B       : ldr x16, literal; ret x16; .quad target                                            (4 words)
+//   BL      : ldr x16, literal; adr x30, replay_next; ret x16; .quad target; nop                (6 words, 8 字节对齐)
+//   B.cond  : b.!cond continue; ldr x16, literal; ret x16; .quad target; continue: b replay_next (6 words)
+//   CBZ 等  : 同样先反条件跳回 continue，未跳走才经绝对桩跳到目标                                 (6 words)
+// 仅使用 x16(IP0) 作为跳转暂存，与入口长跳一致；用 ret 而非 br/blr，避免对函数中部目标触发 BTI。
+static int hook_emit_far_branch_stub(const struct arm64_decoded_instruction *decoded, uint64_t stub_addr, uint64_t target, uint64_t replay_next, uint32_t *stub)
+{
+    // B.cond 的 AL/NV(0xE/0xF) 都是恒跳转，按无条件 B 处理，避免反条件后仍恒跳回 continue。
+    bool always_branch = decoded->instruction == ARM64_INST_B || (decoded->instruction == ARM64_INST_B_COND && decoded->condition >= 14);
+    if (always_branch)
+    {
+        int status = arm64_encode_ldr_literal(ARM64_ENCODE_LS_GPR64, 16, stub_addr, stub_addr + 8, &stub[0]);
+        if (status) return status;
+        status = arm64_encode_ret(16, &stub[1]);
+        if (status) return status;
+        __builtin_memcpy(&stub[2], &target, sizeof(target));
+        return 0;
+    }
+    switch (decoded->instruction)
+    {
+    case ARM64_INST_BL:
+    {
+        // ldr 位于 stub+0，字面量位于 stub+12；adr 先把 x30 设成回放的下一条指令，模拟 BL 的 LR 语义。
+        int status = arm64_encode_ldr_literal(ARM64_ENCODE_LS_GPR64, 16, stub_addr, stub_addr + 12, &stub[0]);
+        if (status) return status;
+        status = arm64_encode_adr(30, stub_addr + 4, replay_next, &stub[1]);
+        if (status) return status;
+        status = arm64_encode_ret(16, &stub[2]);
+        if (status) return status;
+        __builtin_memcpy(&stub[3], &target, sizeof(target));
+        return arm64_encode_nop(&stub[5]); // 对齐到 6 word，保证后续桩仍 8 字节对齐
+    }
+    default:
+        break;
+    }
+
+    uint64_t continue_addr = stub_addr + 20;
+    int status;
+    switch (decoded->instruction)
+    {
+    case ARM64_INST_B_COND:
+        status = arm64_encode_b_cond(stub_addr, continue_addr, (uint8_t)(decoded->condition ^ 1U), &stub[0]);
+        break;
+    case ARM64_INST_CBZ:
+        status = arm64_encode_cbnz(stub_addr, continue_addr, decoded->operand_width == 64, decoded->rt, &stub[0]);
+        break;
+    case ARM64_INST_CBNZ:
+        status = arm64_encode_cbz(stub_addr, continue_addr, decoded->operand_width == 64, decoded->rt, &stub[0]);
+        break;
+    case ARM64_INST_TBZ:
+        status = arm64_encode_tbnz(stub_addr, continue_addr, decoded->immediate, decoded->rt, &stub[0]);
+        break;
+    case ARM64_INST_TBNZ:
+        status = arm64_encode_tbz(stub_addr, continue_addr, decoded->immediate, decoded->rt, &stub[0]);
+        break;
+    default:
+        return -EINVAL;
+    }
+    if (status) return status;
+    status = arm64_encode_ldr_literal(ARM64_ENCODE_LS_GPR64, 16, stub_addr + 4, stub_addr + 12, &stub[1]);
+    if (status) return status;
+    status = arm64_encode_ret(16, &stub[2]);
+    if (status) return status;
+    __builtin_memcpy(&stub[3], &target, sizeof(target));
+    return arm64_encode_b(continue_addr, replay_next, &stub[5]);
+}
+
+// ADR/ADRP、立即数分支、literal load/prefetch 按跳板 PC 原地单条重编码，超出各自范围或无法保持语义时拒绝安装。
+__attribute__((no_sanitize("cfi", "kcfi"))) static int hook_relocate_replay_insts(uint64_t source_addr, uint64_t trampoline_addr, uint32_t *trampoline_code, int count)
+{
+    if (!trampoline_code || count <= 0 || count > HOOK_STUB_WORDS) return -EINVAL;
+    uint32_t *insts = &trampoline_code[TRAMP_REPLAY_INST_INDEX];
+    uint64_t replay_addr = trampoline_addr + TRAMP_REPLAY_INST_INDEX * sizeof(uint32_t);
+    uint64_t stub_cursor = trampoline_addr + TRAMP_FAR_STUB_BASE * sizeof(uint32_t);
+    const uint64_t stub_end = trampoline_addr + TRAMP_WORDS * sizeof(uint32_t);
 
     // 由统一编码器生成 BRK #4 的指令
     // ARM64 kprobe 用 BRK #4 替换被探测指令，原指令保存在 struct kprobe::opcode。
@@ -275,8 +380,9 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int hook_relocate_replay_inst
             */
             uint64_t target = source_pc + decoded.offset;
             uint64_t target_offset = target - source_addr;
+            bool in_covered = target_offset < (uint64_t)count * sizeof(uint32_t);
             // 跳入被覆盖区时改跳对应回放指令，不能落入已 patch 的入口；覆盖区末尾仍跳回原函数。
-            if (target_offset < (uint64_t)count * sizeof(uint32_t)) target = replay_addr + target_offset;
+            if (in_covered) target = replay_addr + target_offset;
 
             int status;
             switch (decoded.instruction)
@@ -304,6 +410,30 @@ __attribute__((no_sanitize("cfi", "kcfi"))) static int hook_relocate_replay_inst
                 break;
             default:
                 continue;
+            }
+            if (status == -ERANGE && !in_covered)
+            {
+                // 跳板与目标函数可能相距数百 MiB，超出 B/BL(±128 MiB)、B.cond/CBZ/CBNZ(±1 MiB)、TBZ/TBNZ(±32 KiB) 的直接寻址范围。
+                // 此时把 replay[i] 改为 b <stub>，跳到本槽位尾部远跳桩，由桩装载绝对目标后再 ret 过去。
+                uint64_t replay_next = replay_pc + sizeof(uint32_t);
+                uint64_t stub_addr = 0;
+                bool always_branch = decoded.instruction == ARM64_INST_B || (decoded.instruction == ARM64_INST_B_COND && decoded.condition >= 14);
+                int stub_words = always_branch ? 4 : 6; // BL 与条件分支桩均按 6 word 对齐
+                uint32_t stub_code[6];
+                int stub_status = hook_far_stub_alloc(&stub_cursor, stub_end, stub_words, &stub_addr);
+                if (!stub_status) stub_status = hook_emit_far_branch_stub(&decoded, stub_addr, target, replay_next, stub_code);
+                if (!stub_status) stub_status = arm64_encode_b(replay_pc, stub_addr, &insts[i]);
+                if (!stub_status)
+                {
+                    uint32_t *stub_dst = &trampoline_code[(stub_addr - trampoline_addr) / sizeof(uint32_t)];
+                    __builtin_memcpy(stub_dst, stub_code, (size_t)stub_words * sizeof(uint32_t));
+                    ls_log_always_tag("hook", "branch far stub source=0x%llx replay=0x%llx target=0x%llx stub=0x%llx inst=%08x\n", (unsigned long long)source_pc, (unsigned long long)replay_pc, (unsigned long long)target, (unsigned long long)stub_addr, insts[i]);
+                    status = 0;
+                }
+                else
+                {
+                    status = stub_status;
+                }
             }
             if (status)
             {
@@ -383,7 +513,7 @@ static inline void *hook_frame_metadata(struct pt_regs *regs)
 // 生成模板跳板汇编代码，hook 栈帧保存的是原函数的通用寄存器和异常返回现场；被调用工作函数保存它自己在被调用期间必须保留的状态。被调用函数的栈帧由被调用函数自己建立和销毁。
 static void trampoline_build(uint32_t *buf, const uint32_t saved_inst[HOOK_STUB_WORDS], uint64_t work_fn, uint64_t return_addr)
 {
-    static const uint32_t tramp_template[TRAMP_WORDS] = {
+    static const uint32_t tramp_template[TRAMP_TEMPLATE_WORDS] = {
         // 开辟304字节栈空间：前32字节供返回 hook 保存元数据，后272字节按 struct pt_regs 前缀布局。
         // synthetic pt_regs = sp + 32；regs[0..30] = 0..240，sp = 248，pc = 256，pstate = 264
         0xD104C3FF, // [0] sub sp, sp, #304
@@ -545,9 +675,12 @@ static void trampoline_build(uint32_t *buf, const uint32_t saved_inst[HOOK_STUB_
     BUILD_BUG_ON(offsetof(struct pt_regs, orig_x0) != HOOK_REGS_BYTES);
     // 被覆盖的5个word回放完后，必须紧跟跳回原函数后续地址的ldr/ret序列。
     BUILD_BUG_ON(TRAMP_RET_TO_ORIG_INDEX != TRAMP_REPLAY_INST_INDEX + HOOK_STUB_WORDS);
+    BUILD_BUG_ON(TRAMP_FAR_STUB_BASE != TRAMP_TEMPLATE_WORDS);
+    BUILD_BUG_ON(TRAMP_WORDS != TRAMP_TEMPLATE_WORDS + TRAMP_FAR_STUB_WORDS);
 
-    // 将模板数组放到可执行段
-    __builtin_memcpy(buf, tramp_template, TRAMP_BYTES);
+    // 将模板数组放到可执行段，尾部远跳桩区先清零，由重定位阶段按需填充。
+    __builtin_memcpy(buf, tramp_template, sizeof(tramp_template));
+    __builtin_memset(&buf[TRAMP_FAR_STUB_BASE], 0, TRAMP_FAR_STUB_WORDS * sizeof(uint32_t));
     // 动态填入数据槽
     __builtin_memcpy(&buf[TRAMP_REPLAY_INST_INDEX], saved_inst, HOOK_STUB_BYTES);
     __builtin_memcpy(&buf[TRAMP_RET_SLOT_INDEX], &return_addr, sizeof(uint64_t));
@@ -592,7 +725,7 @@ static int hook_entry_install(struct hook_entry *e)
         uint32_t tramp_code[TRAMP_WORDS];
         trampoline_build(tramp_code, e->saved_inst, (uint64_t)e->work_fn, return_addr);
         // 只对回放区中的 PC 相对指令重编码，saved_inst 保留原指令供卸载恢复。
-        int ret = hook_relocate_replay_insts(e->target_addr, (uint64_t)e->trampoline + TRAMP_REPLAY_INST_INDEX * sizeof(uint32_t), &tramp_code[TRAMP_REPLAY_INST_INDEX], HOOK_STUB_WORDS);
+        int ret = hook_relocate_replay_insts(e->target_addr, (uint64_t)e->trampoline, tramp_code, HOOK_STUB_WORDS);
         if (ret)
         {
             slot_free(slot);
