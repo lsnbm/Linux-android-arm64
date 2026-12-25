@@ -1,0 +1,6 @@
+# Preserve captured bytes, including getevent padding and kernel whitespace.
+logs/* -text -whitespace
+*.md text eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.sh text eol=lf

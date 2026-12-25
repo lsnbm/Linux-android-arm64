@@ -1,0 +1,82 @@
+[
+  {
+    "file": "getevent-event11.log",
+    "sha256": "397e5073a82a69163152d7bb303e53b57ddef8df293260d7cc64186d18cd5460",
+    "bytes": 4440545,
+    "lines": 61129,
+    "capture_start": "2026-12-26 06:36:51 +0800",
+    "capture_stop": "2026-12-26 06:44:03 +0800 forced=0",
+    "raw_events": 59809,
+    "syn_reports": 7939,
+    "syn_dropped": 0,
+    "tracking_id_down_records": 865,
+    "tracking_id_up_records": 862,
+    "tracking_id_replaced_without_up": 0,
+    "max_contacts_observed_at_frame_end": 8,
+    "slots_observed": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "active_slots_at_end": [
+      0,
+      1,
+      2
+    ],
+    "position_ranges_observed": {
+      "ABS_MT_POSITION_X": [
+        1500,
+        174430
+      ],
+      "ABS_MT_POSITION_Y": [
+        7710,
+        319830
+      ]
+    },
+    "first_event_seconds": 782.970348,
+    "last_event_seconds": 926.297284,
+    "event_span_seconds": 143.326936,
+    "incomplete_markers": false,
+    "unparsed_noncomment_lines": [],
+    "event_counts": {
+      "EV_ABS/ABS_MT_POSITION_X": 12906,
+      "EV_ABS/ABS_MT_POSITION_Y": 12930,
+      "EV_ABS/ABS_MT_PRESSURE": 2,
+      "EV_ABS/ABS_MT_SLOT": 11863,
+      "EV_ABS/ABS_MT_TOUCH_MAJOR": 10980,
+      "EV_ABS/ABS_MT_TRACKING_ID": 1727,
+      "EV_KEY/BTN_TOOL_FINGER": 731,
+      "EV_KEY/BTN_TOUCH": 731,
+      "EV_SYN/SYN_REPORT": 7939
+    }
+  },
+  {
+    "file": "getevent-event9.log",
+    "sha256": "cf28485f4ff15c9cdc61a625674bffe389d3db886348ffb139a6930629d28bc4",
+    "bytes": 74924,
+    "lines": 1325,
+    "capture_start": "2026-12-26 06:39:05 +0800",
+    "capture_stop": "2026-12-26 06:44:03 +0800 forced=0",
+    "raw_events": 0,
+    "syn_reports": 0,
+    "syn_dropped": 0,
+    "tracking_id_down_records": 0,
+    "tracking_id_up_records": 0,
+    "tracking_id_replaced_without_up": 0,
+    "max_contacts_observed_at_frame_end": 0,
+    "slots_observed": [],
+    "active_slots_at_end": [],
+    "position_ranges_observed": {},
+    "first_event_seconds": null,
+    "last_event_seconds": null,
+    "event_span_seconds": null,
+    "incomplete_markers": false,
+    "unparsed_noncomment_lines": [],
+    "event_counts": {}
+  }
+]

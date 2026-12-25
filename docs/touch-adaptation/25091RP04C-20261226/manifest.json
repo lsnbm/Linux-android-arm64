@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "repository": "lsnbm/Linux-android-arm64",
+  "source_base_commit": "3fed1a63265d223d3803957756339342181f4c5c",
+  "source_file": "lsdriver/virtual_input.h",
+  "device_id": "99999999",
+  "model": "25091RP04C",
+  "timezone": "Asia/Shanghai (UTC+08:00)",
+  "kernel": "6.6.77-android15-8-g561b227c0e7d-abogki425270610-4k",
+  "collector": {
+    "source": "collector.sh",
+    "sha256": "06f4b775d99da3a01e8efc461d999b72f39ccf720e692599c8fc6c36b980c1a5",
+    "packaged_sha256": "e120bed25cbe97575e4bbf30aef73efc74b985851e5caf0734c11a5f03ce5689",
+    "schema": 2,
+    "event_command": "getevent -lt",
+    "device_info_command": "getevent -ilp",
+    "input_injected": false,
+    "input_grabbed": false
+  },
+  "files": [
+    {
+      "path": "logs/getevent-event11.log",
+      "bytes": 4440545,
+      "lines": 61129,
+      "sha256": "397e5073a82a69163152d7bb303e53b57ddef8df293260d7cc64186d18cd5460"
+    },
+    {
+      "path": "logs/getevent-event9.log",
+      "bytes": 74924,
+      "lines": 1325,
+      "sha256": "cf28485f4ff15c9cdc61a625674bffe389d3db886348ffb139a6930629d28bc4"
+    },
+    {
+      "path": "logs/kernel-dmesg-060039.log",
+      "bytes": 2162485,
+      "lines": 13005,
+      "sha256": "0b8c53def7c0a13ce169881fdd53178e6d0d1e96ed920db648305ba35abc8453"
+    },
+    {
+      "path": "logs/touch-failure-context-original.log",
+      "bytes": 331084,
+      "lines": 2017,
+      "sha256": "d5c380d6f03e99d9ffec51098c32bec191f001b38e1a74eca1686142339486f2"
+    },
+    {
+      "path": "logs/touch-failure-context-readable.txt",
+      "bytes": 330724,
+      "lines": 2017,
+      "sha256": "c8c0028bd083359455b3445b6b4027acab45a29a4e79383cea6d26aa54ae3170"
+    }
+  ],
+  "kernel_context": {
+    "source": "logs/kernel-dmesg-060039.log",
+    "failure_lines": [
+      547,
+      3258,
+      6045,
+      8850,
+      11667
+    ],
+    "surrounding_lines_each_side": 200,
+    "original_records": 2005,
+    "current_buffer_only": true
+  },
+  "validation": {
+    "device_to_host_hashes_match": true,
+    "sampling_stopped_normally": true,
+    "runtime_driver_build_matches_source_base": "not_verified",
+    "patched_driver_loaded": false,
+    "touch_adaptation_verified": false,
+    "event11_terminal_active_slots": [
+      0,
+      1,
+      2
+    ],
+    "full_release_verified": false,
+    "ten_finger_verified": false,
+    "cross_log_boot_time_alignment_verified": false
+  }
+}
