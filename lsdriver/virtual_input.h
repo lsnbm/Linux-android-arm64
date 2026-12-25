@@ -277,8 +277,8 @@ static int match_touchscreen(struct device *dev, void *data)
     struct input_dev *input = to_input_dev(dev);
     struct input_dev **result = data;
 
-    // 标准 uinput 没有父设备，同时检查 MT 状态是否有效。
-    if (!dev->parent || !input->mt || input->mt->num_slots <= 0 || !input->absinfo) return 0;
+    // NVT真实触屏设备也可能没有建立父设备关联，mt状态检查
+    if (/* !dev->parent || */ !input->mt || input->mt->num_slots <= 0 || !input->absinfo) return 0;
 
     // 必须具备完整的 Type B 触摸能力。
     if (!test_bit(EV_ABS, input->evbit) 
