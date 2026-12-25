@@ -30,6 +30,12 @@ static struct
     //  对应虚拟手指的 tracking id，最大支持 MAX_VIRTUAL_SLOTS 个
     int tracking_ids[MAX_VIRTUAL_SLOTS];
 
+    // 初始化后固定策略，新触点才分配 ID。
+    bool tracking_id_fixed;
+    int tracking_id_min;
+    int tracking_id_max;
+    int next_tracking_id;
+
     bool has_touch_major;
     bool has_width_major;
     bool has_pressure;
@@ -64,6 +70,53 @@ static inline int init_virtual_input_params(int requested_virtual_slots)
     for (int i = 0; i < MAX_VIRTUAL_SLOTS; i++) vt.tracking_ids[i] = -1;
 
     return 0;
+}
+// clang-format off
+static int init_virtual_tracking_params(struct input_dev *dev)
+{
+    int minimum = max(0, dev->absinfo[ABS_MT_TRACKING_ID].minimum);
+    int maximum = min(TRKID_MAX, dev->absinfo[ABS_MT_TRACKING_ID].maximum);
+    if (maximum < minimum || maximum - minimum + 1 < virtual_slots) return -EINVAL;
+
+    vt.tracking_id_min = minimum;
+    vt.tracking_id_max = maximum;
+    vtouch_tracking_id_base = clamp(vtouch_tracking_id_base, minimum, maximum - virtual_slots + 1);
+    vt.next_tracking_id = vtouch_tracking_id_base;
+
+    // 已验证的一加 touchpanel 特征；其他节点默认递增，不单凭 trkid 为零判断。
+    vt.tracking_id_fixed = dev->name 
+    && !__builtin_strcmp(dev->name, "touchpanel") 
+    && dev->mt->trkid == 0 && test_bit(BTN_TOOL_FINGER, dev->keybit) 
+    && test_bit(ABS_MT_TOUCH_MAJOR, dev->absbit) 
+    && test_bit(ABS_MT_TOUCH_MINOR, dev->absbit) 
+    && test_bit(ABS_MT_WIDTH_MAJOR, dev->absbit) 
+    && test_bit(ABS_MT_PRESSURE, dev->absbit) 
+    && dev->absinfo[ABS_MT_WIDTH_MAJOR].minimum == 0 
+    && dev->absinfo[ABS_MT_WIDTH_MAJOR].maximum == 0 
+    && dev->absinfo[ABS_MT_PRESSURE].minimum == 0 
+    && dev->absinfo[ABS_MT_PRESSURE].maximum == 0;
+
+    return 0;
+}
+// clang-format on
+static int alloc_virtual_tracking_id(int slot)
+{
+    for (int attempt = 0; attempt <= physical_slots + virtual_slots; attempt++)
+    {
+        int tracking_id = vt.tracking_id_fixed ? vtouch_tracking_id_base + slot : vt.next_tracking_id;
+        if (!vt.tracking_id_fixed) vt.next_tracking_id = tracking_id == vt.tracking_id_max ? vt.tracking_id_min : tracking_id + 1;
+
+        // 回绕时跳过仍在使用的 ID，固定模式冲突则拒绝本次按下。
+        bool in_use = false;
+        for (int physical_slot = 0; physical_slot < physical_slots; physical_slot++)
+            if (input_mt_get_value(&vt.dev->mt->slots[physical_slot], ABS_MT_TRACKING_ID) == tracking_id) in_use = true;
+        for (int virtual_slot = 0; virtual_slot < virtual_slots; virtual_slot++)
+            if (vt.tracking_ids[virtual_slot] == tracking_id) in_use = true;
+
+        if (!in_use) return tracking_id;
+        if (vt.tracking_id_fixed) return -EBUSY;
+    }
+    return -ENOSPC;
 }
 
 // 修改触摸屏设备的slot数量
@@ -218,20 +271,41 @@ static inline int send_report(int vslot, int x, int y, bool touching)
 
     return 0;
 }
-
+// clang-format off
 static int match_touchscreen(struct device *dev, void *data)
 {
     struct input_dev *input = to_input_dev(dev);
     struct input_dev **result = data;
 
-    if (test_bit(EV_ABS, input->evbit) && test_bit(ABS_MT_SLOT, input->absbit) && test_bit(BTN_TOUCH, input->keybit) && input->mt)
-    {
-        *result = input;
-        return 1;
-    }
-    return 0;
-}
+    // 标准 uinput 没有父设备，同时检查 MT 状态是否有效。
+    if (!dev->parent || !input->mt || input->mt->num_slots <= 0 || !input->absinfo) return 0;
 
+    // 必须具备完整的 Type B 触摸能力。
+    if (!test_bit(EV_ABS, input->evbit) 
+    || !test_bit(EV_KEY, input->evbit) 
+    || !test_bit(BTN_TOUCH, input->keybit) 
+    || !test_bit(ABS_MT_SLOT, input->absbit) 
+    || !test_bit(ABS_MT_TRACKING_ID, input->absbit) 
+    || !test_bit(ABS_MT_POSITION_X, input->absbit) 
+    || !test_bit(ABS_MT_POSITION_Y, input->absbit)) return 0;
+
+    // 排除触摸板和仅支持笔的节点。
+    if (test_bit(INPUT_PROP_POINTER, input->propbit) || test_bit(INPUT_PROP_SEMI_MT, input->propbit)) return 0;
+
+    if ((test_bit(BTN_TOOL_PEN, input->keybit) 
+    || test_bit(BTN_TOOL_RUBBER, input->keybit)) 
+    && !test_bit(BTN_TOOL_FINGER, input->keybit)) return 0;
+
+    // 坐标轴必须有有效范围。
+    if (input->absinfo[ABS_MT_POSITION_X].maximum <= input->absinfo[ABS_MT_POSITION_X].minimum 
+    || input->absinfo[ABS_MT_POSITION_Y].maximum <= input->absinfo[ABS_MT_POSITION_Y].minimum) return 0;
+
+    // 优先直接触摸屏，兼容未标记 DIRECT 的旧驱动。
+    bool direct = test_bit(INPUT_PROP_DIRECT, input->propbit);
+    if (direct || !*result) *result = input;
+    return direct ? 1 : 0;
+}
+// clang-format on
 static int v_touch_init(int request_virtual_slots, int *max_x, int *max_y)
 {
     if (!max_x || !max_y) return -EINVAL;
@@ -267,6 +341,13 @@ static int v_touch_init(int request_virtual_slots, int *max_x, int *max_y)
     {
         ls_log_always_tag("vtouch", "未找到触摸屏设备\n");
         return -ENODEV;
+    }
+
+    ret = init_virtual_tracking_params(found);
+    if (ret)
+    {
+        ls_log_always_tag("vtouch", "tracking ID 参数初始化失败: %d\n", ret);
+        return ret;
     }
 
     get_device(&found->dev);
@@ -367,7 +448,9 @@ static void v_touch_event(enum request_op op, int slot, int x, int y)
     {
         if (vt.tracking_ids[slot] == -1)
         {
-            vt.tracking_ids[slot] = vtouch_tracking_id_base + slot;
+            int tracking_id = alloc_virtual_tracking_id(slot);
+            if (tracking_id < 0) return;
+            vt.tracking_ids[slot] = tracking_id;
 
             // 按下前，确保系统允许发送触摸按键
             // 第一个虚拟手指按下时，通常还没有锁定全局按键；send_report 会自己在 event_lock 内安全上报按键
