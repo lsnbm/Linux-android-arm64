@@ -9,6 +9,9 @@
 6. fcntl：通过 F_SETOWN/F_GETOWN 设置、读回文件 owner，或通过 F_SETOWN_EX/F_GETOWN_EX
     使用 F_OWNER_PID/F_OWNER_TID 指定进程或线程 owner。
 7. binder/hwbinder：通过 BINDER_GET_FROZEN_INFO 按 PID 查询驱动注册对象的冻结状态。
+8. 信号：通过 kill/tkill/tgkill（含 sig=0）按 PID/TID 探测目标任务是否存在。
+9. 调度：通过 sched_getscheduler/sched_getparam/sched_getaffinity/sched_getattr/
+   sched_rr_get_interval 按 PID 查询调度信息，成功返回或 EPERM 与 ESRCH 的差异均可暴露任务存在。
 
 按 g_hidden_tgids 过滤任务相关查询。各入口根据 PID、PID 对象或任务指针匹配线程组；
 安装和删除接口接收 TGID，不保存线程 PID。
@@ -50,6 +53,24 @@
     binder/hwbinder 共用；仅预读 BINDER_GET_FROZEN_INFO，不处理 BINDER_FREEZE。
     校验命令及结构大小后用 copy_from_user 读取；TGID 命中返回 -EINVAL，复制失败或
     未命中则放行原生处理。此判断不证明目标 Binder 对象仍活跃。
+11. __arm64_sys_kill / __arm64_sys_tkill
+    按目标 PID/TID 查任务，所属线程组命中时返回 -ESRCH；pid/tid 非正或未命中交给原生。
+    kill 的 pid<=0（当前进程组、进程组广播）不经过本 hook 过滤，原生仍会投递给隐藏任务。
+12. __arm64_sys_tgkill
+    按 tid 查任务，所属线程组命中时返回 -ESRCH；tgid 与目标是否一致仍由原生比较，
+    不匹配、tid 非正、非法信号和权限检查均交给原生处理。
+13. __arm64_sys_sched_getscheduler / __arm64_sys_sched_rr_get_interval
+    按 x0 的 PID 查任务，所属线程组命中时返回 -ESRCH；pid<=0 或未命中交给原生。
+14. __arm64_sys_sched_getparam
+    按 x0 的 PID 查任务；param 为空时交原生先返回 -EINVAL，param 非空且命中返回 -ESRCH。
+15. __arm64_sys_sched_getattr
+    仅 uattr 非空、usize 在 [SCHED_ATTR_SIZE_VER0, PAGE_SIZE] 且 flags 为 0 时判断命中，
+    命中返回 -ESRCH；其余交给原生保留 -EINVAL 的优先级。
+16. __arm64_sys_sched_getaffinity
+    仅 len 通过原生的最小长度与对齐校验时按 x0 的 PID 判断，命中返回 -ESRCH；
+    校验失败交给原生返回 -EINVAL，不提前改成 -ESRCH。
+    以上查询 hook 都在原生 security_task_getscheduler 权限检查之前返回，
+    避免权限不足时的 EPERM 与不存在时的 ESRCH 差异暴露隐藏任务。
 
 */
 #ifndef HIDE_TASK_H
@@ -58,6 +79,9 @@
 #include <linux/kernel.h>
 #include <linux/types.h>
 #include <linux/sched.h>
+#include <linux/mm.h>
+#include <linux/bits.h>
+#include <linux/cpumask.h>
 #include <linux/fs.h>
 #include <linux/dcache.h>
 #include <linux/mount.h>
@@ -75,6 +99,7 @@
 #include <linux/uaccess.h>
 #include <uapi/linux/pidfd.h>
 #include <uapi/linux/resource.h>
+#include <uapi/linux/sched/types.h>
 #include <uapi/linux/android/binder.h>
 
 #include "export_fun.h"
@@ -447,6 +472,72 @@ static int hide_task_binder_ioctl_hook_work(struct pt_regs *regs)
     regs->regs[0] = (unsigned long)-EINVAL;
     return 1;
 }
+
+// kill/tkill 及无额外前置参数的调度查询入口（x0 为 PID/TID）：目标所属线程组命中返回 -ESRCH。
+static int hide_task_pid_arg0_hook_work(struct pt_regs *regs)
+{
+    const struct pt_regs *sys_regs = (const struct pt_regs *)(uintptr_t)regs->regs[0];
+    if (!sys_regs || !hide_task_match_pid((pid_t)sys_regs->regs[0])) return 0;
+
+    regs->regs[0] = (unsigned long)-ESRCH;
+    return 1;
+}
+
+// tgkill(tgid, tid, sig)：按 tid 查任务，所属线程组命中时按不存在返回 -ESRCH；tgid 交原生比较。
+static int hide_task_tgkill_hook_work(struct pt_regs *regs)
+{
+    const struct pt_regs *sys_regs = (const struct pt_regs *)(uintptr_t)regs->regs[0];
+    if (!sys_regs || !hide_task_match_pid((pid_t)sys_regs->regs[1])) return 0;
+
+    regs->regs[0] = (unsigned long)-ESRCH;
+    return 1;
+}
+
+// sched_getparam(pid, param)：param 为空时原生先返回 -EINVAL，不提前按隐藏 PID 返回 -ESRCH。
+static int sched_getparam_hook_work(struct pt_regs *regs)
+{
+    const struct pt_regs *sys_regs = (const struct pt_regs *)(uintptr_t)regs->regs[0];
+    if (!sys_regs || !sys_regs->regs[1]) return 0;
+    if (!hide_task_match_pid((pid_t)sys_regs->regs[0])) return 0;
+
+    regs->regs[0] = (unsigned long)-ESRCH;
+    return 1;
+}
+
+// sched_getattr(pid, uattr, usize, flags)：参数校验失败时原生先返回 -EINVAL，交回原生保持优先级。
+static int sched_getattr_hook_work(struct pt_regs *regs)
+{
+    const struct pt_regs *sys_regs = (const struct pt_regs *)(uintptr_t)regs->regs[0];
+    unsigned int usize;
+    unsigned int flags;
+
+    if (!sys_regs || !sys_regs->regs[1]) return 0;
+
+    usize = (unsigned int)sys_regs->regs[2];
+    flags = (unsigned int)sys_regs->regs[3];
+    if (usize > PAGE_SIZE || usize < SCHED_ATTR_SIZE_VER0 || flags) return 0;
+    if (!hide_task_match_pid((pid_t)sys_regs->regs[0])) return 0;
+
+    regs->regs[0] = (unsigned long)-ESRCH;
+    return 1;
+}
+
+// sched_getaffinity(pid, len, user_mask_ptr)：len 校验失败时原生先返回 -EINVAL，交回原生处理。
+static int sched_getaffinity_hook_work(struct pt_regs *regs)
+{
+    const struct pt_regs *sys_regs = (const struct pt_regs *)(uintptr_t)regs->regs[0];
+    unsigned int len;
+
+    if (!sys_regs) return 0;
+
+    len = (unsigned int)sys_regs->regs[1];
+    if ((len * BITS_PER_BYTE) < nr_cpu_ids || (len & (sizeof(unsigned long) - 1))) return 0;
+    if (!hide_task_match_pid((pid_t)sys_regs->regs[0])) return 0;
+
+    regs->regs[0] = (unsigned long)-ESRCH;
+    return 1;
+}
+
 // clang-format off
 static struct hook_entry g_hide_task_hooks[] = {
     HOOK_ENTRY("proc_pid_readdir", proc_pid_readdir_hook_work), 
@@ -460,6 +551,14 @@ static struct hook_entry g_hide_task_hooks[] = {
     HOOK_ENTRY("posix_cpu_timer_create", hide_task_cpu_timer_create_hook_work), 
     HOOK_ENTRY("security_file_fcntl", hide_task_security_fcntl_hook_work), 
     HOOK_ENTRY("binder_ioctl", hide_task_binder_ioctl_hook_work),
+    HOOK_ENTRY("__arm64_sys_kill", hide_task_pid_arg0_hook_work),
+    HOOK_ENTRY("__arm64_sys_tkill", hide_task_pid_arg0_hook_work),
+    HOOK_ENTRY("__arm64_sys_tgkill", hide_task_tgkill_hook_work),
+    HOOK_ENTRY("__arm64_sys_sched_getscheduler", hide_task_pid_arg0_hook_work),
+    HOOK_ENTRY("__arm64_sys_sched_getparam", sched_getparam_hook_work),
+    HOOK_ENTRY("__arm64_sys_sched_getattr", sched_getattr_hook_work),
+    HOOK_ENTRY("__arm64_sys_sched_getaffinity", sched_getaffinity_hook_work),
+    HOOK_ENTRY("__arm64_sys_sched_rr_get_interval", hide_task_pid_arg0_hook_work),
 };
 // clang-format on
 // 首个 TGID 登记前安装 hook；安装成功后写表。
@@ -512,6 +611,17 @@ static int hide_task_install(pid_t tgid)
     WRITE_ONCE(g_hidden_tgids[empty], tgid);
 
 out_unlock:
+    // 安装成功后持锁输出完整 TGID 表，0 表示空槽。
+    if (!ret)
+    {
+        char tgid_table[HIDE_TASK_MAX_TGIDS * 12];
+        int length = 0;
+
+        for (int slot = 0; slot < HIDE_TASK_MAX_TGIDS; slot++)
+            length += scnprintf(tgid_table + length, sizeof(tgid_table) - length, "%s%d", slot ? ", " : "", READ_ONCE(g_hidden_tgids[slot]));
+
+        ls_log_always_tag("task_hide", "hidden TGID table: [%s]\n", tgid_table);
+    }
     mutex_unlock(&g_hide_task_lock);
     return ret;
 }
