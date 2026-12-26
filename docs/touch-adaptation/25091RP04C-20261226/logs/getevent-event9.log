@@ -1,0 +1,1325 @@
+# GETEVENT_TOUCH_CAPTURE schema=2 mode=standalone_read_only
+# model=25091RP04C
+# brand=Xiaomi
+# manufacturer=Xiaomi
+# device=piano
+# android=16 sdk=36
+# kernel=6.6.77-android15-8-g561b227c0e7d-abogki425270610-4k
+# capture_start=2026-12-26 06:39:05 +0800
+# input_device=/dev/input/event9 name=Xiaomi Touch
+# command=getevent -lt /dev/input/event9
+# timestamps=CLOCK_MONOTONIC seconds.microseconds
+# raw_events=all events from the selected multitouch device; no sampling or line filter
+# other software holding an exclusive input grab may prevent capture
+# device_details_begin schema=1
+# snapshot_time=2026-12-26 06:39:05 +0800
+# build_fingerprint=Xiaomi/piano/piano:16/BP2A.250605.031.A3/OS3.0.4.0.WPYCNXM:user/release-keys
+# enumeration_exit=0
+# kernel_identity_begin
+Linux localhost 6.6.77-android15-8-g561b227c0e7d-abogki425270610-4k #1 SMP PREEMPT Wed Jun 18 09:54:23 UTC 2025 aarch64 Toybox
+
+# kernel_identity_end exit=0
+# input_inventory_begin
+add device 1: /dev/input/event15
+  name:     "uinput_nav"
+  events:
+    KEY (0001): KEY_UP                KEY_LEFT              KEY_RIGHT             KEY_DOWN             
+                KEY_VOLUMEDOWN        KEY_VOLUMEUP          KEY_SEARCH           
+  input props:
+    <none>
+add device 2: /dev/input/event14
+  name:     "xiaomi keyboard WakeUp"
+  events:
+    KEY (0001): KEY_WAKEUP           
+  input props:
+    <none>
+add device 3: /dev/input/event13
+  name:     "NVTCapacitivePenP81c"
+  events:
+    KEY (0001): KEY_WAKEUP            BTN_JOYSTICK          BTN_DIGI              BTN_TOUCH            
+    ABS (0003): ABS_X                 : value 0, min 0, max 213599, fuzz 0, flat 0, resolution 0
+                ABS_Y                 : value 0, min 0, max 319999, fuzz 0, flat 0, resolution 0
+                ABS_BRAKE             : value 0, min 0, max 360, fuzz 0, flat 0, resolution 0
+                ABS_PRESSURE          : value 0, min 0, max 16383, fuzz 0, flat 0, resolution 0
+                ABS_DISTANCE          : value 0, min 0, max 1, fuzz 0, flat 0, resolution 0
+                ABS_TILT_X            : value 0, min -60, max 60, fuzz 0, flat 0, resolution 0
+                ABS_TILT_Y            : value 0, min -60, max 60, fuzz 0, flat 0, resolution 0
+  input props:
+    INPUT_PROP_DIRECT
+add device 4: /dev/input/event12
+  name:     "NVTCapacitivePenM80p"
+  events:
+    KEY (0001): KEY_WAKEUP            BTN_DIGI              BTN_TOUCH            
+    ABS (0003): ABS_X                 : value 0, min 0, max 213599, fuzz 0, flat 0, resolution 0
+                ABS_Y                 : value 0, min 0, max 319999, fuzz 0, flat 0, resolution 0
+                ABS_PRESSURE          : value 0, min 0, max 8191, fuzz 0, flat 0, resolution 0
+                ABS_DISTANCE          : value 0, min 0, max 1, fuzz 0, flat 0, resolution 0
+                ABS_TILT_X            : value 0, min -60, max 60, fuzz 0, flat 0, resolution 0
+                ABS_TILT_Y            : value 0, min -60, max 60, fuzz 0, flat 0, resolution 0
+  input props:
+    INPUT_PROP_DIRECT
+add device 5: /dev/input/event11
+  name:     "NVTCapacitiveTouchScreen"
+  events:
+    KEY (0001): KEY_POWER             KEY_WAKEUP            BTN_TOOL_FINGER       BTN_TOUCH            
+    ABS (0003): ABS_MT_SLOT           : value 0, min 0, max 9, fuzz 0, flat 0, resolution 0
+                ABS_MT_TOUCH_MAJOR    : value 0, min 0, max 255, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_X     : value 0, min 0, max 213599, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_Y     : value 0, min 0, max 319999, fuzz 0, flat 0, resolution 0
+                ABS_MT_TRACKING_ID    : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_PRESSURE       : value 0, min 0, max 1, fuzz 0, flat 0, resolution 0
+  input props:
+    INPUT_PROP_DIRECT
+add device 6: /dev/input/event10
+  name:     "Xiaomi Consumer"
+  events:
+    KEY (0001): KEY_ESC               KEY_ENTER             KEY_KPMINUS           KEY_KPPLUS           
+                KEY_UP                KEY_LEFT              KEY_RIGHT             KEY_DOWN             
+                KEY_INSERT            KEY_DELETE            KEY_MUTE              KEY_VOLUMEDOWN       
+                KEY_VOLUMEUP          KEY_POWER             KEY_PAUSE             KEY_SCALE            
+                KEY_STOP              KEY_PROPS             KEY_UNDO              KEY_COPY             
+                KEY_OPEN              KEY_PASTE             KEY_FIND              KEY_CUT              
+                KEY_HELP              KEY_MENU              KEY_CALC              KEY_SLEEP            
+                KEY_FILE              KEY_WWW               KEY_COFFEE            KEY_MAIL             
+                KEY_BOOKMARKS         KEY_BACK              KEY_FORWARD           KEY_EJECTCD          
+                KEY_NEXTSONG          KEY_PLAYPAUSE         KEY_PREVIOUSSONG      KEY_STOPCD           
+                KEY_RECORD            KEY_REWIND            KEY_PHONE             KEY_CONFIG           
+                KEY_HOMEPAGE          KEY_REFRESH           KEY_EXIT              KEY_EDIT             
+                KEY_SCROLLUP          KEY_SCROLLDOWN        KEY_NEW               KEY_REDO             
+                KEY_ALL_APPLICATIONS  KEY_CLOSE             KEY_PLAY              KEY_FASTFORWARD      
+                KEY_BASSBOOST         KEY_PRINT             KEY_CAMERA            KEY_CHAT             
+                KEY_SEARCH            KEY_FINANCE           KEY_CANCEL            KEY_BRIGHTNESSDOWN   
+                KEY_BRIGHTNESSUP      KEY_KBDILLUMTOGGLE    KEY_KBDILLUMDOWN      KEY_KBDILLUMUP       
+                KEY_SEND              KEY_REPLY             KEY_FORWARDMAIL       KEY_SAVE             
+                KEY_DOCUMENTS         KEY_UNKNOWN           KEY_VIDEO_NEXT        KEY_BRIGHTNESS_AUTO  
+                BTN_MISC              KEY_SELECT            KEY_GOTO              KEY_INFO             
+                KEY_PROGRAM           KEY_PVR               KEY_SUBTITLE          KEY_FULL_SCREEN      
+                KEY_KEYBOARD          KEY_ASPECT_RATIO      KEY_PC                KEY_TV               
+                KEY_TV2               KEY_VCR               KEY_VCR2              KEY_SAT              
+                KEY_CD                KEY_TAPE              KEY_TUNER             KEY_PLAYER           
+                KEY_DVD               KEY_AUDIO             KEY_VIDEO             KEY_MEMO             
+                KEY_CALENDAR          KEY_RED               KEY_GREEN             KEY_YELLOW           
+                KEY_BLUE              KEY_CHANNELUP         KEY_CHANNELDOWN       KEY_LAST             
+                KEY_NEXT              KEY_RESTART           KEY_SLOW              KEY_SHUFFLE          
+                KEY_PREVIOUS          KEY_VIDEOPHONE        KEY_GAMES             KEY_ZOOMIN           
+                KEY_ZOOMOUT           KEY_ZOOMRESET         KEY_WORDPROCESSOR     KEY_EDITOR           
+                KEY_SPREADSHEET       KEY_GRAPHICSEDITOR    KEY_PRESENTATION      KEY_DATABASE         
+                KEY_NEWS              KEY_VOICEMAIL         KEY_ADDRESSBOOK       KEY_MESSENGER        
+                KEY_DISPLAYTOGGLE     KEY_SPELLCHECK        KEY_LOGOFF            KEY_MEDIA_REPEAT     
+                KEY_IMAGES            KEY_BUTTONCONFIG      KEY_TASKMANAGER       KEY_JOURNAL          
+                KEY_CONTROLPANEL      KEY_APPSELECT         KEY_SCREENSAVER       KEY_VOICECOMMAND     
+                KEY_ASSISTANT         KEY_KBD_LAYOUT_NEXT   KEY_EMOJI_PICKER      KEY_DICTATE          
+                KEY_CAMERA_ACCESS_EN      KEY_CAMERA_ACCESS_DI       KEY_CAMERA_ACCESS_TO      KEY_BRIGHTNESS_MIN   
+                KEY_BRIGHTNESS_MAX    KEY_KBDINPUTASSIST_P     KEY_KBDINPUTASSIST_N     KEY_KBDINPUTASSIST_P         
+                KEY_KBDINPUTASSIST_N          KEY_KBDINPUTASSIST_A       KEY_KBDINPUTASSIST_C      
+    REL (0002): REL_HWHEEL            REL_HWHEEL_HI_RES    
+    ABS (0003): ABS_VOLUME            : value 0, min 0, max 896, fuzz 0, flat 0, resolution 0
+    MSC (0004): MSC_SCAN             
+  input props:
+    <none>
+add device 7: /dev/input/event9
+  name:     "Xiaomi Touch"
+  events:
+    KEY (0001): BTN_MOUSE             BTN_TOOL_FINGER       BTN_TOOL_QUINTTAP     BTN_TOUCH            
+                BTN_TOOL_DOUBLETAP    BTN_TOOL_TRIPLETAP    BTN_TOOL_QUADTAP     
+    ABS (0003): ABS_X                 : value 0, min 0, max 3199, fuzz 0, flat 0, resolution 34
+                ABS_Y                 : value 0, min 0, max 2135, fuzz 0, flat 0, resolution 51
+                ABS_PRESSURE          : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_SLOT           : value 0, min 0, max 7, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_X     : value 0, min 0, max 3199, fuzz 0, flat 0, resolution 34
+                ABS_MT_POSITION_Y     : value 0, min 0, max 2135, fuzz 0, flat 0, resolution 51
+                ABS_MT_TOOL_TYPE      : value 0, min 0, max 2, fuzz 0, flat 0, resolution 0
+                ABS_MT_TRACKING_ID    : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_PRESSURE       : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_DISTANCE       : value 0, min 0, max 1, fuzz 0, flat 0, resolution 0
+  input props:
+    INPUT_PROP_POINTER
+add device 8: /dev/input/event8
+  name:     "Xiaomi Mouse"
+  events:
+    KEY (0001): BTN_MOUSE             BTN_RIGHT             BTN_MIDDLE            BTN_SIDE             
+                BTN_EXTRA            
+    REL (0002): REL_X                 REL_Y                 REL_WHEEL             REL_WHEEL_HI_RES     
+    MSC (0004): MSC_SCAN             
+  input props:
+    <none>
+add device 9: /dev/input/event7
+  name:     "Xiaomi Keyboard"
+  events:
+    KEY (0001): KEY_ESC               KEY_1                 KEY_2                 KEY_3                
+                KEY_4                 KEY_5                 KEY_6                 KEY_7                
+                KEY_8                 KEY_9                 KEY_0                 KEY_MINUS            
+                KEY_EQUAL             KEY_BACKSPACE         KEY_TAB               KEY_Q                
+                KEY_W                 KEY_E                 KEY_R                 KEY_T                
+                KEY_Y                 KEY_U                 KEY_I                 KEY_O                
+                KEY_P                 KEY_LEFTBRACE         KEY_RIGHTBRACE        KEY_ENTER            
+                KEY_LEFTCTRL          KEY_A                 KEY_S                 KEY_D                
+                KEY_F                 KEY_G                 KEY_H                 KEY_J                
+                KEY_K                 KEY_L                 KEY_SEMICOLON         KEY_APOSTROPHE       
+                KEY_GRAVE             KEY_LEFTSHIFT         KEY_BACKSLASH         KEY_Z                
+                KEY_X                 KEY_C                 KEY_V                 KEY_B                
+                KEY_N                 KEY_M                 KEY_COMMA             KEY_DOT              
+                KEY_SLASH             KEY_RIGHTSHIFT        KEY_KPASTERISK        KEY_LEFTALT          
+                KEY_SPACE             KEY_CAPSLOCK          KEY_F1                KEY_F2               
+                KEY_F3                KEY_F4                KEY_F5                KEY_F6               
+                KEY_F7                KEY_F8                KEY_F9                KEY_F10              
+                KEY_NUMLOCK           KEY_SCROLLLOCK        KEY_KP7               KEY_KP8              
+                KEY_KP9               KEY_KPMINUS           KEY_KP4               KEY_KP5              
+                KEY_KP6               KEY_KPPLUS            KEY_KP1               KEY_KP2              
+                KEY_KP3               KEY_KP0               KEY_KPDOT             KEY_ZENKAKUHANKAKU   
+                KEY_102ND             KEY_F11               KEY_F12               KEY_RO               
+                KEY_KATAKANA          KEY_HIRAGANA          KEY_HENKAN            KEY_KATAKANAHIRAGANA 
+                KEY_MUHENKAN          KEY_KPJPCOMMA         KEY_KPENTER           KEY_RIGHTCTRL        
+                KEY_KPSLASH           KEY_SYSRQ             KEY_RIGHTALT          KEY_HOME             
+                KEY_UP                KEY_PAGEUP            KEY_LEFT              KEY_RIGHT            
+                KEY_END               KEY_DOWN              KEY_PAGEDOWN          KEY_INSERT           
+                KEY_DELETE            KEY_MUTE              KEY_VOLUMEDOWN        KEY_VOLUMEUP         
+                KEY_POWER             KEY_KPEQUAL           KEY_PAUSE             KEY_KPCOMMA          
+                KEY_HANGEUL           KEY_HANJA             KEY_YEN               KEY_LEFTMETA         
+                KEY_RIGHTMETA         KEY_COMPOSE           KEY_STOP              KEY_AGAIN            
+                KEY_PROPS             KEY_UNDO              KEY_FRONT             KEY_COPY             
+                KEY_OPEN              KEY_PASTE             KEY_FIND              KEY_CUT              
+                KEY_HELP              KEY_F13               KEY_F14               KEY_F15              
+                KEY_F16               KEY_F17               KEY_F18               KEY_F19              
+                KEY_F20               KEY_F21               KEY_F22               KEY_F23              
+                KEY_F24               KEY_UNKNOWN          
+    MSC (0004): MSC_SCAN             
+    LED (0011): LED_NUML              LED_CAPSL             LED_SCROLLL           LED_COMPOSE          
+                LED_KANA             
+  input props:
+    <none>
+add device 10: /dev/input/event6
+  name:     "pmic_pwrkey_resin_bark"
+  events:
+    KEY (0001): KEY_POWER            
+  input props:
+    <none>
+add device 11: /dev/input/event5
+  name:     "pmic_pwrkey_bark"
+  events:
+    KEY (0001): KEY_POWER            
+  input props:
+    <none>
+add device 12: /dev/input/event4
+  name:     "pmic_resin"
+  events:
+    KEY (0001): KEY_VOLUMEDOWN       
+  input props:
+    <none>
+add device 13: /dev/input/event3
+  name:     "pmic_pwrkey"
+  events:
+    KEY (0001): KEY_POWER            
+  input props:
+    <none>
+add device 14: /dev/input/event2
+  name:     "xiaomi-hall"
+  events:
+    SW  (0005): SW_LID                SW_TABLET_MODE       
+  input props:
+    <none>
+add device 15: /dev/input/event1
+  name:     "uinput-xiaomi"
+  events:
+    KEY (0001): KEY_HOME              KEY_POWER             KEY_MENU              KEY_BACK             
+                BTN_C                
+  input props:
+    <none>
+add device 16: /dev/input/event0
+  name:     "gpio-keys"
+  events:
+    KEY (0001): KEY_VOLUMEUP         
+  input props:
+    <none>
+
+# input_inventory_end exit=0
+# file_begin=/proc/bus/input/devices
+I: Bus=0019 Vendor=0001 Product=0001 Version=0100
+N: Name="gpio-keys"
+P: Phys=gpio-keys/input0
+S: Sysfs=/devices/platform/soc/soc:gpio_keys/input/input0
+U: Uniq=
+H: Handlers=event0 cpufreq xiaomitouch 
+B: PROP=0
+B: EV=3
+B: KEY=8000000000000 0
+
+I: Bus=0000 Vendor=0666 Product=0888 Version=0000
+N: Name="uinput-xiaomi"
+P: Phys=
+S: Sysfs=/devices/virtual/input/input1
+U: Uniq=
+H: Handlers=event1 cpufreq xiaomitouch 
+B: PROP=0
+B: EV=3
+B: KEY=4000000000000 0 40000800 10004000000000 0
+
+I: Bus=0019 Vendor=0efa Product=0001 Version=0100
+N: Name="xiaomi-hall"
+P: Phys=xiaomi-hall/input0
+S: Sysfs=/devices/platform/soc/soc:xiaomi_hall/input/input2
+U: Uniq=
+H: Handlers=event2 
+B: PROP=0
+B: EV=21
+B: SW=3
+
+I: Bus=0000 Vendor=0000 Product=0000 Version=0000
+N: Name="pmic_pwrkey"
+P: Phys=pmic_pwrkey/input0
+S: Sysfs=/devices/platform/soc/c42d000.qcom,spmi/spmi-0/0-00/c42d000.qcom,spmi:qcom,pmk8550@0:pon_hlos@1300/c42d000.qcom,spmi:qcom,pmk8550@0:pon_hlos@1300:pwrkey/input/input3
+U: Uniq=
+H: Handlers=event3 cpufreq xiaomitouch 
+B: PROP=0
+B: EV=3
+B: KEY=10000000000000 0
+
+I: Bus=0000 Vendor=0000 Product=0000 Version=0000
+N: Name="pmic_resin"
+P: Phys=pmic_resin/input0
+S: Sysfs=/devices/platform/soc/c42d000.qcom,spmi/spmi-0/0-00/c42d000.qcom,spmi:qcom,pmk8550@0:pon_hlos@1300/c42d000.qcom,spmi:qcom,pmk8550@0:pon_hlos@1300:resin/input/input4
+U: Uniq=
+H: Handlers=event4 cpufreq xiaomitouch 
+B: PROP=0
+B: EV=3
+B: KEY=4000000000000 0
+
+I: Bus=0000 Vendor=0000 Product=0000 Version=0000
+N: Name="pmic_pwrkey_bark"
+P: Phys=pmic_pwrkey_bark/input0
+S: Sysfs=/devices/platform/soc/c42d000.qcom,spmi/spmi-0/0-00/c42d000.qcom,spmi:qcom,pmk8550@0:pon_hlos@1300/c42d000.qcom,spmi:qcom,pmk8550@0:pon_hlos@1300:pwrkey-bark/input/input5
+U: Uniq=
+H: Handlers=event5 cpufreq xiaomitouch 
+B: PROP=0
+B: EV=3
+B: KEY=10000000000000 0
+
+I: Bus=0000 Vendor=0000 Product=0000 Version=0000
+N: Name="pmic_pwrkey_resin_bark"
+P: Phys=pmic_pwrkey_resin_bark/input0
+S: Sysfs=/devices/platform/soc/c42d000.qcom,spmi/spmi-0/0-00/c42d000.qcom,spmi:qcom,pmk8550@0:pon_hlos@1300/c42d000.qcom,spmi:qcom,pmk8550@0:pon_hlos@1300:pwrkey-resin-bark/input/input6
+U: Uniq=
+H: Handlers=event6 cpufreq xiaomitouch 
+B: PROP=0
+B: EV=3
+B: KEY=10000000000000 0
+
+I: Bus=0006 Vendor=15d9 Product=00a3 Version=0000
+N: Name="Xiaomi Keyboard"
+P: Phys=
+S: Sysfs=/devices/0006:15D9:00A3.0001/input/input7
+U: Uniq=
+H: Handlers=leds event7 cpufreq xiaomi_keyboard xiaomitouch 
+B: PROP=0
+B: EV=120013
+B: KEY=1000000000007 ff800000000007ff febeffdfffefffff fffffffffffffffe
+B: MSC=10
+B: LED=1f
+
+I: Bus=0006 Vendor=15d9 Product=00a2 Version=0000
+N: Name="Xiaomi Mouse"
+P: Phys=
+S: Sysfs=/devices/0006:15D9:00A2.0002/input/input8
+U: Uniq=
+H: Handlers=event8 cpufreq xiaomitouch 
+B: PROP=0
+B: EV=17
+B: KEY=1f0000 0 0 0 0
+B: REL=903
+B: MSC=10
+
+I: Bus=0006 Vendor=15d9 Product=00a1 Version=0000
+N: Name="Xiaomi Touch"
+P: Phys=
+S: Sysfs=/devices/0006:15D9:00A1.0003/input/input9
+U: Uniq=
+H: Handlers=event9 cpufreq xiaomi_keyboard xiaomitouch kgsl 
+B: PROP=1
+B: EV=b
+B: KEY=e520 10000 0 0 0 0
+B: ABS=ee0800001000003
+
+I: Bus=0006 Vendor=15d9 Product=00a4 Version=0000
+N: Name="Xiaomi Consumer"
+P: Phys=
+S: Sysfs=/devices/0006:15D9:00A4.0004/input/input10
+U: Uniq=
+H: Handlers=event10 cpufreq xiaomi_keyboard xiaomitouch 
+B: PROP=0
+B: EV=1f
+B: KEY=3f00033fff 0 0 483ffff17aff32d bfd4444600000000 1 130ff38b17d000 677bfad9415fed 19ed68000004400 10000002
+B: REL=1040
+B: ABS=100000000
+B: MSC=10
+
+I: Bus=001c Vendor=0000 Product=0000 Version=0000
+N: Name="NVTCapacitiveTouchScreen"
+P: Phys=input/ts
+S: Sysfs=/devices/virtual/input/input11
+U: Uniq=
+H: Handlers=event11 cpufreq xiaomitouch kgsl 
+B: PROP=2
+B: EV=b
+B: KEY=420 0 0 8000 10000000000000 0
+B: ABS=661800000000000
+
+I: Bus=001c Vendor=0000 Product=0000 Version=0000
+N: Name="NVTCapacitivePenM80p"
+P: Phys=input/pen
+S: Sysfs=/devices/virtual/input/input12
+U: Uniq=
+H: Handlers=event12 cpufreq xiaomitouch 
+B: PROP=2
+B: EV=b
+B: KEY=401 0 0 8000 0 0
+B: ABS=f000003
+
+I: Bus=001c Vendor=0000 Product=0000 Version=0000
+N: Name="NVTCapacitivePenP81c"
+P: Phys=input/pen_p81c
+S: Sysfs=/devices/virtual/input/input13
+U: Uniq=
+H: Handlers=event13 cpufreq xiaomitouch 
+B: PROP=2
+B: EV=b
+B: KEY=401 100000000 0 8000 0 0
+B: ABS=f000403
+
+I: Bus=0000 Vendor=0827 Product=0094 Version=0000
+N: Name="xiaomi keyboard WakeUp"
+P: Phys=
+S: Sysfs=/devices/virtual/input/input14
+U: Uniq=
+H: Handlers=event14 cpufreq xiaomitouch 
+B: PROP=0
+B: EV=3
+B: KEY=8000 0 0
+
+I: Bus=0003 Vendor=0001 Product=0003 Version=0001
+N: Name="uinput_nav"
+P: Phys=
+S: Sysfs=/devices/virtual/input/input15
+U: Uniq=
+H: Handlers=event15 cpufreq xiaomitouch 
+B: PROP=0
+B: EV=3
+B: KEY=2000000 0 c168000000000 0
+
+
+# file_end exit=0
+# file_begin=/proc/modules
+fgetpriority 16384 0 - Live 0x0000000000000000 (O)
+nt36532_touch 532480 0 - Live 0x0000000000000000 (O)
+qca_cld3_peach_v2 12820480 0 - Live 0x0000000000000000 (O)
+fs19xx_dlkm 65536 1 - Live 0x0000000000000000 (O)
+rmnet_perf 57344 0 - Live 0x0000000000000000 (O)
+rmnet_shs 233472 0 - Live 0x0000000000000000 (O)
+rmnet_offload 36864 0 - Live 0x0000000000000000 (O)
+rmnet_wlan 57344 0 - Live 0x0000000000000000 (O)
+rmnet_perf_tether 24576 0 - Live 0x0000000000000000 (O)
+rmnet_aps 36864 0 - Live 0x0000000000000000 (O)
+sia91xx_dlkm 90112 0 - Live 0x0000000000000000 (O)
+rmnet_core 344064 7 rmnet_perf,rmnet_shs,rmnet_offload,rmnet_perf_tether,rmnet_aps,rmnet_wlan, Live 0x0000000000000000 (O)
+ipanetm 16384 0 - Live 0x0000000000000000 (O)
+rmnet_ctl 20480 1 rmnet_core, Live 0x0000000000000000 (O)
+aw882xx_dlkm 176128 0 - Live 0x0000000000000000 (O)
+tfa98xx_dlkm 200704 0 - Live 0x0000000000000000 (O)
+machine_dlkm 135168 4 fs19xx_dlkm,sia91xx_dlkm,tfa98xx_dlkm,aw882xx_dlkm, Live 0x0000000000000000 (O)
+swr_dmic_dlkm 28672 0 - Live 0x0000000000000000 (O)
+wcd9378_dlkm 405504 1 machine_dlkm, Live 0x0000000000000000 (O)
+wcd938x_dlkm 155648 0 - Live 0x0000000000000000 (O)
+camera 5337088 22 - Live 0x0000000000000000 (O)
+wcd939x_dlkm 188416 2 machine_dlkm,swr_dmic_dlkm, Live 0x0000000000000000 (O)
+ipam 4497408 4 qca_cld3_peach_v2,rmnet_core,ipanetm,rmnet_ctl, Live 0x0000000000000000 (O)
+mbhc_dlkm 73728 3 wcd9378_dlkm,wcd938x_dlkm,wcd939x_dlkm, Live 0x0000000000000000 (O)
+lpass_cdc_wsa_macro_dlkm 135168 0 - Live 0x0000000000000000 (O)
+lpass_bt_swr_dlkm 24576 0 - Live 0x0000000000000000 (O)
+lpass_cdc_rx_macro_dlkm 143360 1 machine_dlkm, Live 0x0000000000000000 (O)
+lpass_cdc_va_macro_dlkm 77824 0 - Live 0x0000000000000000 (O)
+lpass_cdc_wsa2_macro_dlkm 135168 0 - Live 0x0000000000000000 (O)
+msm_drm 3260416 41 nt36532_touch, Live 0x0000000000000000 (O)
+lpass_cdc_tx_macro_dlkm 94208 1 mbhc_dlkm, Live 0x0000000000000000 (O)
+swr_haptics_dlkm 32768 0 - Live 0x0000000000000000 (O)
+msm_kgsl 2064384 23 - Live 0x0000000000000000 (O)
+lpass_cdc_dlkm 77824 7 machine_dlkm,lpass_cdc_wsa_macro_dlkm,lpass_cdc_rx_macro_dlkm,lpass_cdc_wsa2_macro_dlkm,lpass_cdc_va_macro_dlkm,lpass_cdc_tx_macro_dlkm, Live 0x0000000000000000 (O)
+qcom_hv_haptics 114688 0 - Live 0x0000000000000000
+mca_qcom_sysfs 28672 0 - Live 0x0000000000000000
+mca_business_charger_comp 45056 0 - Live 0x0000000000000000
+leds_qti_flash 36864 1 camera, Live 0x0000000000000000
+swr_ctrl_dlkm 77824 5 lpass_cdc_wsa_macro_dlkm,lpass_bt_swr_dlkm,lpass_cdc_rx_macro_dlkm,lpass_cdc_wsa2_macro_dlkm,lpass_cdc_va_macro_dlkm, Live 0x0000000000000000 (O)
+adsp_loader_dlkm 16384 0 - Live 0x0000000000000000 (O)
+wcd9xxx_dlkm 32768 29 wcd9378_dlkm,wcd938x_dlkm,wcd939x_dlkm, Live 0x0000000000000000 (O)
+mca_quick_wireless 53248 0 - Live 0x0000000000000000
+msm_eva 503808 0 - Live 0x0000000000000000 (O)
+pinctrl_lpi_dlkm 28672 13 - Live 0x0000000000000000 (O)
+audio_pkt_dlkm 24576 2 - Live 0x0000000000000000 (O)
+audio_prm_dlkm 20480 2 machine_dlkm,wcd9xxx_dlkm, Live 0x0000000000000000 (O)
+coresight_tmc 81920 0 - Live 0x0000000000000000
+mca_basic_wireless 81920 2 mca_quick_wireless,mca_qcom_sysfs, Live 0x0000000000000000
+usb_f_gsi 81920 7 ipam, Live 0x0000000000000000
+mca_strategy_fg_comp 81920 0 - Live 0x0000000000000000
+synx_driver 139264 4 camera,msm_drm,msm_kgsl,msm_eva, Live 0x0000000000000000 (O)
+mca_qcom_subpmic_proxy 40960 3 swr_haptics_dlkm,qcom_hv_haptics,leds_qti_flash, Live 0x0000000000000000
+mca_strategy_quickchg 94208 0 - Live 0x0000000000000000
+usb_f_qdss 32768 7 coresight_tmc, Live 0x0000000000000000
+spf_core_dlkm 24576 8 machine_dlkm,lpass_bt_swr_dlkm,lpass_cdc_dlkm,swr_ctrl_dlkm,adsp_loader_dlkm,pinctrl_lpi_dlkm,audio_pkt_dlkm,audio_prm_dlkm, Live 0x0000000000000000 (O)
+mca_strategy_buckchg 57344 0 - Live 0x0000000000000000
+qcom_adsp_pd_protocol 24576 0 - Live 0x0000000000000000
+mca_connector_antiburn 24576 1 mca_business_charger_comp, Live 0x0000000000000000
+mca_platform_bc12_class 16384 1 mca_qcom_subpmic_proxy, Live 0x0000000000000000
+mca_pd_auth 16384 0 - Live 0x0000000000000000
+mca_protocol_pd_class 53248 10 mca_qcom_sysfs,mca_basic_wireless,mca_strategy_fg_comp,mca_strategy_quickchg,mca_qcom_subpmic_proxy,mca_strategy_buckchg,qcom_adsp_pd_protocol,mca_connector_antiburn,mca_platform_bc12_class,mca_pd_auth, Live 0x0000000000000000
+gpr_dlkm 28672 3 audio_pkt_dlkm,audio_prm_dlkm,spf_core_dlkm, Live 0x0000000000000000 (O)
+btfm_slim_codec 32768 0 - Live 0x0000000000000000 (O)
+bt_fm_swr 24576 0 - Live 0x0000000000000000 (O)
+cnss2 593920 1 qca_cld3_peach_v2, Live 0x0000000000000000 (O)
+spcom 73728 0 - Live 0x0000000000000000 (O)
+adsp_sleepmon 40960 1 - Live 0x0000000000000000
+msm_hw_fence 180224 2 msm_drm,synx_driver, Live 0x0000000000000000 (O)
+q6_notifier_dlkm 28672 3 pinctrl_lpi_dlkm,audio_prm_dlkm,gpr_dlkm, Live 0x0000000000000000 (O)
+coresight_uetm 28672 0 - Live 0x0000000000000000
+coresight_remote_etm 16384 0 - Live 0x0000000000000000
+mca_path_control 24576 0 - Live 0x0000000000000000
+coresight_tmc_sec 24576 0 - Live 0x0000000000000000
+coresight_stm 28672 0 - Live 0x0000000000000000
+mca_ut_test 16384 0 - Live 0x0000000000000000
+dwc3_msm 110592 4 msm_drm,usb_f_gsi,usb_f_qdss, Live 0x0000000000000000
+coresight_tpdm 86016 0 - Live 0x0000000000000000
+mca_buckchg_jeita 32768 0 - Live 0x0000000000000000
+coresight_dummy 16384 0 - Live 0x0000000000000000
+mca_ibat_ocp_monitor 16384 0 - Live 0x0000000000000000
+stm_nfc_i2c 32768 0 - Live 0x0000000000000000 (O)
+nxp_nci 40960 0 - Live 0x0000000000000000 (O)
+mac80211 1273856 0 - Live 0x0000000000000000
+nuvolta_1652 167936 0 - Live 0x0000000000000000
+mca_bmd 16384 0 - Live 0x0000000000000000
+mca_charger_thermal 32768 1 mca_qcom_sysfs, Live 0x0000000000000000
+btpower 69632 2 btfm_slim_codec,bt_fm_swr, Live 0x0000000000000000 (O)
+btfmcodec 53248 5 btfm_slim_codec,bt_fm_swr, Live 0x0000000000000000 (O)
+mtdblock 16384 0 - Live 0x0000000000000000
+spss_utils 32768 0 - Live 0x0000000000000000 (O)
+qti_amoled_ecm 24576 0 - Live 0x0000000000000000
+mca_vbat_ovp_monitor 16384 0 - Live 0x0000000000000000
+qcom_pon 16384 0 - Live 0x0000000000000000
+snd_soc_cs40l26 40960 0 - Live 0x0000000000000000
+cs40l26_i2c 16384 0 - Live 0x0000000000000000
+hdmi_dlkm 32768 1 - Live 0x0000000000000000 (O)
+stm_ftrace 16384 0 - Live 0x0000000000000000
+mtdoops 24576 0 - Live 0x0000000000000000
+frpc_adsprpc 176128 1 msm_eva, Live 0x0000000000000000 (O)
+hdcp_qseecom_dlkm 49152 1 msm_drm, Live 0x0000000000000000 (O)
+sc96231_tx 118784 0 - Live 0x0000000000000000
+mi_thermal_interface 36864 0 - Live 0x0000000000000000
+smmu_proxy_dlkm 24576 2 camera,msm_drm,[permanent], Live 0x0000000000000000 (O)
+mca_wireless_revchg 53248 6 nt36532_touch,mca_qcom_sysfs,mca_business_charger_comp,mca_basic_wireless,mca_strategy_buckchg,mca_path_control, Live 0x0000000000000000
+typec_analog_acc_dlkm 16384 1 lpass_cdc_dlkm, Live 0x0000000000000000 (O)
+sc8541 40960 0 - Live 0x0000000000000000
+smcinvoke_dlkm 36864 77 camera,nxp_nci,stm_nfc_i2c,hdcp_qseecom_dlkm,smmu_proxy_dlkm, Live 0x0000000000000000 (O)
+qti_glink_adc 16384 0 - Live 0x0000000000000000
+sc8581 49152 0 - Live 0x0000000000000000
+mca_qcom_smem 16384 3 mca_strategy_fg_comp,mca_strategy_buckchg,mca_charger_thermal, Live 0x0000000000000000
+slim_qcom_ngd_ctrl 61440 0 - Live 0x0000000000000000
+wcd_usbss_i2c 53248 5 machine_dlkm,wcd939x_dlkm,mbhc_dlkm,msm_drm,dwc3_msm, Live 0x0000000000000000
+fsa4480_i2c 20480 4 machine_dlkm,mbhc_dlkm,msm_drm,mca_business_charger_comp, Live 0x0000000000000000
+qrtr_mhi 16384 0 - Live 0x0000000000000000
+cnss_utils 28672 3 qca_cld3_peach_v2,cnss2,btpower, Live 0x0000000000000000 (O)
+coresight_trace_noc 20480 0 - Live 0x0000000000000000
+coresight_tpda 24576 0 - Live 0x0000000000000000
+coresight_cti 53248 0 - Live 0x0000000000000000
+coresight_tgu 20480 0 - Live 0x0000000000000000
+block2mtd 28672 0 - Live 0x0000000000000000
+mtd_blkdevs 28672 1 mtdblock, Live 0x0000000000000000
+charger_partition 32768 3 mca_business_charger_comp,mca_strategy_fg_comp,mca_protocol_pd_class, Live 0x0000000000000000
+coresight_csr 28672 7 coresight_tmc,coresight_tmc_sec,coresight_remote_etm,coresight_uetm,coresight_stm,coresight_dummy,coresight_tpdm, Live 0x0000000000000000
+mca_business_misc_comp 16384 0 - Live 0x0000000000000000
+mca_business_battery_comp 20480 0 - Live 0x0000000000000000
+hl7603 16384 0 - Live 0x0000000000000000
+qcom_spss 24576 1 spss_utils, Live 0x0000000000000000
+mca_soc_limit 16384 0 - Live 0x0000000000000000
+mca_platform_loadsw_class 20480 7 mca_quick_wireless,mca_basic_wireless,mca_strategy_fg_comp,mca_strategy_quickchg,mca_strategy_buckchg,mca_buckchg_jeita,mca_ibat_ocp_monitor, Live 0x0000000000000000
+bq27z561 159744 0 - Live 0x0000000000000000
+mca_workqueue 16384 4 mca_basic_wireless,mca_strategy_fg_comp,mca_strategy_buckchg,mca_connector_antiburn, Live 0x0000000000000000
+mca_smart_charge 40960 8 mca_quick_wireless,mca_basic_wireless,mca_strategy_fg_comp,mca_strategy_quickchg,mca_strategy_buckchg,mca_buckchg_jeita,mca_charger_thermal,mi_thermal_interface, Live 0x0000000000000000
+mca_hwid 16384 15 mca_quick_wireless,mca_basic_wireless,mca_strategy_fg_comp,mca_qcom_subpmic_proxy,mca_strategy_quickchg,mca_strategy_buckchg,mca_connector_antiburn,mca_ut_test,mca_buckchg_jeita,mca_vbat_ovp_monitor,sc96231_tx,sc8581,mca_smart_charge,charger_partition,bq27z561, Live 0x0000000000000000
+snd_usb_audio_qmi 45056 0 - Live 0x0000000000000000
+mca_charge_mievent 45056 12 mca_business_charger_comp,mca_basic_wireless,mca_strategy_fg_comp,mca_strategy_quickchg,mca_strategy_buckchg,mca_connector_antiburn,mca_pd_auth,mca_bmd,mca_ibat_ocp_monitor,mca_wireless_revchg,sc8541,mca_smart_charge, Live 0x0000000000000000
+mca_lpd_detect 20480 1 mca_business_charger_comp, Live 0x0000000000000000
+charger_ulog_glink 20480 0 - Live 0x0000000000000000
+mca_qcom_panel 16384 0 - Live 0x0000000000000000
+cnss_plat_ipc_qmi_svc 36864 1 cnss2, Live 0x0000000000000000 (O)
+mca_adsp_glink 20480 3 mca_qcom_subpmic_proxy,qcom_adsp_pd_protocol,nuvolta_1652, Live 0x0000000000000000
+q6_pdr_dlkm 16384 1 q6_notifier_dlkm, Live 0x0000000000000000 (O)
+i2c_msm_geni 69632 0 - Live 0x0000000000000000
+xiaomi_hall 32768 0 - Live 0x0000000000000000 (O)
+qti_qmi_cdev 24576 0 - Live 0x0000000000000000
+i3c_master_msm_geni 81920 0 - Live 0x0000000000000000
+xiaomi_touch 172032 4 nt36532_touch, Live 0x0000000000000000 (O)
+mca_protocol_qc_class 20480 2 mca_strategy_quickchg,mca_qcom_subpmic_proxy, Live 0x0000000000000000
+wsa884x_dlkm 106496 1 machine_dlkm, Live 0x0000000000000000 (O)
+stm_p_ost 16384 0 - Live 0x0000000000000000
+stm_console 16384 0 - Live 0x0000000000000000
+qcom_spmi_adc5_gen3 45056 0 - Live 0x0000000000000000
+wsa883x_dlkm 65536 1 machine_dlkm, Live 0x0000000000000000 (O)
+stm_heartbeat 20480 0 - Live 0x0000000000000000
+nanosic_driver 159744 2 - Live 0x0000000000000000 (O)
+mhi_dev_satellite 28672 0 - Live 0x0000000000000000
+mhi_dev_uci 24576 0 - Live 0x0000000000000000
+qcrypto_msm_dlkm 90112 0 - Live 0x0000000000000000 (O)
+cs35l43_dlkm 135168 0 - Live 0x0000000000000000 (O)
+tz_log_dlkm 32768 0 - Live 0x0000000000000000 (O)
+ofpart 16384 0 - Live 0x0000000000000000
+coresight_replicator 24576 0 - Live 0x0000000000000000
+audpkt_ion_dlkm 24576 2 audio_pkt_dlkm, Live 0x0000000000000000 (O)
+smem_mailbox 20480 1 cnss_utils, Live 0x0000000000000000 (O)
+stub_dlkm 16384 1 - Live 0x0000000000000000 (O)
+coresight_qmi 20480 3 coresight_remote_etm,coresight_tmc_sec,coresight_dummy, Live 0x0000000000000000
+coresight_funnel 24576 0 - Live 0x0000000000000000
+cnss_nl 24576 1 qca_cld3_peach_v2, Live 0x0000000000000000 (O)
+cs40l26_core 143360 2 cs40l26_i2c,snd_soc_cs40l26, Live 0x0000000000000000
+qcom_q6v5_pas 65536 6 msm_kgsl,msm_hw_fence,adsp_sleepmon, Live 0x0000000000000000
+msm_video 798720 0 - Live 0x0000000000000000 (O)
+snd_soc_hdmi_codec 24576 0 - Live 0x0000000000000000
+hwmon 49152 1 qti_amoled_ecm, Live 0x0000000000000000
+governor_gpubw_mon 16384 0 - Live 0x0000000000000000
+minet 40960 0 - Live 0x0000000000000000 (O)
+cfg80211 1351680 2 qca_cld3_peach_v2,mac80211, Live 0x0000000000000000
+mca_platform_cp_class 49152 11 mca_qcom_sysfs,mca_quick_wireless,mca_business_charger_comp,mca_basic_wireless,mca_qcom_subpmic_proxy,mca_strategy_quickchg,mca_strategy_buckchg,mca_path_control,sc8541,mca_wireless_revchg,sc8581, Live 0x0000000000000000
+sla 28672 0 - Live 0x0000000000000000 (O)
+mca_charge_interface 20480 4 mca_quick_wireless,mca_basic_wireless,mca_strategy_quickchg,mca_strategy_buckchg, Live 0x0000000000000000
+nvmem_qfprom 20480 0 - Live 0x0000000000000000
+qcom_q6v5 98304 1 qcom_q6v5_pas, Live 0x0000000000000000
+glink_pkt 40960 4 - Live 0x0000000000000000
+mca_platform_wireless_class 69632 13 mca_quick_wireless,mca_qcom_sysfs,mca_business_charger_comp,mca_basic_wireless,mca_path_control,nuvolta_1652,mca_ut_test,mca_bmd,mca_ibat_ocp_monitor,sc8541,mca_vbat_ovp_monitor,sc96231_tx,mca_wireless_revchg, Live 0x0000000000000000
+qrtr_smd 16384 0 - Live 0x0000000000000000
+wlan_firmware_service 98304 1 cnss2,[permanent], Live 0x0000000000000000 (O)
+qcom_sysmon 32768 3 qcom_spss,qcom_q6v5_pas,qcom_q6v5, Live 0x0000000000000000
+mca_parse_dts 20480 27 mca_quick_wireless,mca_business_charger_comp,mca_basic_wireless,mca_strategy_fg_comp,mca_qcom_subpmic_proxy,mca_strategy_quickchg,mca_strategy_buckchg,mca_connector_antiburn,mca_protocol_pd_class,mca_path_control,nuvolta_1652,mca_bmd,mca_buckchg_jeita,mca_ibat_ocp_monitor,sc8541,mca_charger_thermal,mca_vbat_ovp_monitor,sc96231_tx,mca_wireless_revchg,sc8581,mca_smart_charge,mca_business_battery_comp,hl7603,mca_platform_loadsw_class,bq27z561,mca_platform_cp_class,mca_platform_wireless_class, Live 0x0000000000000000
+dump_display 16384 0 [permanent], Live 0x0000000000000000
+mca_common 28672 12 mca_quick_wireless,mca_basic_wireless,mca_strategy_fg_comp,mca_strategy_quickchg,mca_strategy_buckchg,mca_ut_test,mca_buckchg_jeita,mca_charger_thermal,mca_business_misc_comp,mca_wireless_revchg,mca_smart_charge,mca_business_battery_comp, Live 0x0000000000000000
+mca_platform_base 16384 0 - Live 0x0000000000000000
+mca_log 24576 47 mca_qcom_sysfs,mca_business_charger_comp,mca_quick_wireless,mca_basic_wireless,mca_strategy_fg_comp,mca_qcom_subpmic_proxy,mca_strategy_quickchg,mca_strategy_buckchg,qcom_adsp_pd_protocol,mca_connector_antiburn,mca_platform_bc12_class,mca_pd_auth,mca_protocol_pd_class,mca_path_control,nuvolta_1652,mca_ut_test,mca_buckchg_jeita,mca_ibat_ocp_monitor,mca_bmd,mca_charger_thermal,mca_vbat_ovp_monitor,mca_business_misc_comp,sc96231_tx,mca_wireless_revchg,sc8541,sc8581,mca_qcom_smem,charger_partition,mca_business_battery_comp,hl7603,mca_soc_limit,mca_platform_loadsw_class,bq27z561,mca_workqueue,mca_smart_charge,mca_hwid,mca_charge_mievent,mca_lpd_detect,charger_ulog_glink,mca_qcom_panel,mca_adsp_glink,mca_platform_cp_class,mca_charge_interface,mca_platform_wireless_class,mca_parse_dts,mca_common,mca_platform_base, Live 0x0000000000000000
+scene_swappiness 16384 0 - Live 0x0000000000000000 (C)
+thermal_config 16384 0 - Live 0x0000000000000000
+mca_event 20480 27 mca_business_charger_comp,mca_basic_wireless,mca_strategy_quickchg,mca_strategy_fg_comp,mca_qcom_subpmic_proxy,mca_strategy_buckchg,qcom_adsp_pd_protocol,mca_connector_antiburn,mca_pd_auth,mca_protocol_pd_class,nuvolta_1652,mca_bmd,mca_ibat_ocp_monitor,sc8541,mca_vbat_ovp_monitor,mi_thermal_interface,mca_wireless_revchg,sc8581,mca_smart_charge,charger_partition,mca_business_battery_comp,hl7603,mca_soc_limit,mca_charge_mievent,mca_qcom_panel,mca_charge_interface,mca_log, Live 0x0000000000000000
+binder_prio 16384 0 - Live 0x0000000000000000 (C)
+gh_rm_booster 16384 0 - Live 0x0000000000000000
+mi_wmark 16384 0 - Live 0x0000000000000000 (C)
+wcd9378_slave_dlkm 20480 0 - Live 0x0000000000000000 (O)
+qmp_dlkm 45056 0 - Live 0x0000000000000000 (O)
+wcd938x_slave_dlkm 20480 0 - Live 0x0000000000000000 (O)
+nb7vpq904m 24576 0 - Live 0x0000000000000000
+wcd939x_slave_dlkm 20480 1 wcd939x_dlkm, Live 0x0000000000000000 (O)
+q2spi_geni 143360 0 - Live 0x0000000000000000
+usb_f_cdev 32768 7 - Live 0x0000000000000000
+pm8941_pwrkey 20480 2 msm_drm,mtdoops, Live 0x0000000000000000
+qti_qmi_sensor_v2 28672 0 - Live 0x0000000000000000
+mem_object 20480 1 smcinvoke_dlkm, Live 0x0000000000000000
+ir_spi 20480 0 - Live 0x0000000000000000
+process_monitor 40960 0 - Live 0x0000000000000000 (O)
+mca_protocol_class 24576 11 mca_qcom_sysfs,mca_business_charger_comp,mca_strategy_fg_comp,mca_strategy_quickchg,mca_strategy_buckchg,mca_connector_antiburn,mca_platform_bc12_class,mca_protocol_pd_class,mca_charger_thermal,mca_wireless_revchg,mca_protocol_qc_class, Live 0x0000000000000000
+sync_fence 24576 3 msm_drm, Live 0x0000000000000000 (O)
+usb_f_ccid 32768 2 - Live 0x0000000000000000
+pmic_glink_debug 16384 0 - Live 0x0000000000000000
+qti_battery_debug 24576 0 - Live 0x0000000000000000
+tango32 28672 0 - Live 0x0000000000000000 (O)
+ucsi_qti_glink 24576 3 fsa4480_i2c,typec_analog_acc_dlkm,wcd_usbss_i2c, Live 0x0000000000000000
+qcedev_mod_dlkm 102400 0 - Live 0x0000000000000000 (O)
+cameralog 24576 0 - Live 0x0000000000000000 (O)
+msm_mmrm 57344 4 camera,msm_drm,msm_eva,msm_video, Live 0x0000000000000000 (O)
+stm_st54se_gpio 16384 0 - Live 0x0000000000000000 (O)
+qrng_dlkm 20480 0 - Live 0x0000000000000000 (O)
+xiaomi_keyboard_driver 40960 1 nanosic_driver, Live 0x0000000000000000 (O)
+qce50_dlkm 98304 2 qcrypto_msm_dlkm,qcedev_mod_dlkm, Live 0x0000000000000000 (O)
+msm_ext_display 20480 2 msm_drm,hdmi_dlkm,[permanent], Live 0x0000000000000000 (O)
+hardwareinfo 16384 0 - Live 0x0000000000000000 (O)
+gsim 282624 1 ipam, Live 0x0000000000000000 (O)
+slc_mpam 20480 0 - Live 0x0000000000000000
+mitee_dlkm 122880 10 - Live 0x0000000000000000 (O)
+snd_event_dlkm 20480 5 machine_dlkm,lpass_bt_swr_dlkm,lpass_cdc_dlkm,pinctrl_lpi_dlkm,gpr_dlkm, Live 0x0000000000000000 (O)
+ftun 98304 0 - Live 0x0000000000000000 (O)
+mibbr 32768 0 - Live 0x0000000000000000 (O)
+miicmpfilter 20480 0 - Live 0x0000000000000000 (O)
+coresight 98304 16 msm_kgsl,coresight_tmc,coresight_tmc_sec,coresight_uetm,coresight_remote_etm,coresight_stm,coresight_dummy,coresight_tpdm,coresight_tgu,coresight_csr,coresight_tpda,coresight_trace_noc,coresight_cti,coresight_replicator,coresight_qmi,coresight_funnel, Live 0x0000000000000000
+mtd 98304 8 mtdblock,mtdoops,mtd_blkdevs,block2mtd,ofpart, Live 0x0000000000000000
+hangdetect 40960 0 - Live 0x0000000000000000
+powersave 20480 0 - Live 0x0000000000000000
+rdbg 24576 0 - Live 0x0000000000000000
+perfmgr 65536 1 msm_kgsl,[permanent], Live 0x0000000000000000
+swinfo 65536 0 - Live 0x0000000000000000
+rmnet_mem 36864 2 rmnet_core,ipam, Live 0x0000000000000000 (O)
+si_core_module 36864 2 smcinvoke_dlkm,mem_object, Live 0x0000000000000000
+q6_dlkm 20480 0 - Live 0x0000000000000000 (O)
+tas25xx_dlkm 102400 0 - Live 0x0000000000000000 (O)
+cnss_prealloc 20480 2 qca_cld3_peach_v2,cnss2, Live 0x0000000000000000 (O)
+sia91xx_tuning_dlkm 20480 0 - Live 0x0000000000000000 (O)
+radio_i2c_rtc6226_qca 49152 0 - Live 0x0000000000000000 (O)
+qrtr_tun 16384 0 - Live 0x0000000000000000
+cameramsger 278528 0 [permanent], Live 0x0000000000000000 (O)
+sdca_registers_dlkm 20480 1 wcd9378_dlkm, Live 0x0000000000000000 (O)
+swr_dlkm 40960 13 swr_dmic_dlkm,wcd9378_dlkm,wcd938x_dlkm,wcd939x_dlkm,swr_haptics_dlkm,swr_ctrl_dlkm,bt_fm_swr,wsa884x_dlkm,wsa883x_dlkm,wcd9378_slave_dlkm,qmp_dlkm,wcd938x_slave_dlkm,wcd939x_slave_dlkm, Live 0x0000000000000000 (O)
+rmnet_sch 20480 0 - Live 0x0000000000000000 (O)
+wcd_core_dlkm 40960 12 machine_dlkm,wcd9378_dlkm,wcd938x_dlkm,wcd939x_dlkm,mbhc_dlkm,lpass_cdc_wsa_macro_dlkm,lpass_bt_swr_dlkm,lpass_cdc_rx_macro_dlkm,lpass_cdc_wsa2_macro_dlkm,lpass_cdc_va_macro_dlkm,wsa884x_dlkm,wsa883x_dlkm, Live 0x0000000000000000 (O)
+qti_cpufreq_cdev 16384 0 - Live 0x0000000000000000
+chipreg 16384 0 - Live 0x0000000000000000
+governor_msm_adreno_tz 20480 0 - Live 0x0000000000000000
+qcom_spmi_temp_alarm 24576 0 - Live 0x0000000000000000
+gh_ctrl 20480 0 - Live 0x0000000000000000
+cs_dsp 57344 1 cs35l43_dlkm, Live 0x0000000000000000
+msm_show_epoch 16384 0 [permanent], Live 0x0000000000000000
+mca_platform_buckchg_class 65536 17 mca_quick_wireless,mca_qcom_sysfs,mca_business_charger_comp,mca_basic_wireless,mca_strategy_fg_comp,mca_qcom_subpmic_proxy,mca_strategy_quickchg,mca_strategy_buckchg,mca_connector_antiburn,mca_pd_auth,mca_path_control,mca_bmd,mca_ibat_ocp_monitor,mca_vbat_ovp_monitor,mca_wireless_revchg,mca_business_battery_comp,mca_lpd_detect, Live 0x0000000000000000
+mi_perf_memory 20480 0 - Live 0x0000000000000000 (C)
+drm_dp_aux_bus 20480 0 - Live 0x0000000000000000
+phy_generic 20480 0 - Live 0x0000000000000000
+migt 167936 1 - Live 0x0000000000000000
+miwill 102400 0 - Live 0x0000000000000000 (O)
+gh_irq_lend 20480 1 msm_drm, Live 0x0000000000000000
+qcom_pil_info 16384 1 qcom_q6v5_pas, Live 0x0000000000000000
+mi_damon 106496 0 - Live 0x0000000000000000 (C)
+cl_dsp_core 32768 2 snd_soc_cs40l26,cs40l26_core, Live 0x0000000000000000
+qcom_edac 16384 0 - Live 0x0000000000000000
+mi_mem_limit 16384 0 - Live 0x0000000000000000 (C)
+gpu_dump_skip_cdev 16384 0 - Live 0x0000000000000000
+rsmc_driver 69632 0 - Live 0x0000000000000000
+max31760_fan 20480 0 - Live 0x0000000000000000
+qcom_lpm 65536 0 [permanent], Live 0x0000000000000000
+unfairmem 16384 0 - Live 0x0000000000000000 (C)
+proc_exit 16384 0 - Live 0x0000000000000000 (C)
+mi_mempool 36864 0 - Live 0x0000000000000000 (C)
+qcom_cpufreq_hw_debug 16384 0 - Live 0x0000000000000000
+ddr_cdev 16384 0 - Live 0x0000000000000000
+glink_probe 24576 0 - Live 0x0000000000000000
+qcom_rng 20480 0 - Live 0x0000000000000000
+qti_userspace_cdev 16384 0 - Live 0x0000000000000000
+bcl_soc 16384 0 - Live 0x0000000000000000
+mca_platform_fg_ic_ops 49152 9 mca_quick_wireless,mca_strategy_fg_comp,mca_strategy_quickchg,mca_strategy_buckchg,mca_ut_test,mca_buckchg_jeita,mca_ibat_ocp_monitor,mca_charger_thermal,bq27z561, Live 0x0000000000000000
+repeater_qti_pmic_eusb2 24576 1 - Live 0x0000000000000000
+mca_strategy_fg_class 28672 16 mca_qcom_sysfs,mca_quick_wireless,mca_business_charger_comp,mca_basic_wireless,mca_strategy_fg_comp,mca_strategy_quickchg,mca_strategy_buckchg,mca_ut_test,mca_bmd,mca_buckchg_jeita,mca_ibat_ocp_monitor,mca_vbat_ovp_monitor,mca_wireless_revchg,mca_smart_charge,mca_business_battery_comp,mca_soc_limit, Live 0x0000000000000000
+redriver 20480 2 dwc3_msm,nb7vpq904m, Live 0x0000000000000000
+mca_strategy_class 20480 18 mca_quick_wireless,mca_qcom_sysfs,mca_business_charger_comp,mca_basic_wireless,mca_strategy_fg_comp,mca_qcom_subpmic_proxy,mca_strategy_quickchg,mca_strategy_buckchg,nuvolta_1652,mca_ut_test,mca_bmd,mca_buckchg_jeita,mca_charger_thermal,sc96231_tx,mca_wireless_revchg,mca_smart_charge,charger_partition,bq27z561, Live 0x0000000000000000
+reboot_mode 16384 1 qcom_pon, Live 0x0000000000000000
+altmode_glink 24576 1 msm_drm, Live 0x0000000000000000
+mi_fp 36864 3 - Live 0x0000000000000000
+drm_display_helper 176128 1 msm_drm, Live 0x0000000000000000
+slimbus 36864 2 btfm_slim_codec,slim_qcom_ngd_ctrl, Live 0x0000000000000000
+stm_core 36864 5 coresight_stm,stm_ftrace,stm_p_ost,stm_console,stm_heartbeat, Live 0x0000000000000000
+qcom_vadc_common 32768 1 qcom_spmi_adc5_gen3, Live 0x0000000000000000
+mi_trace 20480 0 - Live 0x0000000000000000
+mi_stack 16384 0 - Live 0x0000000000000000
+mi_ubt_test 16384 0 - Live 0x0000000000000000
+f_fs_ipc_log 49152 0 - Live 0x0000000000000000
+qti_fixed_regulator 16384 0 - Live 0x0000000000000000
+mhi 139264 4 cnss2,qrtr_mhi,mhi_dev_satellite,mhi_dev_uci, Live 0x0000000000000000
+fm_ntag_i2c 36864 0 - Live 0x0000000000000000
+bootmonitor 40960 0 - Live 0x0000000000000000
+lt9611uxc 40960 0 - Live 0x0000000000000000
+usb_f_rndis 36864 3 usb_f_gsi, Live 0x0000000000000000
+xhci_sideband 20480 1 snd_usb_audio_qmi, Live 0x0000000000000000
+phy_qcom_emu 16384 0 - Live 0x0000000000000000
+spmi_pmic_arb_debug 16384 0 - Live 0x0000000000000000
+leds_qcom_flash 24576 0 - Live 0x0000000000000000
+qti_devfreq_cdev 16384 0 - Live 0x0000000000000000
+leds_qcom_lpg 28672 0 - Live 0x0000000000000000
+wl2868c_msc06a_regulator 28672 0 - Live 0x0000000000000000
+xiaomi_wifi_gpio 20480 0 - Live 0x0000000000000000
+qcom_glink_spss 16384 2 qcom_spss,glink_probe, Live 0x0000000000000000
+phy_msm_m31_eusb2 24576 2 - Live 0x0000000000000000
+cpu_mpam 24576 0 - Live 0x0000000000000000
+phy_msm_snps_eusb2 28672 0 - Live 0x0000000000000000
+mca_sysfs 20480 27 mca_business_charger_comp,mca_basic_wireless,mca_strategy_fg_comp,mca_strategy_quickchg,mca_connector_antiburn,mca_pd_auth,mca_protocol_pd_class,mca_path_control,dwc3_msm,mca_ibat_ocp_monitor,mca_wireless_revchg,sc8541,mca_bmd,mca_charger_thermal,mca_vbat_ovp_monitor,sc8581,mca_smart_charge,charger_partition,hl7603,mca_platform_loadsw_class,bq27z561,mca_lpd_detect,mca_platform_cp_class,mca_charge_interface,mca_platform_wireless_class,mca_log,mca_event, Live 0x0000000000000000
+sys_pm_vx 28672 0 - Live 0x0000000000000000
+hvc_gunyah 28672 0 - Live 0x0000000000000000
+gh_tlmm_vm_mem_access 16384 0 - Live 0x0000000000000000
+dmesg_dumper 24576 0 - Live 0x0000000000000000
+qti_dmof_scmi 20480 0 - Live 0x0000000000000000
+panel_event_notifier 16384 7 msm_drm,nanosic_driver,qti_amoled_ecm,mi_thermal_interface,xiaomi_touch,mca_qcom_panel,mi_fp, Live 0x0000000000000000
+qcom_iommu_debug 49152 0 - Live 0x0000000000000000
+msm_sharedmem 16384 1 - Live 0x0000000000000000
+qcom_i2c_pmic 24576 0 - Live 0x0000000000000000
+qseecom_proxy 20480 3 hdcp_qseecom_dlkm,smcinvoke_dlkm,si_core_module, Live 0x0000000000000000
+sysmon_subsystem_stats 28672 0 - Live 0x0000000000000000
+platform_mpam 20480 1 slc_mpam, Live 0x0000000000000000
+gh_mem_notifier 16384 2 msm_drm,gh_tlmm_vm_mem_access, Live 0x0000000000000000
+cdsprm 53248 0 - Live 0x0000000000000000
+mpam 20480 2 cpu_mpam,platform_mpam, Live 0x0000000000000000
+qcom_amoled_regulator 24576 0 - Live 0x0000000000000000
+repeater 20480 4 dwc3_msm,repeater_qti_pmic_eusb2,phy_msm_m31_eusb2,phy_msm_snps_eusb2, Live 0x0000000000000000
+spi_msm_geni 61440 0 - Live 0x0000000000000000
+qsee_ipc_irq_bridge 16384 0 - Live 0x0000000000000000
+mpam_msc_slc 20480 0 - Live 0x0000000000000000
+mem_offline 40960 0 - Live 0x0000000000000000
+qti_pmic_glink 24576 7 qti_glink_adc,charger_ulog_glink,mca_adsp_glink,pmic_glink_debug,qti_battery_debug,ucsi_qti_glink,altmode_glink, Live 0x0000000000000000
+msm_memshare 28672 0 - Live 0x0000000000000000
+pdr_interface 24576 4 frpc_adsprpc,slim_qcom_ngd_ctrl,q6_pdr_dlkm,qti_pmic_glink, Live 0x0000000000000000
+mem_hooks 16384 0 [permanent], Live 0x0000000000000000
+gpio_mi_t1 36864 0 - Live 0x0000000000000000
+pci_msm_drv 237568 2 cnss2,mhi, Live 0x0000000000000000
+qfprom_sys 16384 0 - Live 0x0000000000000000
+mpam_msc 20480 2 slc_mpam,mpam_msc_slc, Live 0x0000000000000000
+msm_geni_serial 122880 0 - Live 0x0000000000000000
+gh_panic_notifier 24576 1 dmesg_dumper, Live 0x0000000000000000
+qcom_ramdump 20480 3 ipam,cnss2,qcom_q6v5_pas, Live 0x0000000000000000
+phy_msm_ssusb_qmp 20480 3 - Live 0x0000000000000000
+qti_ocp_notifier 16384 0 - Live 0x0000000000000000
+cifs 1404928 0 - Live 0x0000000000000000
+dynpf_scmi 16384 0 - Live 0x0000000000000000
+cpufreq_stats_scmi_v3 16384 0 - Live 0x0000000000000000
+cpufreq_stats_scmi_v2 16384 0 - Live 0x0000000000000000
+sps_drv 221184 1 qce50_dlkm, Live 0x0000000000000000
+tmecom_intf 16384 1 tz_log_dlkm, Live 0x0000000000000000
+smp2p 24576 0 - Live 0x0000000000000000
+bwmon 57344 0 - Live 0x0000000000000000
+rproc_qcom_common 45056 22 qca_cld3_peach_v2,ipam,swr_haptics_dlkm,qcom_hv_haptics,synx_driver,msm_hw_fence,adsp_sleepmon,q6_notifier_dlkm,btfmcodec,spss_utils,slim_qcom_ngd_ctrl,qcom_spss,qcom_q6v5_pas,qcom_q6v5,qcom_sysmon,glink_probe,qsee_ipc_irq_bridge,qti_pmic_glink,msm_memshare,pdr_interface,gpio_mi_t1,pci_msm_drv, Live 0x0000000000000000
+cpucp_log 40960 0 [permanent], Live 0x0000000000000000
+qcom_smd 28672 1 rproc_qcom_common, Live 0x0000000000000000
+c1dcvs_scmi_v2 20480 0 - Live 0x0000000000000000
+qcom_glink_smem 20480 2 glink_probe,rproc_qcom_common, Live 0x0000000000000000
+memlat 57344 0 - Live 0x0000000000000000
+msm_show_resume_irq 16384 0 - Live 0x0000000000000000
+pcie_pdc 20480 1 pci_msm_drv, Live 0x0000000000000000
+smp2p_sleepstate 16384 0 [permanent], Live 0x0000000000000000
+eud 24576 0 - Live 0x0000000000000000
+hung_task_enh 16384 0 - Live 0x0000000000000000
+llcc_heuristics 16384 0 - Live 0x0000000000000000
+qcom_stats 36864 1 sys_pm_vx, Live 0x0000000000000000
+dns_resolver 20480 1 cifs, Live 0x0000000000000000
+heap_mem_ext_v01 16384 1 msm_memshare, Live 0x0000000000000000
+debugcc_tuna 49152 0 [permanent], Live 0x0000000000000000
+qcom_va_minidump 24576 6 qca_cld3_peach_v2,camera,ipam,msm_drm,msm_kgsl,gsim, Live 0x0000000000000000
+qcom_dynamic_ramoops 16384 0 - Live 0x0000000000000000
+msm_gpi 81920 7 i2c_msm_geni,i3c_master_msm_geni,q2spi_geni, Live 0x0000000000000000
+boot_stats 16384 0 - Live 0x0000000000000000
+pinctrl_spmi_mpp 28672 0 - Live 0x0000000000000000
+qcom_cpuss_sleep_stats 24576 0 - Live 0x0000000000000000
+qcom_glink 57344 8 qrtr_smd,qcom_spss,glink_pkt,glink_probe,qcom_glink_spss,msm_memshare,rproc_qcom_common,qcom_glink_smem, Live 0x0000000000000000
+netfs 77824 1 cifs, Live 0x0000000000000000
+videocc_tuna 28672 0 - Live 0x0000000000000000
+debugcc_kera 45056 0 [permanent], Live 0x0000000000000000
+bam_dma 40960 0 - Live 0x0000000000000000
+clk_scmi 16384 35 - Live 0x0000000000000000
+qcom_cpuss_sleep_stats_v4 16384 0 - Live 0x0000000000000000
+qmi_helpers 32768 15 qca_cld3_peach_v2,rmnet_core,ipam,cnss2,slim_qcom_ngd_ctrl,snd_usb_audio_qmi,cnss_plat_ipc_qmi_svc,qti_qmi_cdev,coresight_qmi,wlan_firmware_service,qcom_sysmon,qti_qmi_sensor_v2,msm_memshare,pdr_interface,heap_mem_ext_v01, Live 0x0000000000000000
+debugcc_sun 45056 0 [permanent], Live 0x0000000000000000
+pinctrl_spmi_gpio 36864 10 - Live 0x0000000000000000
+evacc_tuna 24576 0 - Live 0x0000000000000000
+gpio_tiantong_msc06a 36864 0 - Live 0x0000000000000000
+lb 61440 2 - Live 0x0000000000000000
+nls_ucs2_utils 12288 1 cifs, Live 0x0000000000000000
+cifs_md4 16384 1 cifs, Live 0x0000000000000000
+cifs_arc4 16384 1 cifs, Live 0x0000000000000000
+msm_sysstats 32768 1 msm_kgsl, Live 0x0000000000000000
+aqc111 24576 0 - Live 0x0000000000000000
+hci_uart 81920 0 - Live 0x0000000000000000
+btsdio 16384 0 - Live 0x0000000000000000
+rfcomm 73728 0 - Live 0x0000000000000000
+btqca 20480 1 hci_uart, Live 0x0000000000000000
+btbcm 24576 1 hci_uart, Live 0x0000000000000000
+ptp 40960 0 - Live 0x0000000000000000
+nfc 102400 0 - Live 0x0000000000000000
+hidp 36864 0 - Live 0x0000000000000000
+nhc_dest 12288 0 - Live 0x0000000000000000
+l2tp_ppp 32768 0 - Live 0x0000000000000000
+ftdi_sio 57344 0 - Live 0x0000000000000000
+pptp 32768 0 - Live 0x0000000000000000
+nhc_routing 12288 0 - Live 0x0000000000000000
+pppox 20480 2 l2tp_ppp,pptp, Live 0x0000000000000000
+nhc_mobility 12288 0 - Live 0x0000000000000000
+asix 45056 0 - Live 0x0000000000000000
+vcan 16384 0 - Live 0x0000000000000000
+l2tp_core 69632 1 l2tp_ppp, Live 0x0000000000000000
+can_bcm 32768 0 - Live 0x0000000000000000
+slcan 24576 0 - Live 0x0000000000000000
+diag 12288 0 - Live 0x0000000000000000
+9pnet_fd 28672 0 - Live 0x0000000000000000
+8021q 40960 0 - Live 0x0000000000000000
+open_dice 12288 0 - Live 0x0000000000000000
+nhc_ipv6 12288 0 - Live 0x0000000000000000
+9pnet 94208 1 9pnet_fd, Live 0x0000000000000000
+mac802154 147456 0 - Live 0x0000000000000000
+nhc_hop 12288 0 - Live 0x0000000000000000
+r8153_ecm 12288 0 - Live 0x0000000000000000
+can_raw 28672 0 - Live 0x0000000000000000
+bluetooth 716800 6 hci_uart,btsdio,rfcomm,btqca,btbcm,hidp, Live 0x0000000000000000
+cdc_ncm 32768 0 - Live 0x0000000000000000
+pps_core 24576 1 ptp, Live 0x0000000000000000
+ieee802154_socket 32768 0 - Live 0x0000000000000000
+nhc_udp 12288 0 - Live 0x0000000000000000
+nhc_fragment 12288 0 - Live 0x0000000000000000
+usbserial 45056 1 ftdi_sio, Live 0x0000000000000000
+ieee802154_6lowpan 32768 0 - Live 0x0000000000000000
+tls 114688 0 - Live 0x0000000000000000
+ieee802154 147456 3 mac802154,ieee802154_socket,ieee802154_6lowpan, Live 0x0000000000000000
+can_gw 24576 0 - Live 0x0000000000000000
+cdc_eem 12288 0 - Live 0x0000000000000000
+cctrng 16384 0 - Live 0x0000000000000000
+6lowpan 32768 8 nhc_dest,nhc_routing,nhc_mobility,nhc_ipv6,nhc_hop,nhc_udp,nhc_fragment,ieee802154_6lowpan, Live 0x0000000000000000
+vmw_vsock_virtio_transport 24576 0 - Live 0x0000000000000000
+rfkill 36864 4 btpower,cfg80211,nfc,bluetooth, Live 0x0000000000000000
+ax88179_178a 40960 0 - Live 0x0000000000000000
+ppp_mppe 12288 0 - Live 0x0000000000000000
+cdc_ether 20480 2 r8153_ecm,cdc_ncm, Live 0x0000000000000000
+virtio_pci 32768 0 - Live 0x0000000000000000
+bsd_comp 12288 0 - Live 0x0000000000000000
+usbmon 45056 0 - Live 0x0000000000000000
+usbnet 53248 7 aqc111,asix,r8153_ecm,cdc_ncm,cdc_eem,ax88179_178a,cdc_ether, Live 0x0000000000000000
+virtio_balloon 32768 0 - Live 0x0000000000000000
+tipc 372736 1 diag, Live 0x0000000000000000
+can_dev 45056 2 vcan,slcan, Live 0x0000000000000000
+libarc4 16384 2 mac80211,ppp_mppe, Live 0x0000000000000000
+can 28672 3 can_bcm,can_raw,can_gw, Live 0x0000000000000000
+ppp_deflate 12288 0 - Live 0x0000000000000000
+kheaders 4186112 0 - Live 0x0000000000000000
+virtio_pci_legacy_dev 20480 1 virtio_pci, Live 0x0000000000000000
+virtio_console 40960 0 - Live 0x0000000000000000
+virtio_pci_modern_dev 28672 1 virtio_pci, Live 0x0000000000000000
+ppp_generic 45056 6 l2tp_ppp,pptp,pppox,ppp_mppe,bsd_comp,ppp_deflate, Live 0x0000000000000000
+rtl8150 24576 0 - Live 0x0000000000000000
+r8152 155648 1 r8153_ecm, Live 0x0000000000000000
+cdc_acm 40960 0 - Live 0x0000000000000000
+virtio_blk 32768 0 - Live 0x0000000000000000
+wwan 32768 0 - Live 0x0000000000000000
+slhc 24576 1 ppp_generic, Live 0x0000000000000000
+vcpu_stall_detector 16384 0 - Live 0x0000000000000000
+macsec 73728 0 - Live 0x0000000000000000
+mii 24576 4 asix,ax88179_178a,usbnet,r8152, Live 0x0000000000000000
+gzvm 61440 0 - Live 0x0000000000000000
+mi_memory 32768 0 - Live 0x0000000000000000
+ufs_qcom 536576 35 mi_memory, Live 0x0000000000000000
+qnoc_tuna 548864 0 [permanent], Live 0x0000000000000000
+qnoc_sun 593920 0 [permanent], Live 0x0000000000000000
+qnoc_kera 405504 0 [permanent], Live 0x0000000000000000
+qrtr_gunyah 24576 0 - Live 0x0000000000000000
+qcom_spmi_pmic 20480 0 - Live 0x0000000000000000
+gunyah_loader 110592 7 gh_irq_lend,hvc_gunyah,dmesg_dumper,gh_panic_notifier,qrtr_gunyah, Live 0x0000000000000000
+millet_binder 24576 0 [permanent], Live 0x0000000000000000
+gh_virt_wdt 16384 0 - Live 0x0000000000000000
+msm_qmp 24576 1 - Live 0x0000000000000000
+icc_rpmh 24576 3 qnoc_tuna,qnoc_sun,qnoc_kera, Live 0x0000000000000000
+ufshcd_crypto_qti 16384 1 ufs_qcom, Live 0x0000000000000000
+pinctrl_tuna 110592 0 - Live 0x0000000000000000
+arm_smmu 155648 53 - Live 0x0000000000000000
+sdhci_msm 61440 0 - Live 0x0000000000000000
+pinctrl_kera 110592 0 - Live 0x0000000000000000
+mem_buf 40960 0 - Live 0x0000000000000000
+mi_power 45056 2 qcom_stats,qcom_spmi_pmic, Live 0x0000000000000000
+pinctrl_sun 122880 30 - Live 0x0000000000000000
+mdt_loader 16384 8 camera,ipam,msm_kgsl,msm_eva,msm_video,qcom_spss,qcom_q6v5_pas,gunyah_loader, Live 0x0000000000000000
+speed_touch 20480 0 - Live 0x0000000000000000
+millet_sig 20480 0 [permanent], Live 0x0000000000000000
+binder_gki 24576 1 millet_binder,[permanent], Live 0x0000000000000000
+millet_hs 16384 0 - Live 0x0000000000000000
+hwid 20480 14 qca_cld3_peach_v2,machine_dlkm,msm_drm,cnss2,dwc3_msm,snd_usb_audio_qmi,wcd_usbss_i2c,charger_partition,mca_hwid,repeater_qti_pmic_eusb2,mi_fp,xiaomi_wifi_gpio,phy_msm_ssusb_qmp,ufs_qcom, Live 0x0000000000000000
+icc_bcm_voter 28672 1 icc_rpmh,[permanent], Live 0x0000000000000000
+qcom_wdt_core 24576 1 gh_virt_wdt, Live 0x0000000000000000
+debug_ext 32768 0 - Live 0x0000000000000000 (O)
+qcom_ice 20480 3 ufs_qcom,ufshcd_crypto_qti,sdhci_msm, Live 0x0000000000000000
+millet_pkg 28672 1 millet_binder, Live 0x0000000000000000
+qcom_tsens 65536 0 - Live 0x0000000000000000
+pinctrl_msm 40960 118 msm_drm,cnss2,stm_nfc_i2c,nxp_nci,btpower,i3c_master_msm_geni,wcd_core_dlkm,rsmc_driver,gh_tlmm_vm_mem_access,pci_msm_drv,pinctrl_tuna,sdhci_msm,pinctrl_kera,mi_power,pinctrl_sun, Live 0x0000000000000000
+qcom_dload_mode 20480 0 - Live 0x0000000000000000
+perf_helper 765952 0 - Live 0x0000000000000000
+dispcc_tuna 77824 0 - Live 0x0000000000000000
+stub_regulator 16384 0 - Live 0x0000000000000000
+rpmh_regulator 32768 108 - Live 0x0000000000000000
+gpucc_sun 32768 6 - Live 0x0000000000000000
+mem_buf_msgq 24576 1 mem_buf, Live 0x0000000000000000
+zram 163840 2 - Live 0x0000000000000000
+cpucp_fast 16384 0 - Live 0x0000000000000000
+thermal_pause 20480 0 - Live 0x0000000000000000
+qcom_logbuf_vendor_hooks 16384 0 [permanent], Live 0x0000000000000000
+dcc_v2 40960 0 - Live 0x0000000000000000
+qcom_aoss 24576 127 msm_kgsl,cnss2,btpower,qcom_spss,qcom_q6v5,sys_pm_vx,mem_offline,qcom_stats,msm_qmp, Live 0x0000000000000000
+pmic_pon_log 24576 0 - Live 0x0000000000000000
+ntsync 28672 0 - Live 0x0000000000000000
+qrtr 69632 306 qrtr_mhi,qrtr_smd,qrtr_tun,qrtr_gunyah, Live 0x0000000000000000
+qcom_iommu_util 86016 9 qca_cld3_peach_v2,camera,ipam,msm_drm,msm_kgsl,coresight_tmc,cnss2,qcom_iommu_debug,arm_smmu,[permanent], Live 0x0000000000000000
+camcc_kera 81920 0 - Live 0x0000000000000000
+tcsrcc_sun 20480 4 - Live 0x0000000000000000
+cambistmclkcc_sun 28672 3 - Live 0x0000000000000000
+phy_qcom_ufs_qrbtc_sdm845 20480 0 - Live 0x0000000000000000
+bcl_pmic5 32768 0 - Live 0x0000000000000000
+clk_rpmh 57344 21 - Live 0x0000000000000000
+dispcc_sun 73728 32 - Live 0x0000000000000000
+gpucc_kera 36864 0 - Live 0x0000000000000000
+evacc_sun 24576 6 - Live 0x0000000000000000
+tcsrcc_tuna 20480 0 - Live 0x0000000000000000
+cambistmclkcc_tuna 28672 0 - Live 0x0000000000000000
+phy_qcom_ufs_qmp_v4_niobe 20480 0 - Live 0x0000000000000000
+videocc_sun 28672 7 - Live 0x0000000000000000
+gpucc_tuna 32768 0 - Live 0x0000000000000000
+gcc_sun 106496 102 - Live 0x0000000000000000
+clk_dummy 16384 3 debugcc_tuna,debugcc_kera,debugcc_sun, Live 0x0000000000000000
+gcc_kera 98304 0 - Live 0x0000000000000000
+memory_dump_v2 28672 1 cnss2, Live 0x0000000000000000
+qcom_pdc 20480 0 [permanent], Live 0x0000000000000000
+camcc_tuna 86016 0 - Live 0x0000000000000000
+camcc_sun 86016 141 - Live 0x0000000000000000
+phy_qcom_ufs_qmp_v4_sun 20480 1 - Live 0x0000000000000000
+gcc_tuna 94208 0 - Live 0x0000000000000000
+qcom_logbuf_boot_log 16384 0 - Live 0x0000000000000000
+msm_performance 45056 1 msm_kgsl,[permanent], Live 0x0000000000000000
+sched_walt 622592 12 qca_cld3_peach_v2,rmnet_shs,migt,qcom_lpm,bwmon,ufs_qcom,perf_helper,cpucp_fast,thermal_pause,msm_performance,[permanent], Live 0x0000000000000000
+socinfo 53248 6 machine_dlkm,camera,msm_kgsl,icc_rpmh,hwid,sched_walt, Live 0x0000000000000000
+metis 647168 8 nt36532_touch,msm_drm,msm_kgsl,migt,mi_mem_limit,speed_touch,sched_walt, Live 0x0000000000000000
+mist 106496 7 msm_kgsl,governor_msm_adreno_tz,migt,bwmon,memlat,sched_walt,metis, Live 0x0000000000000000
+qcom_dcvs 77824 5 msm_kgsl,perfmgr,bwmon,memlat,mist, Live 0x0000000000000000
+dcvs_fp 16384 1 qcom_dcvs, Live 0x0000000000000000
+qcom_rpmh 69632 5 camera,icc_bcm_voter,rpmh_regulator,clk_rpmh,dcvs_fp,[permanent], Live 0x0000000000000000
+qcom_pmu_lib 32768 3 memlat,msm_performance,mist, Live 0x0000000000000000
+qcom_llcc_pmu 20480 1 qcom_pmu_lib, Live 0x0000000000000000
+clk_qcom 249856 36 camera,msm_drm,msm_kgsl,msm_video,dwc3_msm,msm_mmrm,migt,pci_msm_drv,debugcc_tuna,videocc_tuna,debugcc_kera,debugcc_sun,evacc_tuna,ufs_qcom,sdhci_msm,mi_power,dispcc_tuna,gpucc_sun,camcc_kera,tcsrcc_sun,cambistmclkcc_sun,clk_rpmh,dispcc_sun,gpucc_kera,evacc_sun,tcsrcc_tuna,cambistmclkcc_tuna,videocc_sun,gpucc_tuna,gcc_sun,clk_dummy,gcc_kera,camcc_tuna,camcc_sun,gcc_tuna,mist, Live 0x0000000000000000
+gdsc_regulator 32768 56 clk_qcom, Live 0x0000000000000000
+crm_v2 53248 6 camera,msm_drm,pci_msm_drv,icc_bcm_voter,qcom_rpmh,clk_qcom, Live 0x0000000000000000
+qcom_ipc_logging 36864 52 ipanetm,rmnet_ctl,ipam,msm_drm,audio_pkt_dlkm,usb_f_gsi,usb_f_qdss,cnss2,spcom,dwc3_msm,nxp_nci,snd_usb_audio_qmi,slim_qcom_ngd_ctrl,i2c_msm_geni,i3c_master_msm_geni,charger_ulog_glink,cnss_plat_ipc_qmi_svc,qcom_spmi_adc5_gen3,mhi_dev_satellite,mhi_dev_uci,glink_pkt,q2spi_geni,ucsi_qti_glink,gsim,glink_probe,altmode_glink,f_fs_ipc_log,mhi,spi_msm_geni,qsee_ipc_irq_bridge,qti_pmic_glink,pci_msm_drv,msm_geni_serial,qti_ocp_notifier,sps_drv,smp2p,qcom_glink_smem,msm_gpi,qcom_glink,bam_dma,ufs_qcom,msm_qmp,sdhci_msm,qcom_tsens,rpmh_regulator,qcom_aoss,pmic_pon_log,qrtr,bcl_pmic5,qcom_pdc,qcom_rpmh,crm_v2,[permanent], Live 0x0000000000000000
+minidump 1134592 17 msm_kgsl,cnss2,hangdetect,hardwareinfo,mitee_dlkm,swinfo,mi_trace,dmesg_dumper,qcom_va_minidump,ufs_qcom,qcom_wdt_core,qcom_dload_mode,qcom_logbuf_vendor_hooks,dcc_v2,memory_dump_v2,qcom_logbuf_boot_log,qcom_ipc_logging, Live 0x0000000000000000
+qcom_dma_heaps 86016 194 smmu_proxy_dlkm,msm_sysstats,debug_ext,minidump,[permanent], Live 0x0000000000000000
+mem_buf_dev 114688 12 camera,msm_drm,msm_kgsl,msm_eva,msm_video,frpc_adsprpc,smmu_proxy_dlkm,mem_object,qcedev_mod_dlkm,mem_buf,mem_buf_msgq,qcom_dma_heaps, Live 0x0000000000000000
+secure_buffer 40960 5 msm_kgsl,mitee_dlkm,gunyah_loader,qcom_dma_heaps,mem_buf_dev, Live 0x0000000000000000
+qcom_scm 98304 42 camera,ipam,msm_drm,msm_kgsl,msm_eva,msm_hw_fence,msm_video,coresight_tmc_sec,coresight_tpdm,frpc_adsprpc,hdcp_qseecom_dlkm,smcinvoke_dlkm,tz_log_dlkm,qcom_spss,mem_object,audpkt_ion_dlkm,qcom_q6v5_pas,mitee_dlkm,si_core_module,governor_msm_adreno_tz,phy_msm_m31_eusb2,phy_msm_snps_eusb2,dmesg_dumper,msm_sharedmem,msm_memshare,gh_panic_notifier,eud,qcom_cpuss_sleep_stats,qrtr_gunyah,gunyah_loader,arm_smmu,mi_power,mdt_loader,qcom_wdt_core,qcom_ice,pinctrl_msm,qcom_dload_mode,qcom_iommu_util,memory_dump_v2,qcom_pdc,qcom_dma_heaps,secure_buffer, Live 0x0000000000000000
+gh_rm_drv 118784 17 msm_eva,msm_drm,msm_hw_fence,gh_rm_booster,mitee_dlkm,gh_irq_lend,hvc_gunyah,gh_tlmm_vm_mem_access,dmesg_dumper,gh_mem_notifier,gh_panic_notifier,qrtr_gunyah,gunyah_loader,minidump,mem_buf_dev,secure_buffer,qcom_scm, Live 0x0000000000000000
+smem 24576 19 ipam,msm_drm,cnss2,adsp_sleepmon,mca_qcom_smem,smem_mailbox,qcom_q6v5,rdbg,qcom_glink_spss,sysmon_subsystem_stats,smp2p,rproc_qcom_common,qcom_smd,qcom_glink_smem,qcom_stats,msm_qmp,mi_power,socinfo,minidump, Live 0x0000000000000000
+mi_schedule 73728 3 migt,sched_walt,metis, Live 0x0000000000000000
+millet_core 28672 9 millet_binder,millet_sig,binder_gki,millet_hs,millet_pkg,[permanent], Live 0x0000000000000000
+kshrink_slabd 16384 0 - Live 0x0000000000000000
+icc_debug 16384 1 icc_rpmh, Live 0x0000000000000000
+qnoc_qos 16384 3 qnoc_tuna,qnoc_sun,qnoc_kera, Live 0x0000000000000000
+nvmem_qcom_spmi_sdam 16384 11 - Live 0x0000000000000000
+cpu_phys_log_map 16384 4 qti_dmof_scmi,memlat,qcom_pmu_lib,qcom_llcc_pmu,[permanent], Live 0x0000000000000000
+gh_arm_drv 20480 1 gh_rm_drv, Live 0x0000000000000000
+gh_msgq 24576 6 msm_eva,msm_drm,smmu_proxy_dlkm,mitee_dlkm,mem_buf_msgq,gh_rm_drv, Live 0x0000000000000000
+miev 24576 19 fs19xx_dlkm,sia91xx_dlkm,tfa98xx_dlkm,aw882xx_dlkm,machine_dlkm,msm_drm,mbhc_dlkm,msm_kgsl,qcom_hv_haptics,wcd_usbss_i2c,xiaomi_touch,mca_charge_mievent,cs35l43_dlkm,audpkt_ion_dlkm,msm_video,ufs_qcom, Live 0x0000000000000000 (C)
+gh_dbl 20480 5 msm_hw_fence,dmesg_dumper,gh_panic_notifier,qrtr_gunyah,gh_rm_drv, Live 0x0000000000000000
+cqhci 32768 1 sdhci_msm, Live 0x0000000000000000
+debug_symbol 16384 5 debug_ext,qcom_logbuf_vendor_hooks,ntsync,minidump,qcom_dma_heaps,[permanent], Live 0x0000000000000000
+qcom_cpufreq_hw 40960 0 - Live 0x0000000000000000
+cmd_db 20480 7 msm_kgsl,cnss2,icc_rpmh,rpmh_regulator,clk_rpmh,dcvs_fp,qcom_rpmh,[permanent], Live 0x0000000000000000
+cpu_hotplug 16384 0 - Live 0x0000000000000000
+qti_thermal_vendor_hooks 16384 0 - Live 0x0000000000000000
+xm_power 32768 0 - Live 0x0000000000000000
+qcom_reboot_reason 16384 0 - Live 0x0000000000000000
+boottime 24576 1 bootmonitor, Live 0x0000000000000000
+spmi_pmic_arb 36864 1 msm_drm, Live 0x0000000000000000
+qcom_scmi_client 16384 11 coresight_uetm,qti_dmof_scmi,mpam,cpufreq_stats_scmi_v2,mpam_msc_slc,dynpf_scmi,cpucp_log,c1dcvs_scmi_v2,memlat,llcc_heuristics,qcom_pmu_lib, Live 0x0000000000000000
+iommu_logger 16384 1 arm_smmu, Live 0x0000000000000000
+sg 61440 0 - Live 0x0000000000000000
+msm_dma_iommu_mapping 20480 2 msm_drm,qcom_dma_heaps, Live 0x0000000000000000
+qcom_scmi_vendor 16384 1 - Live 0x0000000000000000
+debug_regulator 28672 6 qti_fixed_regulator,qcom_amoled_regulator,mi_power,stub_regulator,rpmh_regulator,gdsc_regulator, Live 0x0000000000000000
+bootinfo 20480 0 - Live 0x0000000000000000 (O)
+printk_enhance 16384 0 - Live 0x0000000000000000
+qcom_cpu_vendor_hooks 16384 0 - Live 0x0000000000000000
+gic_intr_routing 24576 0 - Live 0x0000000000000000
+zsmalloc 53248 1 zram, Live 0x0000000000000000
+ipclite 61440 1 synx_driver, Live 0x0000000000000000 (O)
+qcom_cpucp 16384 9 - Live 0x0000000000000000
+mi_rmap_efficiency 16384 0 - Live 0x0000000000000000 (C)
+llcc_qcom 49152 5 camera,msm_drm,msm_eva,msm_kgsl,msm_video, Live 0x0000000000000000
+qti_regmap_debugfs 24576 11 wcd9378_dlkm,wcd938x_dlkm,wcd939x_dlkm,lpass_cdc_dlkm,fsa4480_i2c,wcd_usbss_i2c,wsa884x_dlkm,wsa883x_dlkm,qmp_dlkm,qcom_i2c_pmic,qcom_spmi_pmic, Live 0x0000000000000000
+phy_qcom_ufs 32768 4 ufs_qcom,phy_qcom_ufs_qrbtc_sdm845,phy_qcom_ufs_qmp_v4_niobe,phy_qcom_ufs_qmp_v4_sun, Live 0x0000000000000000
+millet_oem_cgroup 16384 0 [permanent], Live 0x0000000000000000
+mi_ubt 20480 1 mi_ubt_test, Live 0x0000000000000000
+proxy_consumer 20480 3 qti_fixed_regulator,rpmh_regulator,gdsc_regulator, Live 0x0000000000000000
+io_monitor 81920 1 - Live 0x0000000000000000
+qcom_hwspinlock 16384 3 - Live 0x0000000000000000
+lz4asm 20480 0 - Live 0x0000000000000000
+sched_penalty 20480 0 - Live 0x0000000000000000
+rtc_pm8xxx 20480 1 - Live 0x0000000000000000
+qcom_cpufreq_thermal 16384 0 [permanent], Live 0x0000000000000000
+rt_mod 45056 0 - Live 0x0000000000000000
+cpq 40960 1 - Live 0x0000000000000000
+qcom_ipcc 20480 32 [permanent], Live 0x0000000000000000
+kernelsu 192512 1 - Live 0x0000000000000000 (O)
+
+# file_end exit=0
+# touch_candidates_begin include_project_virtual_device=1
+# touch_device_begin node=/dev/input/event11 name=NVTCapacitiveTouchScreen selected=0
+# getevent_full_begin
+add device 1: /dev/input/event11
+  bus:      001c
+  vendor    0000
+  product   0000
+  version   0000
+  name:     "NVTCapacitiveTouchScreen"
+  location: "input/ts"
+  id:       ""
+  version:  1.0.1
+  events:
+    KEY (0001): KEY_POWER             KEY_WAKEUP            BTN_TOOL_FINGER       BTN_TOUCH            
+    ABS (0003): ABS_MT_SLOT           : value 0, min 0, max 9, fuzz 0, flat 0, resolution 0
+                ABS_MT_TOUCH_MAJOR    : value 0, min 0, max 255, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_X     : value 0, min 0, max 213599, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_Y     : value 0, min 0, max 319999, fuzz 0, flat 0, resolution 0
+                ABS_MT_TRACKING_ID    : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_PRESSURE       : value 0, min 0, max 1, fuzz 0, flat 0, resolution 0
+  input props:
+    INPUT_PROP_DIRECT
+
+# getevent_full_end exit=0
+# node_permissions_begin
+crw-rw---- 1 root input u:object_r:input_device:s0  13,  75 1970-10-07 17:16 /dev/input/event11
+
+# node_permissions_end exit=0
+# sysfs_device_path_begin
+/sys/devices/virtual/input/input11
+
+# sysfs_device_path_end exit=0
+# file_begin=/sys/class/input/event11/device/name
+NVTCapacitiveTouchScreen
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/phys
+input/ts
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/uniq
+
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/properties
+2
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/uevent
+PRODUCT=1c/0/0/0
+NAME="NVTCapacitiveTouchScreen"
+PHYS="input/ts"
+PROP=2
+EV=b
+KEY=420 0 0 8000 10000000000000 0
+ABS=661800000000000
+MODALIAS=input:b001Cv0000p0000e0000-e0,1,3,k74,8F,145,14A,ra2F,30,35,36,39,3A,mlsfw
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/modalias
+input:b001Cv0000p0000e0000-e0,1,3,k74,8F,145,14A,ra2F,30,35,36,39,3A,mlsfw
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/id/bustype
+001c
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/id/vendor
+0000
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/id/product
+0000
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/id/version
+0000
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/capabilities/ev
+b
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/capabilities/key
+420 0 0 8000 10000000000000 0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/capabilities/rel
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/capabilities/abs
+661800000000000
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/capabilities/msc
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/capabilities/sw
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/capabilities/led
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/capabilities/snd
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event11/device/capabilities/ff
+0
+
+# file_end exit=0
+# sysfs_ancestor=/sys/devices/virtual/input/input11
+# association=/sys/devices/virtual/input/input11/subsystem
+# association_path_begin
+/sys/class/input
+
+# association_path_end exit=0
+# sysfs_ancestor=/sys/devices/virtual/input
+# sysfs_ancestor=/sys/devices/virtual
+# sysfs_ancestor=/sys/devices
+# sysfs_ancestor=/sys
+# driver_association_found=0
+# touch_device_end node=/dev/input/event11
+# touch_device_begin node=/dev/input/event9 name=Xiaomi Touch selected=1
+# getevent_full_begin
+add device 1: /dev/input/event9
+  bus:      0006
+  vendor    15d9
+  product   00a1
+  version   0000
+  name:     "Xiaomi Touch"
+  location: ""
+  id:       ""
+  version:  1.0.1
+  events:
+    KEY (0001): BTN_MOUSE             BTN_TOOL_FINGER       BTN_TOOL_QUINTTAP     BTN_TOUCH            
+                BTN_TOOL_DOUBLETAP    BTN_TOOL_TRIPLETAP    BTN_TOOL_QUADTAP     
+    ABS (0003): ABS_X                 : value 0, min 0, max 3199, fuzz 0, flat 0, resolution 34
+                ABS_Y                 : value 0, min 0, max 2135, fuzz 0, flat 0, resolution 51
+                ABS_PRESSURE          : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_SLOT           : value 0, min 0, max 7, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_X     : value 0, min 0, max 3199, fuzz 0, flat 0, resolution 34
+                ABS_MT_POSITION_Y     : value 0, min 0, max 2135, fuzz 0, flat 0, resolution 51
+                ABS_MT_TOOL_TYPE      : value 0, min 0, max 2, fuzz 0, flat 0, resolution 0
+                ABS_MT_TRACKING_ID    : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_PRESSURE       : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_DISTANCE       : value 0, min 0, max 1, fuzz 0, flat 0, resolution 0
+  input props:
+    INPUT_PROP_POINTER
+
+# getevent_full_end exit=0
+# node_permissions_begin
+crw-rw---- 1 root input u:object_r:input_device:s0  13,  73 1970-10-07 17:16 /dev/input/event9
+
+# node_permissions_end exit=0
+# sysfs_device_path_begin
+/sys/devices/0006:15D9:00A1.0003/input/input9
+
+# sysfs_device_path_end exit=0
+# file_begin=/sys/class/input/event9/device/name
+Xiaomi Touch
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/phys
+
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/uniq
+
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/properties
+1
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/uevent
+PRODUCT=6/15d9/a1/0
+NAME="Xiaomi Touch"
+PHYS=""
+UNIQ=""
+PROP=1
+EV=b
+KEY=e520 10000 0 0 0 0
+ABS=ee0800001000003
+MODALIAS=input:b0006v15D9p00A1e0000-e0,1,3,k110,145,148,14A,14D,14E,14F,ra0,1,18,2F,35,36,37,39,3A,3B,mlsfw
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/modalias
+input:b0006v15D9p00A1e0000-e0,1,3,k110,145,148,14A,14D,14E,14F,ra0,1,18,2F,35,36,37,39,3A,3B,mlsfw
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/id/bustype
+0006
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/id/vendor
+15d9
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/id/product
+00a1
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/id/version
+0000
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/capabilities/ev
+b
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/capabilities/key
+e520 10000 0 0 0 0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/capabilities/rel
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/capabilities/abs
+ee0800001000003
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/capabilities/msc
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/capabilities/sw
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/capabilities/led
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/capabilities/snd
+0
+
+# file_end exit=0
+# file_begin=/sys/class/input/event9/device/capabilities/ff
+0
+
+# file_end exit=0
+# sysfs_ancestor=/sys/devices/0006:15D9:00A1.0003/input/input9
+# association=/sys/devices/0006:15D9:00A1.0003/input/input9/subsystem
+# association_path_begin
+/sys/class/input
+
+# association_path_end exit=0
+# sysfs_ancestor=/sys/devices/0006:15D9:00A1.0003/input
+# sysfs_ancestor=/sys/devices/0006:15D9:00A1.0003
+# association=/sys/devices/0006:15D9:00A1.0003/subsystem
+# association_path_begin
+/sys/bus/hid
+
+# association_path_end exit=0
+# association=/sys/devices/0006:15D9:00A1.0003/driver
+# association_path_begin
+/sys/bus/hid/drivers/hid-multitouch
+
+# association_path_end exit=0
+# sysfs_ancestor=/sys/devices
+# sysfs_ancestor=/sys
+# driver_association_found=1
+# touch_device_end node=/dev/input/event9
+# touch_candidates_end
+# device_details_end
+# capabilities_begin
+add device 1: /dev/input/event9
+  name:     "Xiaomi Touch"
+  events:
+    KEY (0001): BTN_MOUSE             BTN_TOOL_FINGER       BTN_TOOL_QUINTTAP     BTN_TOUCH            
+                BTN_TOOL_DOUBLETAP    BTN_TOOL_TRIPLETAP    BTN_TOOL_QUADTAP     
+    ABS (0003): ABS_X                 : value 0, min 0, max 3199, fuzz 0, flat 0, resolution 34
+                ABS_Y                 : value 0, min 0, max 2135, fuzz 0, flat 0, resolution 51
+                ABS_PRESSURE          : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_SLOT           : value 0, min 0, max 7, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_X     : value 0, min 0, max 3199, fuzz 0, flat 0, resolution 34
+                ABS_MT_POSITION_Y     : value 0, min 0, max 2135, fuzz 0, flat 0, resolution 51
+                ABS_MT_TOOL_TYPE      : value 0, min 0, max 2, fuzz 0, flat 0, resolution 0
+                ABS_MT_TRACKING_ID    : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_PRESSURE       : value 0, min 0, max 65535, fuzz 0, flat 0, resolution 0
+                ABS_MT_DISTANCE       : value 0, min 0, max 1, fuzz 0, flat 0, resolution 0
+  input props:
+    INPUT_PROP_POINTER
+# capabilities_end
+# events_begin
+
+# capture_stop=2026-12-26 06:44:03 +0800 forced=0
