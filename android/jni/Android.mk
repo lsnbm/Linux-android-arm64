@@ -64,7 +64,7 @@ include $(BUILD_EXECUTABLE)
 # Build finished, push the generated binary to the connected device.
 # The default ndk-build target is `all`, so we extend it here instead
 # of changing your build command.
-AKERNEL_PUSH_DIR := /data/akernel
+AKERNEL_PUSH_DIR := /data/adb/akernel
 AKERNEL_TEMP_FILE := /data/local/tmp/$(LOCAL_MODULE_FILENAME)
 AKERNEL_BINARY := $(NDK_APP_LIBS_OUT)/$(TARGET_ARCH_ABI)/$(LOCAL_MODULE_FILENAME)
 AKERNEL_REMOTE_FILE := $(AKERNEL_PUSH_DIR)/$(LOCAL_MODULE_FILENAME)

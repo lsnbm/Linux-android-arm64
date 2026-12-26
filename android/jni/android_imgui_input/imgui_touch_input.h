@@ -4,7 +4,6 @@
 #include "common/math/geometry2d.h"
 #include "imgui/imgui.h"
 #include <algorithm>
-#include <array>
 #include <cerrno>
 #include <charconv>
 #include <cstdint>
@@ -16,7 +15,9 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <poll.h>
+#include <span>
 #include <sys/ioctl.h>
 #include <system_error>
 #include <thread>
@@ -25,7 +26,7 @@
 #include <utility>
 #include <vector>
 
-// 快照仅包含仍按下的触点；slot 是当前触摸设备的 ABS_MT_SLOT。
+// 快照仅包含仍按下的触点；slot 是 Type B 槽位或 Type A 的 tracking ID（无 ID 时为帧内序号）。
 // 坐标与 setScreen 指定的屏幕尺寸/方向一致，不依赖 ImGui 帧刷新。
 struct TouchPoint
 {
@@ -40,71 +41,233 @@ struct TouchDebugView
     const char *hitLabel;
 };
 
-class TouchInput
+// HONOR WIN2 的 input_mt_wrapper 使用 Type A；Type B 保留槽位状态，Type A 每帧重建触点。
+class TouchFrameDecoder
 {
-    mutable std::mutex mutex;
-
-    struct Event
+public:
+    struct RawContact
     {
-        enum Kind
+        int trackingId = -1;
+        int rawX = 0, rawY = 0;
+    };
+
+    const bool usesSlots;
+
+private:
+    std::vector<RawContact> contacts; // 末项接收 Type A 超额触点，不纳入提交范围。
+    bool reportsTrackingId;
+    int writeIndex = 0; // Type B 的当前槽位，或 Type A 的下一个触点位置。
+    struct
+    {
+        unsigned int presentFields = 0; // X=1、Y=2、tracking ID=4。
+        bool frameReleased = false;
+    } typeA;
+
+    void finishContact()
+    {
+        auto &contact = contacts[writeIndex];
+        if (!typeA.frameReleased && (typeA.presentFields & 3) == 3 && (!reportsTrackingId || contact.trackingId >= 0) && writeIndex < static_cast<int>(contacts.size()) - 1)
         {
-            Position,
-            Press,
-            Release
-        } kind;
-        int x = 0, y = 0;
-    };
-    std::array<Event, 2048> pending;
-    std::array<Event, 2048> dispatch; // 仅渲染线程使用，避免每帧分配事件批次。
-    size_t count = 0;
-    struct Slot
-    {
-        int id = -1, x = 0, y = 0;
-    };
-    struct Contact
-    {
-        int slot;
-        Vector2 pos;
-    };
-    std::vector<Contact> reported; // 最后一次完整 SYN_REPORT，归一化坐标，受 mutex 保护。
-    std::vector<Contact> frame;    // 渲染线程在 NewFrame 之前锁存的屏幕坐标。
-    int width = 0, height = 0, rotation = 0;
-    int fd = -1;
-    int workerStatus = 0;
-    bool blocking = false;
-    std::jthread worker;
-
-    static bool hasBit(int bit, const uint8_t *bits)
-    {
-        return (bits[bit / 8] & (1u << (bit % 8))) != 0;
+            if (!reportsTrackingId) contact.trackingId = writeIndex;
+            ++writeIndex;
+        }
+        typeA.presentFields = 0;
     }
 
-    static void ReadEvents(std::stop_token stop, TouchInput *self, int input, int minX, int minY, double dx, double dy, std::vector<Slot> slots, std::vector<Contact> contacts)
+public:
+    TouchFrameDecoder(int contactLimit, bool hasSlots, bool hasTrackingId) : usesSlots(hasSlots), contacts(contactLimit + 1), reportsTrackingId(hasTrackingId)
     {
-        // 各触点先缓存在输入线程，等 SYN_REPORT 到达再提交一批事件。
+    }
+
+    // 无结果表示半帧；有效结果（含空帧）须在下次 consume 前读取。
+    std::optional<std::span<const RawContact>> consume(const input_event &event)
+    {
+        if (event.type == EV_ABS)
+        {
+            if (usesSlots && event.code == ABS_MT_SLOT)
+            {
+                writeIndex = event.value >= 0 && event.value < static_cast<int>(contacts.size()) - 1 ? event.value : -1;
+                return std::nullopt;
+            }
+            if (writeIndex < 0) return std::nullopt;
+            auto &contact = contacts[writeIndex];
+            if (!usesSlots && !typeA.presentFields) contact = {};
+            if (event.code == ABS_MT_TRACKING_ID)
+            {
+                contact.trackingId = event.value;
+                typeA.presentFields |= 4;
+            }
+            else if (event.code == ABS_MT_POSITION_X)
+            {
+                contact.rawX = event.value;
+                typeA.presentFields |= 1;
+            }
+            else if (event.code == ABS_MT_POSITION_Y)
+            {
+                contact.rawY = event.value;
+                typeA.presentFields |= 2;
+            }
+        }
+        else if (!usesSlots && event.type == EV_KEY && event.code == BTN_TOUCH && event.value == 0)
+        {
+            typeA.frameReleased = true;
+            typeA.presentFields = 0;
+            writeIndex = 0;
+        }
+        else if (event.type == EV_SYN && (event.code == SYN_MT_REPORT || event.code == SYN_REPORT))
+        {
+            if (!usesSlots) finishContact();
+            if (event.code == SYN_REPORT)
+            {
+                std::span<const RawContact> completed(contacts.data(), usesSlots ? contacts.size() - 1 : writeIndex);
+                if (!usesSlots) writeIndex = 0;
+                typeA = {};
+                return completed;
+            }
+        }
+        return std::nullopt;
+    }
+};
+
+class TouchInput
+{
+    struct ScreenGeometry
+    {
+        int width = 0, height = 0, orientation = 0;
+
+        Vector2 toScreen(Vector2 normalized) const
+        {
+            return NormalizedToScreen(normalized, width, height, -orientation);
+        }
+    };
+
+    struct NormalizedContact
+    {
+        int contactId;
+        Vector2 position;
+    };
+
+    struct PointerSample
+    {
+        int screenX = 0, screenY = 0;
+        bool pressed = false;
+        bool operator==(const PointerSample &) const = default;
+    };
+    static constexpr size_t MaxPointerSamples = 2048;
+
+    // 只保存跨线程共享数据；触点是最近一次完整帧，队列保留帧间的短促点击。
+    mutable std::mutex stateMutex;
+    struct
+    {
+        ScreenGeometry screen;
+        int readStatus = 0;
+        std::vector<NormalizedContact> contacts;
+        std::vector<PointerSample> pointerSamples;
+    } shared;
+
+    // 文件生命周期由 start/析构管理；grabbed 受 stateMutex 保护。
+    struct
+    {
+        int fd = -1;
+        bool grabbed = false;
+        std::jthread thread;
+    } reader;
+
+    // 仅渲染线程访问，updateImGui 锁存后供调试绘制复用。
+    struct
+    {
+        std::vector<TouchPoint> screenPoints;
+        std::vector<PointerSample> pointerSamples;
+    } render;
+
+    struct DeviceInfo
+    {
+        int fd = -1, eventNumber = 0, contactLimit = 0;
+        input_absinfo xAxis{}, yAxis{};
+        bool usesSlots = false, reportsTrackingId = false;
+    };
+
+    static bool hasBit(int bitIndex, const uint8_t *bits)
+    {
+        return (bits[bitIndex / 8] & (1u << (bitIndex % 8))) != 0;
+    }
+
+    // 扫描结果只在启动时使用，不把排序属性和原始轴范围留在共享状态中。
+    static int selectDevice(DeviceInfo &selected)
+    {
+        DIR *directory = opendir("/dev/input");
+        if (!directory) return -errno;
+        std::tuple<bool, bool, int64_t, int> bestRank;
+        int unavailableStatus = -ENODEV;
+        while (const auto *entry = readdir(directory))
+        {
+            if (strncmp(entry->d_name, "event", 5) != 0) continue;
+            DeviceInfo candidate;
+            const char *end = entry->d_name + strlen(entry->d_name);
+            const auto parsedNumber = std::from_chars(entry->d_name + 5, end, candidate.eventNumber);
+            if (parsedNumber.ec != std::errc{} || parsedNumber.ptr != end || candidate.eventNumber < 0) continue;
+            candidate.fd = openat(dirfd(directory), entry->d_name, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+            if (candidate.fd < 0)
+            {
+                if (errno == EACCES || errno == EPERM) unavailableStatus = -errno;
+                continue;
+            }
+
+            uint8_t absBits[(ABS_MAX + 8) / 8]{};
+            if (ioctl(candidate.fd, EVIOCGBIT(EV_ABS, sizeof(absBits)), absBits) < 0 || !hasBit(ABS_MT_POSITION_X, absBits) || !hasBit(ABS_MT_POSITION_Y, absBits) || ioctl(candidate.fd, EVIOCGABS(ABS_MT_POSITION_X), &candidate.xAxis) < 0 || ioctl(candidate.fd, EVIOCGABS(ABS_MT_POSITION_Y), &candidate.yAxis) < 0 || candidate.xAxis.maximum <= candidate.xAxis.minimum || candidate.yAxis.maximum <= candidate.yAxis.minimum)
+            {
+                close(candidate.fd);
+                continue;
+            }
+            candidate.usesSlots = hasBit(ABS_MT_SLOT, absBits);
+            candidate.reportsTrackingId = hasBit(ABS_MT_TRACKING_ID, absBits);
+            candidate.contactLimit = 32;
+            if (candidate.usesSlots)
+            {
+                input_absinfo slotAxis{};
+                if (!candidate.reportsTrackingId || ioctl(candidate.fd, EVIOCGABS(ABS_MT_SLOT), &slotAxis) < 0 || slotAxis.minimum != 0 || slotAxis.maximum < 0 || slotAxis.maximum > 65535)
+                {
+                    close(candidate.fd);
+                    continue;
+                }
+                candidate.contactLimit = slotAxis.maximum + 1;
+            }
+            uint8_t props[(INPUT_PROP_MAX + 8) / 8]{};
+            const bool hasProperties = ioctl(candidate.fd, EVIOCGPROP(sizeof(props)), props) >= 0;
+            const auto rank = std::tuple(hasProperties && hasBit(INPUT_PROP_DIRECT, props), !hasProperties || !hasBit(INPUT_PROP_POINTER, props), static_cast<int64_t>(candidate.xAxis.maximum) * candidate.yAxis.maximum, -candidate.eventNumber);
+            // 优先直接触摸、非指针；同类取轴面积较大、event 编号较小者。
+            if (selected.fd < 0 || rank > bestRank)
+            {
+                bestRank = rank;
+                std::swap(selected, candidate);
+            }
+            if (candidate.fd >= 0) close(candidate.fd);
+        }
+        closedir(directory);
+        return selected.fd < 0 ? unavailableStatus : 0;
+    }
+
+    // 解析和归一化在锁外完成；锁内只交换快照、生成主指针样本。
+    static void readLoop(std::stop_token stop, TouchInput *self, DeviceInfo device, TouchFrameDecoder decoder, std::vector<NormalizedContact> contacts)
+    {
+        const double rangeX = double(device.xAxis.maximum) - device.xAxis.minimum;
+        const double rangeY = double(device.yAxis.maximum) - device.yAxis.minimum;
         int status = 0;
-        int slot = 0, lastX = 0, lastY = 0;
-        bool wasDown = false;
-        pollfd pfd{input, POLLIN, 0};
+        PointerSample previousPointer;
+        pollfd inputPoll{device.fd, POLLIN, 0};
         input_event events[64];
         while (!stop.stop_requested())
         {
-            // 50 ms 超时使空闲设备也能及时响应退出请求。
-            const int ready = poll(&pfd, 1, 50);
+            // 非阻塞 read 配合有限 poll 超时，空闲设备也能及时退出。
+            const int ready = poll(&inputPoll, 1, 50);
             if (ready == 0 || (ready < 0 && errno == EINTR)) continue;
-            if (ready < 0)
+            if (ready < 0 || (inputPoll.revents & (POLLERR | POLLHUP | POLLNVAL)))
             {
-                status = -errno;
-                LS_LOGE_TAG("Touch", "poll 设备失败: %s", strerror(-status));
+                status = ready < 0 ? -errno : (inputPoll.revents & POLLNVAL) ? -EBADF : -ENODEV;
+                LS_LOGE_TAG("Touch", "输入设备不可读: status=%d revents=0x%x", status, inputPoll.revents);
                 break;
             }
-            if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))
-            {
-                status = (pfd.revents & POLLNVAL) ? -EBADF : -ENODEV;
-                LS_LOGE_TAG("Touch", "输入设备断开 revents=0x%x", pfd.revents);
-                break;
-            }
-            const ssize_t bytes = read(input, events, sizeof(events));
+            const ssize_t bytes = read(device.fd, events, sizeof(events));
             if (bytes < 0 && (errno == EINTR || errno == EAGAIN)) continue;
             if (bytes <= 0)
             {
@@ -112,246 +275,176 @@ class TouchInput
                 LS_LOGE_TAG("Touch", "读取输入设备失败: %s", bytes == 0 ? "EOF" : strerror(-status));
                 break;
             }
-            for (size_t i = 0; i < static_cast<size_t>(bytes) / sizeof(input_event); ++i)
+            for (size_t eventIndex = 0; eventIndex < static_cast<size_t>(bytes) / sizeof(input_event); ++eventIndex)
             {
-                const auto &event = events[i];
-                if (event.type == EV_ABS)
-                {
-                    switch (event.code)
-                    {
-                    case ABS_MT_SLOT:
-                        slot = event.value >= 0 && event.value < static_cast<int>(std::size(slots)) ? event.value : -1;
-                        break;
-                    case ABS_MT_TRACKING_ID:
-                        if (slot >= 0) slots[slot].id = event.value;
-                        break;
-                    case ABS_MT_POSITION_X:
-                        if (slot >= 0) slots[slot].x = event.value;
-                        break;
-                    case ABS_MT_POSITION_Y:
-                        if (slot >= 0) slots[slot].y = event.value;
-                        break;
-                    }
-                    continue;
-                }
-                if (event.type != EV_SYN || event.code != SYN_REPORT) continue;
-                // 扫描和归一化在锁外完成；两个缓冲区均在启动时预分配。
+                const auto completedFrame = decoder.consume(events[eventIndex]);
+                if (!completedFrame) continue;
                 contacts.clear();
-                for (size_t index = 0; index < slots.size(); ++index)
+                for (size_t contactIndex = 0; contactIndex < completedFrame->size(); ++contactIndex)
                 {
-                    const auto &finger = slots[index];
-                    if (finger.id < 0) continue;
-                    contacts.push_back({static_cast<int>(index), {static_cast<float>((double(finger.x) - minX) / dx), static_cast<float>((double(finger.y) - minY) / dy)}});
+                    const auto &contact = (*completedFrame)[contactIndex];
+                    if (contact.trackingId < 0) continue;
+                    contacts.push_back({decoder.usesSlots ? static_cast<int>(contactIndex) : contact.trackingId, {static_cast<float>((double(contact.rawX) - device.xAxis.minimum) / rangeX), static_cast<float>((double(contact.rawY) - device.yAxis.minimum) / rangeY)}});
                 }
-                // 触点、屏幕参数和对应事件在同一临界区内发布。
-                std::lock_guard lock(self->mutex);
-                self->reported.swap(contacts);
-                const bool resync = self->count + 2 > self->pending.size();
-                if (resync) self->count = 0;
-                const bool down = !self->reported.empty();
-                if (down) // 菜单只收到一个主指针，其他手指只用于调试绘制。
+                const auto primary = std::ranges::min_element(contacts, {}, &NormalizedContact::contactId);
+                const bool pressed = primary != contacts.end();
+                const Vector2 primaryPosition = pressed ? primary->position : Vector2{};
+                std::lock_guard lock(self->stateMutex);
+                self->shared.contacts.swap(contacts);
+                PointerSample pointer = previousPointer;
+                pointer.pressed = pressed;
+                if (pressed)
                 {
-                    const auto p = NormalizedToScreen(self->reported.front().pos, self->width, self->height, -self->rotation);
-                    const int px = static_cast<int>(p.x), py = static_cast<int>(p.y);
-                    if (resync || !wasDown || px != lastX || py != lastY) self->pending[self->count++] = {Event::Position, px, py};
-                    lastX = px;
-                    lastY = py;
+                    const auto position = self->shared.screen.toScreen(primaryPosition);
+                    pointer.screenX = static_cast<int>(position.x);
+                    pointer.screenY = static_cast<int>(position.y);
                 }
-                if (resync || down != wasDown) self->pending[self->count++] = {down ? Event::Press : Event::Release};
-                wasDown = down;
+                if (pointer == previousPointer) continue;
+                // 队列满时用完整状态重新同步，不留下缺失的按下/抬起。
+                if (self->shared.pointerSamples.size() == MaxPointerSamples) self->shared.pointerSamples.clear();
+                self->shared.pointerSamples.push_back(pointer);
+                previousPointer = pointer;
             }
         }
-        std::lock_guard lock(self->mutex);
-        self->workerStatus = status;
-        self->reported.clear();
-        if (wasDown)
+        std::lock_guard lock(self->stateMutex);
+        self->shared.readStatus = status;
+        self->shared.contacts.clear();
+        if (previousPointer.pressed)
         {
-            if (self->count == self->pending.size()) self->count = 0;
-            self->pending[self->count++] = {Event::Release};
+            previousPointer.pressed = false;
+            if (self->shared.pointerSamples.size() == MaxPointerSamples) self->shared.pointerSamples.clear();
+            self->shared.pointerSamples.push_back(previousPointer);
         }
-    }
-
-    void shutdown()
-    {
-        if (worker.joinable())
-        {
-            worker.request_stop();
-            worker.join();
-        }
-        if (fd >= 0) close(std::exchange(fd, -1)); // close 同时释放 EVIOCGRAB。
     }
 
 public:
     TouchInput() = default;
     TouchInput(const TouchInput &) = delete;
     TouchInput &operator=(const TouchInput &) = delete;
-    ~TouchInput() { shutdown(); }
-
-    // 更新屏幕信息，输入线程按同一组尺寸和方向换算坐标。
-    void setScreen(int w, int h, int orientation)
+    ~TouchInput()
     {
-        std::lock_guard lock(mutex);
-        width = w;
-        height = h;
-        rotation = orientation;
+        // 先停读线程，再关闭文件；close 同时释放 EVIOCGRAB。
+        if (reader.thread.joinable())
+        {
+            reader.thread.request_stop();
+            reader.thread.join();
+        }
+        if (reader.fd >= 0) close(reader.fd);
+    }
+
+    void setScreen(int width, int height, int orientation)
+    {
+        std::lock_guard lock(stateMutex);
+        shared.screen = {width, height, orientation};
     }
 
     int start()
     {
-        int status = 0;
-        std::lock_guard startLock(mutex);
-        if (fd >= 0) return status = workerStatus;
-        DIR *dir = opendir("/dev/input");
-        if (!dir) return status = -errno;
-
-        struct Candidate
-        {
-            int fd = -1, number = 0, minX = 0, minY = 0, maxX = 0, maxY = 0, slotCount = 0;
-            bool direct = false, pointer = false;
-            int64_t area = 0;
-        } best;
-        int unavailable = -ENODEV;
-        while (const auto *entry = readdir(dir))
-        {
-            if (strncmp(entry->d_name, "event", 5) != 0) continue;
-            Candidate candidate;
-            const char *end = entry->d_name + strlen(entry->d_name);
-            const auto number = std::from_chars(entry->d_name + 5, end, candidate.number);
-            if (number.ec != std::errc{} || number.ptr != end || candidate.number < 0) continue;
-            // 非阻塞读取配合 poll；没有新事件时不让 read 阻塞退出。
-            candidate.fd = openat(dirfd(dir), entry->d_name, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-            if (candidate.fd < 0)
-            {
-                if (errno == EACCES || errno == EPERM) unavailable = -errno;
-                continue;
-            }
-
-            uint8_t absBits[(ABS_MAX + 8) / 8]{};
-            input_absinfo x{}, y{}, slotAxis{};
-            if (ioctl(candidate.fd, EVIOCGBIT(EV_ABS, sizeof(absBits)), absBits) < 0 || !hasBit(ABS_MT_SLOT, absBits) || !hasBit(ABS_MT_POSITION_X, absBits) || !hasBit(ABS_MT_POSITION_Y, absBits) || ioctl(candidate.fd, EVIOCGABS(ABS_MT_POSITION_X), &x) < 0 || ioctl(candidate.fd, EVIOCGABS(ABS_MT_POSITION_Y), &y) < 0 || ioctl(candidate.fd, EVIOCGABS(ABS_MT_SLOT), &slotAxis) < 0 || slotAxis.minimum != 0 || slotAxis.maximum < 0 || slotAxis.maximum > 65535 || x.maximum <= x.minimum || y.maximum <= y.minimum)
-            {
-                close(candidate.fd);
-                continue;
-            }
-            candidate.slotCount = slotAxis.maximum + 1;
-            candidate.minX = x.minimum;
-            candidate.minY = y.minimum;
-            candidate.maxX = x.maximum;
-            candidate.maxY = y.maximum;
-            candidate.area = static_cast<int64_t>(x.maximum) * y.maximum;
-            uint8_t props[(INPUT_PROP_MAX + 8) / 8]{};
-            if (ioctl(candidate.fd, EVIOCGPROP(sizeof(props)), props) >= 0)
-            {
-                candidate.direct = hasBit(INPUT_PROP_DIRECT, props);
-                candidate.pointer = hasBit(INPUT_PROP_POINTER, props);
-            }
-            // 依据 EVIOCGPROP 优先选直接触摸、非指针设备；同类取轴面积较大、event 编号较小者。
-            if (best.fd < 0 || std::tuple(candidate.direct, !candidate.pointer, candidate.area, -candidate.number) > std::tuple(best.direct, !best.pointer, best.area, -best.number)) std::swap(best, candidate);
-            if (candidate.fd >= 0) close(candidate.fd);
-        }
-        closedir(dir);
-        if (best.fd < 0) return status = unavailable;
+        std::lock_guard startLock(stateMutex);
+        if (reader.fd >= 0) return shared.readStatus;
+        DeviceInfo selected;
+        int status = selectDevice(selected);
+        if (status) return status;
         struct CloseOnReturn
         {
             int &fd;
-            ~CloseOnReturn() { if (fd >= 0) close(fd); }
-        } closeOnReturn{best.fd};
-        LS_LOGD_TAG("Touch", "选择设备 /dev/input/event%d range=%dx%d", best.number, best.maxX, best.maxY);
-        if (ioctl(best.fd, EVIOCGRAB, 1) < 0) return status = -errno;
+            ~CloseOnReturn()
+            {
+                if (fd >= 0) close(fd);
+            }
+        } closeOnReturn{selected.fd};
+        LS_LOGD_TAG("Touch", "选择设备 /dev/input/event%d type=%s range=%dx%d", selected.eventNumber, selected.usesSlots ? "B" : "A", selected.xAxis.maximum, selected.yAxis.maximum);
+        if (ioctl(selected.fd, EVIOCGRAB, 1) < 0) return -errno;
 
         try
         {
-            reported.reserve(best.slotCount);
-            frame.reserve(best.slotCount);
-            // 在初始化时启动线程，而非静态初始化时启动：调用方可能在此之前 fork。
-            worker = std::jthread(ReadEvents, this, best.fd, best.minX, best.minY,
-                                  double(best.maxX) - best.minX, double(best.maxY) - best.minY,
-                                  std::vector<Slot>(best.slotCount), std::vector<Contact>(best.slotCount));
+            shared.contacts.reserve(selected.contactLimit);
+            render.screenPoints.reserve(selected.contactLimit);
+            shared.pointerSamples.reserve(MaxPointerSamples);
+            render.pointerSamples.reserve(MaxPointerSamples);
+            // 所有热路径缓冲区预先分配；调用方完成 fork 后才启动线程。
+            reader.thread = std::jthread(readLoop, this, selected, TouchFrameDecoder(selected.contactLimit, selected.usesSlots, selected.reportsTrackingId), std::vector<NormalizedContact>(selected.contactLimit));
         }
         catch (const std::system_error &error)
         {
-            status = -error.code().value();
+            return -error.code().value();
         }
         catch (const std::bad_alloc &)
         {
-            status = -ENOMEM;
+            return -ENOMEM;
         }
-        if (status != 0) return status;
-        fd = std::exchange(best.fd, -1);
-        blocking = true;
-        return status;
+        reader.fd = std::exchange(selected.fd, -1);
+        reader.grabbed = true;
+        return 0;
     }
 
-    // 可从任意线程读取；返回本实例最近一次完整上报中仍按下的触点副本。
+    // 可从任意线程读取完整快照；顺序随设备上报，使用 slot 标识触点而非数组下标。
     [[nodiscard]] std::vector<TouchPoint> snapshot() const
     {
         std::vector<TouchPoint> points;
-        int w, h, orientation;
+        ScreenGeometry screen;
         for (;;)
         {
-            std::unique_lock lock(mutex);
-            if (width <= 0 || height <= 0) return {};
-            if (points.capacity() < reported.size())
+            std::unique_lock lock(stateMutex);
+            if (shared.screen.width <= 0 || shared.screen.height <= 0) return {};
+            if (points.capacity() < shared.contacts.size())
             {
-                const size_t capacity = reported.capacity();
+                const size_t capacity = shared.contacts.size();
                 lock.unlock();
                 points.reserve(capacity);
                 continue; // 扩容期间状态可能改变，重新获取完整快照。
             }
-            w = width;
-            h = height;
-            orientation = rotation;
-            for (const auto &contact : reported) points.push_back({contact.slot, contact.pos.x, contact.pos.y});
+            screen = shared.screen;
+            for (const auto &contact : shared.contacts) points.push_back({contact.contactId, contact.position.x, contact.position.y});
             break;
         }
         for (auto &point : points)
         {
-            const auto p = NormalizedToScreen({point.x, point.y}, w, h, -orientation);
-            point.x = p.x;
-            point.y = p.y;
+            const auto position = screen.toScreen({point.x, point.y});
+            point.x = position.x;
+            point.y = position.y;
         }
         return points;
     }
 
-    int setBlocking(bool block)
+    // 控制 EVIOCGRAB 独占，不改变读文件的非阻塞模式。
+    int setBlocking(bool grabInput)
     {
-        int status = 0;
-        std::lock_guard lock(mutex);
-        if (fd < 0) return status = -ENODEV;
-        if (workerStatus != 0) return status = workerStatus;
-        if (block == blocking) return status;
+        std::lock_guard lock(stateMutex);
+        if (reader.fd < 0) return -ENODEV;
+        if (shared.readStatus) return shared.readStatus;
+        if (grabInput == reader.grabbed) return 0;
         // EVIOCGRAB：1 启用独占，0 取消独占。
-        if (ioctl(fd, EVIOCGRAB, static_cast<int>(block)) < 0) return status = -errno;
-        blocking = block;
-        return status;
+        if (ioctl(reader.fd, EVIOCGRAB, static_cast<int>(grabInput)) < 0) return -errno;
+        reader.grabbed = grabInput;
+        return 0;
     }
 
     // 在渲染线程的 ImGui::NewFrame 之前消费已提交的触摸事件。
     void updateImGui()
     {
-        frame.clear();
-        int w, h, orientation;
-        size_t eventCount;
+        render.screenPoints.clear();
+        render.pointerSamples.clear();
+        ScreenGeometry screen;
         {
-            std::lock_guard lock(mutex);
-            w = width;
-            h = height;
-            orientation = rotation;
-            // frame 已按设备 slot 数预分配，此处只复制，不分配或调用 ImGui。
-            for (const auto &contact : reported) frame.push_back(contact);
-            eventCount = count;
-            std::copy_n(pending.begin(), eventCount, dispatch.begin());
-            count = 0;
+            std::lock_guard lock(stateMutex);
+            screen = shared.screen;
+            for (const auto &contact : shared.contacts) render.screenPoints.push_back({contact.contactId, contact.position.x, contact.position.y});
+            render.pointerSamples.swap(shared.pointerSamples);
         }
-        for (auto &contact : frame) contact.pos = NormalizedToScreen(contact.pos, w, h, -orientation);
-        if (!eventCount) return;
+        for (auto &point : render.screenPoints)
+        {
+            const auto position = screen.toScreen({point.x, point.y});
+            point.x = position.x;
+            point.y = position.y;
+        }
+        if (render.pointerSamples.empty()) return;
         ImGuiIO &io = ImGui::GetIO();
         io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
-        for (size_t i = 0; i < eventCount; ++i)
+        for (const auto &sample : render.pointerSamples)
         {
-            const auto &event = dispatch[i];
-            if (event.kind == Event::Position) io.AddMousePosEvent(event.x, event.y);
-            else io.AddMouseButtonEvent(0, event.kind == Event::Press);
+            if (sample.pressed) io.AddMousePosEvent(sample.screenX, sample.screenY);
+            io.AddMouseButtonEvent(0, sample.pressed);
         }
     }
 
@@ -359,13 +452,14 @@ public:
     void drawTouchDebug(ImDrawList &draw, const TouchDebugView &view) const
     {
         bool hit = false;
-        for (const auto &[slot, position] : frame)
+        for (const auto &point : render.screenPoints)
         {
+            const ImVec2 position{point.x, point.y};
             if (view.showRect && position.x >= view.rectMin.x && position.x < view.rectMax.x && position.y >= view.rectMin.y && position.y < view.rectMax.y) hit = true;
             if (!view.showPoints) continue;
             draw.AddCircleFilled({position.x, position.y}, 15.0f, IM_COL32(255, 0, 0, 200));
             char label[24];
-            std::snprintf(label, sizeof(label), "ID:%d", slot);
+            std::snprintf(label, sizeof(label), "ID:%d", point.slot);
             draw.AddText({position.x + 10.0f, position.y}, IM_COL32_WHITE, label);
         }
         if (view.showRect)

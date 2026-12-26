@@ -474,12 +474,12 @@ Android 端使用 NDK 构建 ARM64 可执行程序 `LS_KTool`，不是 APK。[an
 Windows 下在仓库根目录执行：
 
 ```powershell
-.\build_all_ndk.ps1 -NdkBuild 'E:\android-ndk-r29\ndk-build.cmd' -Jobs 12
+.\build_all_ndk.ps1 -Jobs 12
 ```
 
-将 `-NdkBuild` 改为本机 NDK 路径。脚本会下载并校验内嵌的 ARM64 cloudflared 资源，再调用 `ndk-build`。
+默认使用环境变量 `ANDROID_NDK_HOME` 下的 `ndk-build.cmd`，也可通过 `-NdkBuild 'D:\AndroidBuildEnv\ndk\29.0.14206865\ndk-build.cmd'` 手动指定本机路径。脚本会下载并校验内嵌的 ARM64 cloudflared 资源，再调用 `ndk-build`。
 
-构建产物位于 `android/libs/arm64-v8a/LS_KTool`。默认构建目标会通过 ADB 推送到设备，再用 `su` 安装到 `/data/akernel/LS_KTool`，因此需要将 `adb` 加入 `PATH`，连接已授权且可使用 root shell 的设备。连接多台设备时，可先设置 `ANDROID_SERIAL` 选择目标。
+构建产物位于 `android/libs/arm64-v8a/LS_KTool`。默认构建目标会通过 ADB 推送到设备，再用 `su` 安装到 `/data/adb/akernel/LS_KTool`，因此需要将 `adb` 加入 `PATH`，连接已授权且可使用 root shell 的设备。连接多台设备时，可先设置 `ANDROID_SERIAL` 选择目标。
 
 ### 12.3 加载与启动
 
@@ -493,7 +493,7 @@ adb shell su -c 'insmod /data/local/tmp/6.1-Android14.ko'
 模块初始化时会把 `LSDRIVER_VERSION` 写入内核日志。加载成功后启动 Android 程序：
 
 ```sh
-cd /data/akernel
+cd /data/adb/akernel
 ./LS_KTool
 ```
 

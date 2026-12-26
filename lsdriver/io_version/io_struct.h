@@ -220,10 +220,10 @@ struct virtual_gyro
 
 struct virtual_input
 {
-    int request_virtual_slots;  // 初始化时请求的虚拟 slot 数量
-    int POSITION_X, POSITION_Y; // 初始化触摸时返回的触摸面板 ABS 最大值
-    int slot;                   // 触摸槽位
-    int x, y;                   // 触摸坐标
+    int requested_virtual_contacts; // 初始化时预留的虚拟触点数，Type A/B 共用
+    int POSITION_X, POSITION_Y;     // 初始化返回的触摸面板原始坐标轴最大值
+    int slot;                       // 虚拟触点索引，非硬件 slot 或 tracking ID
+    int x, y;                       // 触摸面板原始坐标
 };
 
 #define MAX_MODULES      1024

@@ -1,497 +1,533 @@
-#include <linux/kernel.h>
+#ifndef VIRTUAL_INPUT_H
+#define VIRTUAL_INPUT_H
+
+#include <linux/bitmap.h>
+#include <linux/device.h>
 #include <linux/input.h>
 #include <linux/input/mt.h>
-#include <linux/device.h>
+#include <linux/mutex.h>
+#include <linux/slab.h>
+#include "inline_hook_frame.h"
 #include "klog/lsdriver_log.h"
 
 /*
-在 Linux 输入子系统中，上报一个手指的事件不是通过一个结构体一次性发过去的，而是像下面这样流式（Stream）分步发送的：
-
-步骤 1： ABS_MT_SLOT = 5 （修改全局当前槽位为 5）
-步骤 2： ABS_MT_POSITION_X = 100 （向当前槽位写入 X）
-步骤 3： ABS_MT_POSITION_Y = 200 （向当前槽位写入 Y）
-步骤 4： SYN_REPORT （提交）
-
+HONOR WIN2（实测 BRM-AN00 / input_mt_wrapper）使用 Type A：没有 ABS_MT_SLOT，
+触点以 SYN_MT_REPORT 分隔，SYN_REPORT 提交完整集合；实测同帧 tracking ID 为 2、1、0。
+Type B 则通过 ABS_MT_SLOT 增量更新。两种协议共用 input_handle_event 这一条 hook，
+在设备 event_lock 内合并物理与虚拟触摸，不修改 mt->num_slots、flags 或 keybit。
 */
-// ==================== 配置调整 ====================
-#define MAX_VIRTUAL_SLOTS 16
-// 运行时可配置的触摸参数（在 init_virtual_input_params 中动态初始化）
-static int vtouch_tracking_id_base = 0; // 虚拟手指 tracking_id 起始值
-static int original_slots = 0;          // 物理驱动原始 slot 总数
-static int physical_slots = 0;          // 物理驱动占用 slot 数量
-static int virtual_slots = 0;           // 虚拟驱动占用 slot 数量
-static int virtual_slot_base = 0;       // 虚拟 slot 在硬件上的起始索引 (= physical_slots)
+#define MAX_VIRTUAL_CONTACTS 16
+#define MAX_TOTAL_CONTACTS   32
 
-// 虚拟触摸上下文
+static const unsigned int vtouch_key_codes[] = {
+    BTN_TOUCH, BTN_TOOL_FINGER, BTN_TOOL_DOUBLETAP, BTN_TOOL_TRIPLETAP, BTN_TOOL_QUADTAP, BTN_TOOL_QUINTTAP,
+};
+
+struct vtouch_physical_contact
+{
+    DECLARE_BITMAP(present_axes, ABS_CNT);
+    int axis_values[ABS_CNT];
+    int reported_tracking_id; // 对外 ID；axis_values 保留驱动原始 ID，卸载时归还。
+};
+
+struct vtouch_physical_frame
+{
+    int contact_count;
+    struct vtouch_physical_contact contacts[MAX_TOTAL_CONTACTS];
+};
+
 static struct
 {
+    // 生命周期：控制锁负责安装/卸载，hook_refs 保护在途回调。
     struct input_dev *dev;
-
-    //  对应虚拟手指的 tracking id，最大支持 MAX_VIRTUAL_SLOTS 个
-    int tracking_ids[MAX_VIRTUAL_SLOTS];
-
-    // 初始化后固定策略，新触点才分配 ID。
-    bool tracking_id_fixed;
-    int tracking_id_min;
-    int tracking_id_max;
-    int next_tracking_id;
-
-    bool has_touch_major;
-    bool has_width_major;
-    bool has_pressure;
-    bool global_keys_locked;
-    bool initialized;
-} vt = {
-    .global_keys_locked = false,
-    .initialized = false,
-};
-// 返回当前有多少虚拟 slot 处于按下状态
-static inline int vt_active_count(void)
-{
-    int count = 0;
-    for (int i = 0; i < virtual_slots; i++)
-        if (vt.tracking_ids[i] != -1) count++;
-    return count;
-}
-
-// 动态初始化虚拟触摸的运行时参数，若设备实际 slot 数不足，init 后 v_touch_init 会返回 -EINVAL。
-static inline int init_virtual_input_params(int requested_virtual_slots)
-{
-    if (requested_virtual_slots <= 0 || requested_virtual_slots > MAX_VIRTUAL_SLOTS) return -EINVAL;
-
-    virtual_slots = requested_virtual_slots;
-    original_slots = 10; // 固定以 10 个 slot 作为总池
-    physical_slots = original_slots - virtual_slots;
-    if (physical_slots <= 0) return -EINVAL;
-
-    virtual_slot_base = physical_slots;
-    vtouch_tracking_id_base = 40000;
-
-    for (int i = 0; i < MAX_VIRTUAL_SLOTS; i++) vt.tracking_ids[i] = -1;
-
-    return 0;
-}
-// clang-format off
-static int init_virtual_tracking_params(struct input_dev *dev)
-{
-    int minimum = max(0, dev->absinfo[ABS_MT_TRACKING_ID].minimum);
-    int maximum = min(TRKID_MAX, dev->absinfo[ABS_MT_TRACKING_ID].maximum);
-    if (maximum < minimum || maximum - minimum + 1 < virtual_slots) return -EINVAL;
-
-    vt.tracking_id_min = minimum;
-    vt.tracking_id_max = maximum;
-    vtouch_tracking_id_base = clamp(vtouch_tracking_id_base, minimum, maximum - virtual_slots + 1);
-    vt.next_tracking_id = vtouch_tracking_id_base;
-
-    // 已验证的一加 touchpanel 特征；其他节点默认递增，不单凭 trkid 为零判断。
-    vt.tracking_id_fixed = dev->name 
-    && !__builtin_strcmp(dev->name, "touchpanel") 
-    && dev->mt->trkid == 0 && test_bit(BTN_TOOL_FINGER, dev->keybit) 
-    && test_bit(ABS_MT_TOUCH_MAJOR, dev->absbit) 
-    && test_bit(ABS_MT_TOUCH_MINOR, dev->absbit) 
-    && test_bit(ABS_MT_WIDTH_MAJOR, dev->absbit) 
-    && test_bit(ABS_MT_PRESSURE, dev->absbit) 
-    && dev->absinfo[ABS_MT_WIDTH_MAJOR].minimum == 0 
-    && dev->absinfo[ABS_MT_WIDTH_MAJOR].maximum == 0 
-    && dev->absinfo[ABS_MT_PRESSURE].minimum == 0 
-    && dev->absinfo[ABS_MT_PRESSURE].maximum == 0;
-
-    return 0;
-}
-// clang-format on
-static int alloc_virtual_tracking_id(int slot)
-{
-    for (int attempt = 0; attempt <= physical_slots + virtual_slots; attempt++)
+    void (*original_handle_event)(struct input_dev *, unsigned int, unsigned int, int);
+    int hook_refs;
+    bool enabled;
+    struct
     {
-        int tracking_id = vt.tracking_id_fixed ? vtouch_tracking_id_base + slot : vt.next_tracking_id;
-        if (!vt.tracking_id_fixed) vt.next_tracking_id = tracking_id == vt.tracking_id_max ? vt.tracking_id_min : tracking_id + 1;
+        unsigned int event_capacity;
+        struct input_value *events; // 启用期间保存设备原缓冲；启用前/卸载交换后持有待释放的新缓冲。
+    } event_buffer;
 
-        // 回绕时跳过仍在使用的 ID，固定模式冲突则拒绝本次按下。
-        bool in_use = false;
-        for (int physical_slot = 0; physical_slot < physical_slots; physical_slot++)
-            if (input_mt_get_value(&vt.dev->mt->slots[physical_slot], ABS_MT_TRACKING_ID) == tracking_id) in_use = true;
-        for (int virtual_slot = 0; virtual_slot < virtual_slots; virtual_slot++)
-            if (vt.tracking_ids[virtual_slot] == tracking_id) in_use = true;
-
-        if (!in_use) return tracking_id;
-        if (vt.tracking_id_fixed) return -EBUSY;
-    }
-    return -ENOSPC;
-}
-
-// 修改触摸屏设备的slot数量
-static inline int hijack_init_slots(struct input_dev *dev)
-{
-    struct input_mt *mt = dev->mt;
-
-    if (!mt) return -EINVAL;
-
-    /*
- 这里把内核中触摸屏设备支持的slot截断到0~(physical_slots-1)
- 会有个问题:触摸屏驱动还会自己单独认为有0-9个slot，
-     触摸驱动会继续遍历所有slot上报存活事件(注意:不是说有多少个真实手指就触摸驱动就上报多少，而是会固定遍历所有上报，被使用的slot就上报存活，没有使用的slot上报不存活)
-
-     会出现这种情况:
-         真实手指在触摸到4个时：驱动发(把当前活跃slot切换到4事件)，
-         内核输入子系统检测到触摸屏设备支持到slot4 ,会把当前活跃dev->mt->slot写为4，
-         驱动继续发(存活事件)，当前活跃slot就标记为存活了
-         驱动会继续发(切换到slot5事件)
-         内核输入子系统检测设备只支持到0-4，会拒绝dev->mt->slot写为5
-         驱动继续发(不存活事件)，前面说了会固定循环
-
-     关键:当前活跃 Slot 指针（dev->mt->slot）依然停留在上一步成功的 Slot 4 上
-         然后跟在后面的不存活事件,内核输入子系统把当前活跃slot4标记为不存活!!!
-         就出现4刚刚上报存活，就被上报不存活，
-         存活和不存活间隙过于短了
-         上层Android系统会直接当这个slot为无效,自然Android就不会响应这次的物理驱动事件，肉眼看就是手指按下系统不响应
-
-     当前方案：保留若干 slot 给物理驱动，其余 slot 分配给虚拟触摸。
-         */
-    mt->num_slots = physical_slots;
-
-    // --- Flag 设置 ---
-    mt->flags &= ~INPUT_MT_DROP_UNUSED; // 即使没更新也不要丢弃
-    mt->flags |= INPUT_MT_DIRECT;
-    mt->flags &= ~INPUT_MT_POINTER; // 禁用内核自动按键计算，防止 Key Flapping
-
-    // --- 告诉 Android 我们支持 original_slots 个 Slot ---
-    // 虽然触摸设备 num_slots 被截断为 physical_slots (给输入子系统看),
-    // 但我们要让 Android 看到完整的 slot 范围, 否则虚拟手指无法使用。
-    input_set_abs_params(dev, ABS_MT_SLOT, 0, original_slots - 1, 0, 0); // 例如 0~9 => 10 个
-
-    return 0;
-}
-// 暂时剥夺(或恢复)整个输入设备发送"全局触摸状态"的能力，以此来强行拦截物理驱动的(UP)信号，防止虚拟滑动被打断。
-static inline void set_global_key_bits(struct input_dev *dev, bool enable)
-{
-    if (enable)
+    // 虚拟触点：contact_limit 是预留数量；A 全量发送，B 只发送 dirty_mask 标记的触点。
+    struct
     {
-        set_bit(BTN_TOUCH, dev->keybit);
-        set_bit(BTN_TOOL_FINGER, dev->keybit);
-        set_bit(BTN_TOOL_DOUBLETAP, dev->keybit);
+        int contact_limit;
+        int tracking_id_base;
+        uint32_t dirty_mask;
+        struct
+        {
+            bool active;
+            int raw_x, raw_y;
+        } contacts[MAX_VIRTUAL_CONTACTS];
+    } virtual_touch;
+
+    // 物理状态：以下字段只在 dev->event_lock 内读写。
+    int physical_contact_limit;  // 可接收的物理触点上限，不是当前按下数量。
+    bool physical_frame_pending; // 物理半帧尚未结束，虚拟更新等到 SYN_REPORT 一起提交。
+    union
+    {
+        struct
+        {
+            bool snapshot_ready; // 已有完整物理快照，或初始化时没有手指按住。
+            bool frame_released; // 当前物理帧已收到 BTN_TOUCH=0，丢弃残余触点属性。
+            bool physical_key_state[ARRAY_SIZE(vtouch_key_codes)];
+            unsigned int write_frame_index;
+            struct vtouch_physical_frame frames[2]; // write_frame_index 是待提交帧，另一份是完整快照。
+        } type_a;
+        struct
+        {
+            int selected_slot; // 物理驱动选择的槽位，越界选择记为 -1。
+            int original_tracking_ids[MAX_TOTAL_CONTACTS];
+        } type_b;
+    };
+} vtouch;
+
+static DEFINE_MUTEX(vtouch_control_lock);
+
+// 调用原处理函数而不重入 hook；调用者必须持设备锁。
+__attribute__((no_sanitize("cfi", "kcfi"))) static void vtouch_emit_event(unsigned int event_type, unsigned int event_code, int event_value)
+{
+    vtouch.original_handle_event(vtouch.dev, event_type, event_code, event_value);
+}
+
+// 物理 ID 不能占用虚拟保留区，也不能复用仍在本帧或上一帧存活的 ID。
+static bool vtouch_tracking_id_in_use(int tracking_id, int skip_slot_index)
+{
+    if (vtouch.dev->mt)
+    {
+        for (int slot_index = 0; slot_index < vtouch.physical_contact_limit; slot_index++)
+            if (slot_index != skip_slot_index && input_mt_get_value(&vtouch.dev->mt->slots[slot_index], ABS_MT_TRACKING_ID) == tracking_id) return true;
     }
     else
     {
-        clear_bit(BTN_TOUCH, dev->keybit);
-        clear_bit(BTN_TOOL_FINGER, dev->keybit);
-        clear_bit(BTN_TOOL_DOUBLETAP, dev->keybit);
+        for (int frame_index = 0; frame_index < ARRAY_SIZE(vtouch.type_a.frames); frame_index++)
+            for (int contact_index = 0; contact_index < vtouch.type_a.frames[frame_index].contact_count; contact_index++)
+                if (vtouch.type_a.frames[frame_index].contacts[contact_index].reported_tracking_id == tracking_id) return true;
+    }
+    return false;
+}
+
+static int vtouch_map_physical_id(int original_tracking_id, int skip_slot_index)
+{
+    int min_tracking_id = max(0, input_abs_get_min(vtouch.dev, ABS_MT_TRACKING_ID));
+    if (original_tracking_id >= min_tracking_id && original_tracking_id < vtouch.virtual_touch.tracking_id_base && !vtouch_tracking_id_in_use(original_tracking_id, skip_slot_index)) return original_tracking_id;
+    for (int attempt = 0, candidate_id = min_tracking_id; attempt <= 2 * vtouch.physical_contact_limit && candidate_id < vtouch.virtual_touch.tracking_id_base; attempt++, candidate_id++)
+        if (!vtouch_tracking_id_in_use(candidate_id, skip_slot_index)) return candidate_id;
+    return -ENOSPC;
+}
+
+// Type A 直接写入当前帧的下一触点，分隔时确认，不额外复制触点。
+static void vtouch_type_a_finish_contact(void)
+{
+    struct vtouch_physical_frame *write_frame = &vtouch.type_a.frames[vtouch.type_a.write_frame_index];
+    struct vtouch_physical_frame *committed_frame = &vtouch.type_a.frames[vtouch.type_a.write_frame_index ^ 1];
+    struct vtouch_physical_contact *contact = &write_frame->contacts[write_frame->contact_count];
+    if (vtouch.type_a.frame_released || write_frame->contact_count >= vtouch.physical_contact_limit || !test_bit(ABS_MT_POSITION_X, contact->present_axes) || !test_bit(ABS_MT_POSITION_Y, contact->present_axes) || !test_bit(ABS_MT_TRACKING_ID, contact->present_axes)) goto out;
+
+    int original_tracking_id = contact->axis_values[ABS_MT_TRACKING_ID];
+    if (original_tracking_id < 0) goto out;
+    for (int contact_index = 0; contact_index < write_frame->contact_count; contact_index++)
+        if (write_frame->contacts[contact_index].axis_values[ABS_MT_TRACKING_ID] == original_tracking_id) goto out;
+
+    int reported_tracking_id = -1;
+    for (int contact_index = 0; contact_index < committed_frame->contact_count; contact_index++)
+        if (committed_frame->contacts[contact_index].axis_values[ABS_MT_TRACKING_ID] == original_tracking_id) reported_tracking_id = committed_frame->contacts[contact_index].reported_tracking_id;
+    if (reported_tracking_id < 0) reported_tracking_id = vtouch_map_physical_id(original_tracking_id, -1);
+    // ID 耗尽时延后一帧接收新触点，让旧 ID 先完成抬起。
+    if (reported_tracking_id >= 0)
+    {
+        contact->reported_tracking_id = reported_tracking_id;
+        write_frame->contact_count++;
+    }
+out:
+    __builtin_memset(write_frame->contacts[write_frame->contact_count].present_axes, 0, sizeof(contact->present_axes));
+}
+
+// Type A 在 SYN_REPORT 交换双缓冲；只清下一触点位图，不复制或清空整帧。
+static void vtouch_type_a_collect_event(unsigned int event_type, unsigned int event_code, int event_value)
+{
+    struct vtouch_physical_frame *write_frame = &vtouch.type_a.frames[vtouch.type_a.write_frame_index];
+    struct vtouch_physical_contact *contact = &write_frame->contacts[write_frame->contact_count];
+    if (event_type == EV_ABS && event_code < ABS_CNT && test_bit(event_code, vtouch.dev->absbit))
+    {
+        contact->axis_values[event_code] = event_value;
+        __set_bit(event_code, contact->present_axes);
+    }
+    else if (event_type == EV_KEY && event_code == BTN_TOUCH)
+    {
+        vtouch.type_a.frame_released = !event_value;
+        if (vtouch.type_a.frame_released)
+        {
+            write_frame->contact_count = 0;
+            __builtin_memset(write_frame->contacts[0].present_axes, 0, sizeof(contact->present_axes));
+        }
+    }
+    else if (event_type == EV_SYN && (event_code == SYN_MT_REPORT || event_code == SYN_REPORT))
+    {
+        vtouch_type_a_finish_contact();
+        if (event_code == SYN_REPORT)
+        {
+            vtouch.type_a.write_frame_index ^= 1;
+            write_frame = &vtouch.type_a.frames[vtouch.type_a.write_frame_index];
+            write_frame->contact_count = 0;
+            __builtin_memset(write_frame->contacts[0].present_axes, 0, sizeof(contact->present_axes));
+            vtouch.type_a.frame_released = false;
+            vtouch.type_a.snapshot_ready = true;
+        }
     }
 }
 
-// 全局按键更新
-static inline void update_global_keys(void)
+// 保留物理触点的全部已上报轴；卸载时使用原始 tracking ID。
+static void vtouch_emit_physical_contact(const struct vtouch_physical_contact *contact, bool use_original_tracking_id, bool end_contact)
 {
-    struct input_dev *dev = vt.dev;
-    struct input_mt *mt = dev->mt;
-    bool relock_keys = vt.global_keys_locked;
-    int count = 0;
-
-    // 遍历物理 Slot (0 ~ physical_slots-1)，检查是否有真实手指按在屏幕上
-    // 通过读取 mt 结构体中的 tracking_id 来判断
-    // tracking_id != -1 表示该 Slot 处于按下状态
-    for (int i = 0; i < physical_slots; i++)
+    unsigned long axis_code;
+    for_each_set_bit(axis_code, contact->present_axes, ABS_CNT)
     {
-        if (input_mt_get_value(&mt->slots[i], ABS_MT_TRACKING_ID) != -1) count++;
+        if (axis_code == ABS_MT_SLOT) continue;
+        vtouch_emit_event(EV_ABS, axis_code, axis_code == ABS_MT_TRACKING_ID && !use_original_tracking_id ? contact->reported_tracking_id : contact->axis_values[axis_code]);
     }
-
-    // 统计所有手指：物理+虚拟
-    count += vt_active_count();
-
-    /*
-    如果当前正在锁定全局按键，keybit 是被清掉的。
-    input_event 会检查 keybit，所以这里临时恢复能力，
-    发完我们自己的 BTN_TOUCH/BTN_TOOL_* 后再清回去，只拦物理驱动，不拦虚拟注入。
-    */
-    if (relock_keys) set_global_key_bits(dev, true);
-
-    // 注意：这里绝对不能调用 input_report_key，必须直接使用 input_event
-    input_event(dev, EV_KEY, BTN_TOUCH, count > 0);
-    input_event(dev, EV_KEY, BTN_TOOL_FINGER, count == 1);
-    input_event(dev, EV_KEY, BTN_TOOL_DOUBLETAP, count >= 2);
-
-    if (relock_keys) set_global_key_bits(dev, false);
+    if (end_contact) vtouch_emit_event(EV_SYN, SYN_MT_REPORT, 0);
 }
 
-// 调用者传 0 ~ virtual_slots-1，内部映射到硬件 slot
-static inline int send_report(int vslot, int x, int y, bool touching)
+// A 用触点分隔符，B 用槽位；抬起后不再上报坐标和压力。
+static void vtouch_emit_virtual_contact(int virtual_contact_index)
 {
-    struct input_dev *dev = vt.dev;
-    if (!dev) return -ENODEV;
+    bool active = vtouch.virtual_touch.contacts[virtual_contact_index].active;
+    if (vtouch.dev->mt) vtouch_emit_event(EV_ABS, ABS_MT_SLOT, vtouch.physical_contact_limit + virtual_contact_index);
+    else if (!active) return;
+    vtouch_emit_event(EV_ABS, ABS_MT_TRACKING_ID, active ? vtouch.virtual_touch.tracking_id_base + virtual_contact_index : -1);
+    if (!active) return;
 
-    struct input_mt *mt = dev->mt;
-    if (!mt) return -ENODEV;
-
-    if ((unsigned)vslot >= virtual_slots) return -EINVAL;
-
-    if (touching && vt.tracking_ids[vslot] == -1) return -EINVAL;
-
-    int hw_slot = virtual_slot_base + vslot;
-    int tracking_id = touching ? vt.tracking_ids[vslot] : -1;
-
-    // 记住当前物理驱动正在操作的 slot
-    int old_slot = mt->slot;
-
-    // 瞬间开启所有 slot
-    mt->num_slots = original_slots;
-
-    // 选中目标虚拟 slot
-    input_event(dev, EV_ABS, ABS_MT_SLOT, hw_slot);
-
-    // 报告状态，注意了这里如果上报死亡：后续严禁对一个已经宣告死亡的 Slot 上报任何物理属性（ABS）。
-    input_event(dev, EV_ABS, ABS_MT_TRACKING_ID, tracking_id);
-
-    if (touching)
+    vtouch_emit_event(EV_ABS, ABS_MT_POSITION_X, vtouch.virtual_touch.contacts[virtual_contact_index].raw_x);
+    vtouch_emit_event(EV_ABS, ABS_MT_POSITION_Y, vtouch.virtual_touch.contacts[virtual_contact_index].raw_y);
+    static const unsigned int attribute_codes[] = {ABS_MT_TOUCH_MAJOR, ABS_MT_WIDTH_MAJOR, ABS_MT_PRESSURE};
+    for (int attribute_index = 0; attribute_index < ARRAY_SIZE(attribute_codes); attribute_index++)
     {
-        // 上报坐标
-        input_event(dev, EV_ABS, ABS_MT_POSITION_X, x);
-        input_event(dev, EV_ABS, ABS_MT_POSITION_Y, y);
-
-        // 上报伪造面积和压力
-        if (vt.has_touch_major) input_event(dev, EV_ABS, ABS_MT_TOUCH_MAJOR, 10);
-        if (vt.has_width_major) input_event(dev, EV_ABS, ABS_MT_WIDTH_MAJOR, 10);
-        if (vt.has_pressure) input_event(dev, EV_ABS, ABS_MT_PRESSURE, 60);
+        unsigned int axis_code = attribute_codes[attribute_index];
+        if (test_bit(axis_code, vtouch.dev->absbit)) vtouch_emit_event(EV_ABS, axis_code, clamp(attribute_index == 2 ? 60 : 10, vtouch.dev->absinfo[axis_code].minimum, vtouch.dev->absinfo[axis_code].maximum));
     }
-
-    // 删除 input_mt_sync_frame(dev);
-    // 手动精准控制了虚拟 Slot 的所有属性，且是 Type B 协议，
-    // 绝对不能调用 sync_frame，否则会强制刷新真实手指的残缺帧。导致真实手指也出现抖动
-
-    // 恢复: 这是解决"跳跃"最核心的一步，把接下来的写入权还给刚才被打断的真实坑位。
-    // 这样真实驱动即使醒来，它的坐标依然会安全地写进 old_slot，而不会污染我们的虚拟 Slot。
-    input_event(dev, EV_ABS, ABS_MT_SLOT, old_slot);
-
-    // 上报结束立刻收回slot，物理驱动只看到 physical_slots 个 slot
-    mt->num_slots = physical_slots;
-
-    // 更新全局按键状态
-    update_global_keys();
-
-    // 提交总帧
-    input_event(dev, EV_SYN, SYN_REPORT, 0);
-
-    return 0;
+    if (!vtouch.dev->mt) vtouch_emit_event(EV_SYN, SYN_MT_REPORT, 0);
 }
-// clang-format off
-static int match_touchscreen(struct device *dev, void *data)
+
+// 唯一提交点：先汇总按键，再合并触点，最后提交一次 SYN_REPORT。
+static void vtouch_submit_frame(bool restore_physical_state)
 {
-    struct input_dev *input = to_input_dev(dev);
-    struct input_dev **result = data;
-
-    // NVT真实触屏设备也可能没有建立父设备关联，mt状态检查
-    if (/* !dev->parent || */ !input->mt || input->mt->num_slots <= 0 || !input->absinfo) return 0;
-
-    // 必须具备完整的 Type B 触摸能力。
-    if (!test_bit(EV_ABS, input->evbit) 
-    || !test_bit(EV_KEY, input->evbit) 
-    || !test_bit(BTN_TOUCH, input->keybit) 
-    || !test_bit(ABS_MT_SLOT, input->absbit) 
-    || !test_bit(ABS_MT_TRACKING_ID, input->absbit) 
-    || !test_bit(ABS_MT_POSITION_X, input->absbit) 
-    || !test_bit(ABS_MT_POSITION_Y, input->absbit)) return 0;
-
-    // 排除触摸板和仅支持笔的节点。
-    if (test_bit(INPUT_PROP_POINTER, input->propbit) || test_bit(INPUT_PROP_SEMI_MT, input->propbit)) return 0;
-
-    if ((test_bit(BTN_TOOL_PEN, input->keybit) 
-    || test_bit(BTN_TOOL_RUBBER, input->keybit)) 
-    && !test_bit(BTN_TOOL_FINGER, input->keybit)) return 0;
-
-    // 坐标轴必须有有效范围。
-    if (input->absinfo[ABS_MT_POSITION_X].maximum <= input->absinfo[ABS_MT_POSITION_X].minimum 
-    || input->absinfo[ABS_MT_POSITION_Y].maximum <= input->absinfo[ABS_MT_POSITION_Y].minimum) return 0;
-
-    // 优先直接触摸屏，兼容未标记 DIRECT 的旧驱动。
-    bool direct = test_bit(INPUT_PROP_DIRECT, input->propbit);
-    if (direct || !*result) *result = input;
-    return direct ? 1 : 0;
+    struct input_mt *mt = vtouch.dev->mt;
+    const struct vtouch_physical_frame *committed_frame = mt ? NULL : &vtouch.type_a.frames[vtouch.type_a.write_frame_index ^ 1];
+    int active_contact_count = committed_frame ? committed_frame->contact_count : 0;
+    if (mt)
+        for (int slot_index = 0; slot_index < vtouch.physical_contact_limit; slot_index++) active_contact_count += input_mt_get_value(&mt->slots[slot_index], ABS_MT_TRACKING_ID) >= 0;
+    for (int contact_index = 0; contact_index < vtouch.virtual_touch.contact_limit; contact_index++) active_contact_count += vtouch.virtual_touch.contacts[contact_index].active;
+    for (int key_index = 0; key_index < ARRAY_SIZE(vtouch_key_codes); key_index++)
+    {
+        bool pressed = key_index ? active_contact_count == key_index : active_contact_count > 0;
+        vtouch_emit_event(EV_KEY, vtouch_key_codes[key_index], restore_physical_state && !mt ? vtouch.type_a.physical_key_state[key_index] : pressed);
+    }
+    if (mt)
+    {
+        int previous_slot = mt->slot;
+        for (int contact_index = 0; contact_index < vtouch.virtual_touch.contact_limit; contact_index++)
+            if (vtouch.virtual_touch.dirty_mask & (1U << contact_index)) vtouch_emit_virtual_contact(contact_index);
+        vtouch_emit_event(EV_ABS, ABS_MT_SLOT, previous_slot);
+    }
+    else
+    {
+        for (int contact_index = 0; contact_index < committed_frame->contact_count; contact_index++) vtouch_emit_physical_contact(&committed_frame->contacts[contact_index], restore_physical_state, true);
+        for (int contact_index = 0; contact_index < vtouch.virtual_touch.contact_limit; contact_index++) vtouch_emit_virtual_contact(contact_index);
+        if (!active_contact_count) vtouch_emit_event(EV_SYN, SYN_MT_REPORT, 0);
+    }
+    vtouch_emit_event(EV_SYN, SYN_REPORT, 0);
+    vtouch.virtual_touch.dirty_mask = 0;
 }
-// clang-format on
-static int v_touch_init(int request_virtual_slots, int *max_x, int *max_y)
+
+// A 缓存整帧，B 拦截保留槽位；其他设备和无关事件继续原处理流程。
+static int vtouch_input_event_hook(struct pt_regs *hook_regs)
 {
-    if (!max_x || !max_y) return -EINVAL;
+    __atomic_add_fetch(&vtouch.hook_refs, 1, __ATOMIC_SEQ_CST);
+    int skip_original = 0;
+    struct input_dev *dev = (struct input_dev *)hook_regs->regs[0];
+    if (!__atomic_load_n(&vtouch.enabled, __ATOMIC_ACQUIRE) || dev != vtouch.dev) goto out;
 
-    if (vt.initialized)
+    unsigned int event_type = hook_regs->regs[1], event_code = hook_regs->regs[2];
+    int event_value = (int)hook_regs->regs[3];
+    if (event_type != EV_SYN) vtouch.physical_frame_pending = true;
+    if (event_type == EV_KEY)
     {
-        *max_x = vt.dev->absinfo[ABS_MT_POSITION_X].maximum;
-        *max_y = vt.dev->absinfo[ABS_MT_POSITION_Y].maximum;
-        return 0;
+        for (int key_index = 0; key_index < ARRAY_SIZE(vtouch_key_codes); key_index++)
+        {
+            if (event_code != vtouch_key_codes[key_index]) continue;
+            if (!dev->mt)
+            {
+                vtouch.type_a.physical_key_state[key_index] = event_value != 0;
+                vtouch_type_a_collect_event(event_type, event_code, event_value);
+            }
+            skip_original = 1;
+            goto out;
+        }
     }
 
-    // request_virtual_slots == 0 表示用户不启用虚拟触摸，直接返回成功
-    if (request_virtual_slots <= 0)
+    if (event_type == EV_SYN && event_code == SYN_REPORT)
     {
-        *max_x = 0;
-        *max_y = 0;
-        return 0;
+        if (!vtouch.dev->mt) vtouch_type_a_collect_event(event_type, event_code, event_value);
+        vtouch_submit_frame(false);
+        vtouch.physical_frame_pending = false;
+        skip_original = 1;
+    }
+    else if (!vtouch.dev->mt && (event_type == EV_ABS || (event_type == EV_SYN && event_code == SYN_MT_REPORT)))
+    {
+        vtouch_type_a_collect_event(event_type, event_code, event_value);
+        skip_original = 1;
+    }
+    else if (vtouch.dev->mt && event_type == EV_ABS)
+    {
+        if (event_code == ABS_MT_SLOT)
+        {
+            vtouch.type_b.selected_slot = event_value >= 0 && event_value < dev->mt->num_slots ? event_value : -1;
+        }
+        else if (input_is_mt_value(event_code))
+        {
+            int slot_index = vtouch.type_b.selected_slot;
+            if (slot_index < 0 || slot_index >= vtouch.physical_contact_limit) skip_original = 1;
+            else if (event_code == ABS_MT_TRACKING_ID)
+            {
+                int reported_tracking_id = input_mt_get_value(&dev->mt->slots[slot_index], ABS_MT_TRACKING_ID);
+                if (event_value < 0) vtouch.type_b.original_tracking_ids[slot_index] = -1;
+                else if (reported_tracking_id >= 0 && (event_value == reported_tracking_id || event_value == vtouch.type_b.original_tracking_ids[slot_index])) event_value = reported_tracking_id;
+                else
+                {
+                    vtouch.type_b.original_tracking_ids[slot_index] = event_value;
+                    event_value = vtouch_map_physical_id(event_value, slot_index);
+                    if (event_value < 0) event_value = -1;
+                }
+                hook_regs->regs[3] = (uint32_t)event_value;
+            }
+        }
+    }
+out:
+    if (skip_original) hook_regs->pc = hook_regs->regs[30];
+    __atomic_sub_fetch(&vtouch.hook_refs, 1, __ATOMIC_SEQ_CST);
+    return skip_original;
+}
+
+static struct hook_entry vtouch_hooks[] = {
+    HOOK_ENTRY("input_handle_event", vtouch_input_event_hook),
+};
+
+static int vtouch_select_device(struct device *device, void *input_device_type)
+{
+    // input_class 还包含 evdev 子节点，只能对 input_dev 使用 to_input_dev。
+    if (device->type != input_device_type) return 0;
+    struct input_dev *candidate = to_input_dev(device);
+    if (!candidate->absinfo || !test_bit(EV_ABS, candidate->evbit) || !test_bit(EV_KEY, candidate->evbit) || !test_bit(BTN_TOUCH, candidate->keybit) || !test_bit(ABS_MT_TRACKING_ID, candidate->absbit) || !test_bit(ABS_MT_POSITION_X, candidate->absbit) || !test_bit(ABS_MT_POSITION_Y, candidate->absbit)) return 0;
+    if (test_bit(ABS_MT_SLOT, candidate->absbit) ? !candidate->mt || candidate->mt->num_slots <= 0 : candidate->mt != NULL) return 0;
+    if (test_bit(INPUT_PROP_POINTER, candidate->propbit) || test_bit(INPUT_PROP_SEMI_MT, candidate->propbit)) return 0;
+    if ((test_bit(BTN_TOOL_PEN, candidate->keybit) || test_bit(BTN_TOOL_RUBBER, candidate->keybit)) && !test_bit(BTN_TOOL_FINGER, candidate->keybit)) return 0;
+    if (input_abs_get_max(candidate, ABS_MT_POSITION_X) <= input_abs_get_min(candidate, ABS_MT_POSITION_X) || input_abs_get_max(candidate, ABS_MT_POSITION_Y) <= input_abs_get_min(candidate, ABS_MT_POSITION_Y)) return 0;
+
+    bool is_direct = test_bit(INPUT_PROP_DIRECT, candidate->propbit);
+    if (is_direct || !vtouch.dev)
+    {
+        get_device(device);
+        if (vtouch.dev) put_device(&vtouch.dev->dev);
+        vtouch.dev = candidate;
+    }
+    return is_direct ? 1 : 0;
+}
+
+// 统一回滚/卸载：锁内归还触点和缓冲区，移除 hook、排空引用后释放资源。
+static void vtouch_stop_locked(void)
+{
+    struct input_dev *dev = vtouch.dev;
+    if (vtouch.enabled)
+    {
+        unsigned long irq_flags;
+        spin_lock_irqsave(&dev->event_lock, irq_flags);
+        for (int contact_index = 0; contact_index < vtouch.virtual_touch.contact_limit; contact_index++) vtouch.virtual_touch.contacts[contact_index].active = false;
+        vtouch.virtual_touch.dirty_mask = (1U << vtouch.virtual_touch.contact_limit) - 1;
+        if (dev->mt)
+        {
+            int previous_slot = dev->mt->slot;
+            for (int slot_index = 0; slot_index < vtouch.physical_contact_limit; slot_index++)
+            {
+                vtouch_emit_event(EV_ABS, ABS_MT_SLOT, slot_index);
+                vtouch_emit_event(EV_ABS, ABS_MT_TRACKING_ID, vtouch.type_b.original_tracking_ids[slot_index]);
+            }
+            vtouch_emit_event(EV_ABS, ABS_MT_SLOT, previous_slot);
+        }
+        if (dev->mt || vtouch.type_a.snapshot_ready) vtouch_submit_frame(true);
+        // 保留 Type A 半帧，让后续硬件事件能在原路径上继续完成它。
+        if (!dev->mt && vtouch.physical_frame_pending)
+        {
+            const struct vtouch_physical_frame *write_frame = &vtouch.type_a.frames[vtouch.type_a.write_frame_index];
+            for (int key_index = 0; key_index < ARRAY_SIZE(vtouch_key_codes); key_index++) vtouch_emit_event(EV_KEY, vtouch_key_codes[key_index], vtouch.type_a.physical_key_state[key_index]);
+            for (int contact_index = 0; contact_index < write_frame->contact_count; contact_index++) vtouch_emit_physical_contact(&write_frame->contacts[contact_index], true, true);
+            vtouch_emit_physical_contact(&write_frame->contacts[write_frame->contact_count], true, false);
+        }
+        if (dev->num_vals >= vtouch.event_buffer.event_capacity - 2) vtouch_emit_event(EV_SYN, SYN_REPORT, 0);
+        __builtin_memcpy(vtouch.event_buffer.events, dev->vals, dev->num_vals * sizeof(*dev->vals));
+        swap(dev->vals, vtouch.event_buffer.events);
+        swap(dev->max_vals, vtouch.event_buffer.event_capacity);
+        __atomic_store_n(&vtouch.enabled, false, __ATOMIC_RELEASE);
+        spin_unlock_irqrestore(&dev->event_lock, irq_flags);
     }
 
-    int ret = init_virtual_input_params(request_virtual_slots);
-    if (ret) return ret;
+    inline_hook_remove(vtouch_hooks);
+    while (__atomic_load_n(&vtouch.hook_refs, __ATOMIC_SEQ_CST))
+    {
+        cpu_relax();
+        cond_resched();
+    }
+    // 回放地址与缓冲区必须保留到全部在途回调退出，之后才能归还设备引用。
+    vtouch.original_handle_event = NULL;
+    kfree(vtouch.event_buffer.events);
+    if (dev) put_device(&dev->dev);
+    __builtin_memset(&vtouch, 0, sizeof(vtouch));
+}
+
+// 准备资源 -> 安装单 hook -> 设备锁内发布；任一步失败都走同一清理入口。
+// requested_virtual_contacts 为预留虚拟触点数，首次传 0 不启用；已启用时不重新分配。
+static int v_touch_init(int requested_virtual_contacts, int *max_raw_x, int *max_raw_y)
+{
+    if (!max_raw_x || !max_raw_y || requested_virtual_contacts < 0 || requested_virtual_contacts > MAX_VIRTUAL_CONTACTS) return -EINVAL;
+    mutex_lock(&vtouch_control_lock);
+    int status = 0;
+    if (vtouch.enabled) goto out_size;
+    *max_raw_x = *max_raw_y = 0;
+    if (!requested_virtual_contacts) goto out;
 
     struct class *input_class = (struct class *)generic_kallsyms_lookup_name("input_class");
-    if (!input_class)
+    struct device_type *input_device_type = (struct device_type *)generic_kallsyms_lookup_name("input_dev_type");
+    if (!input_class || !input_device_type)
     {
-        ls_log_always_tag("vtouch", "input_class 查找失败\n");
-        return -EFAULT;
+        status = -ENOENT;
+        ls_log_always_tag("vtouch", "init failed phase=input-class status=%d\n", status);
+        goto out_release;
+    }
+    class_for_each_device(input_class, NULL, input_device_type, vtouch_select_device);
+    if (!vtouch.dev)
+    {
+        status = -ENODEV;
+        ls_log_always_tag("vtouch", "init failed phase=device status=%d\n", status);
+        goto out_release;
     }
 
-    struct input_dev *found = NULL;
-    class_for_each_device(input_class, NULL, &found, match_touchscreen);
-    if (!found)
+    struct input_dev *dev = vtouch.dev;
+    vtouch.virtual_touch.contact_limit = requested_virtual_contacts;
+    int min_tracking_id = max(0, input_abs_get_min(dev, ABS_MT_TRACKING_ID));
+    int max_tracking_id = min(TRKID_MAX, input_abs_get_max(dev, ABS_MT_TRACKING_ID));
+    int total_contact_limit = dev->mt ? dev->mt->num_slots : min(MAX_TOTAL_CONTACTS, max_tracking_id - min_tracking_id + 1);
+    if (max_tracking_id < min_tracking_id || max_tracking_id - min_tracking_id + 1 < total_contact_limit || total_contact_limit <= requested_virtual_contacts || total_contact_limit > MAX_TOTAL_CONTACTS || (dev->mt && (input_abs_get_min(dev, ABS_MT_SLOT) != 0 || input_abs_get_max(dev, ABS_MT_SLOT) < total_contact_limit - 1)))
     {
-        ls_log_always_tag("vtouch", "未找到触摸屏设备\n");
-        return -ENODEV;
+        status = -EINVAL;
+        ls_log_always_tag("vtouch", "init failed phase=capacity status=%d\n", status);
+        goto out_release;
+    }
+    vtouch.physical_contact_limit = total_contact_limit - requested_virtual_contacts;
+    vtouch.virtual_touch.tracking_id_base = max_tracking_id - requested_virtual_contacts + 1;
+    // 留足整帧空间，避免内核因缓冲区满而提前拆帧。
+    vtouch.event_buffer.event_capacity = dev->max_vals + total_contact_limit * (bitmap_weight(dev->absbit, ABS_CNT) + 2) + ARRAY_SIZE(vtouch_key_codes) + 8;
+    vtouch.event_buffer.events = kcalloc(vtouch.event_buffer.event_capacity, sizeof(*vtouch.event_buffer.events), GFP_KERNEL);
+    if (!vtouch.event_buffer.events)
+    {
+        status = -ENOMEM;
+        ls_log_always_tag("vtouch", "init failed phase=buffer status=%d\n", status);
+        goto out_release;
     }
 
-    ret = init_virtual_tracking_params(found);
-    if (ret)
+    status = inline_hook_install(vtouch_hooks);
+    if (status)
     {
-        ls_log_always_tag("vtouch", "tracking ID 参数初始化失败: %d\n", ret);
-        return ret;
+        ls_log_always_tag("vtouch", "init failed phase=hook status=%d\n", status);
+        goto out_release;
     }
+    vtouch.original_handle_event = (void *)(vtouch_hooks[0].trampoline + TRAMP_REPLAY_INST_INDEX);
 
-    get_device(&found->dev);
-    vt.dev = found;
-
-    ret = hijack_init_slots(found);
-    if (ret)
+    unsigned long irq_flags;
+    spin_lock_irqsave(&dev->event_lock, irq_flags);
+    if (dev->going_away || !dev->vals || dev->max_vals < 3 || dev->num_vals >= vtouch.event_buffer.event_capacity - 2)
     {
-        ls_log_always_tag("vtouch", "MT 劫持失败\n");
-        put_device(&found->dev);
-        vt.dev = NULL;
-        return ret;
+        status = -ENODEV;
+        spin_unlock_irqrestore(&dev->event_lock, irq_flags);
+        ls_log_always_tag("vtouch", "init failed phase=publish status=%d\n", status);
+        goto out_release;
     }
-
-    // 初始化时缓存设备能力，让 120Hz/240Hz 循环不再做原子位运算
-    vt.has_touch_major = test_bit(ABS_MT_TOUCH_MAJOR, found->absbit);
-    vt.has_width_major = test_bit(ABS_MT_WIDTH_MAJOR, found->absbit);
-    vt.has_pressure = test_bit(ABS_MT_PRESSURE, found->absbit);
-
-    *max_x = found->absinfo[ABS_MT_POSITION_X].maximum;
-    *max_y = found->absinfo[ABS_MT_POSITION_Y].maximum;
-    vt.initialized = true;
-
-    return 0;
+    __builtin_memcpy(vtouch.event_buffer.events, dev->vals, dev->num_vals * sizeof(*dev->vals));
+    swap(dev->vals, vtouch.event_buffer.events);
+    swap(dev->max_vals, vtouch.event_buffer.event_capacity);
+    vtouch.physical_frame_pending = dev->num_vals != 0;
+    if (dev->mt)
+    {
+        vtouch.type_b.selected_slot = dev->mt->slot;
+        for (int slot_index = 0; slot_index < vtouch.physical_contact_limit; slot_index++)
+        {
+            vtouch.type_b.original_tracking_ids[slot_index] = input_mt_get_value(&dev->mt->slots[slot_index], ABS_MT_TRACKING_ID);
+            if (vtouch.type_b.original_tracking_ids[slot_index] >= vtouch.virtual_touch.tracking_id_base)
+            {
+                vtouch_emit_event(EV_ABS, ABS_MT_SLOT, slot_index);
+                vtouch_emit_event(EV_ABS, ABS_MT_TRACKING_ID, vtouch_map_physical_id(vtouch.type_b.original_tracking_ids[slot_index], slot_index));
+            }
+        }
+        vtouch_emit_event(EV_ABS, ABS_MT_SLOT, vtouch.type_b.selected_slot);
+        vtouch.virtual_touch.dirty_mask = (1U << vtouch.virtual_touch.contact_limit) - 1;
+    }
+    else
+    {
+        for (int key_index = 0; key_index < ARRAY_SIZE(vtouch_key_codes); key_index++) vtouch.type_a.physical_key_state[key_index] = test_bit(vtouch_key_codes[key_index], dev->key);
+        vtouch.physical_frame_pending |= test_bit(BTN_TOUCH, dev->key);
+        vtouch.type_a.snapshot_ready = !vtouch.physical_frame_pending;
+        unsigned int retained_event_count = 0;
+        for (unsigned int event_index = 0; event_index < dev->num_vals; event_index++)
+        {
+            struct input_value buffered_event = dev->vals[event_index];
+            vtouch_type_a_collect_event(buffered_event.type, buffered_event.code, buffered_event.value);
+            if (buffered_event.type != EV_ABS && !(buffered_event.type == EV_SYN && buffered_event.code == SYN_MT_REPORT)) dev->vals[retained_event_count++] = buffered_event;
+        }
+        dev->num_vals = retained_event_count;
+    }
+    __atomic_store_n(&vtouch.enabled, true, __ATOMIC_RELEASE);
+    if (dev->mt && !vtouch.physical_frame_pending) vtouch_submit_frame(false);
+    spin_unlock_irqrestore(&dev->event_lock, irq_flags);
+out_size:
+    *max_raw_x = input_abs_get_max(vtouch.dev, ABS_MT_POSITION_X);
+    *max_raw_y = input_abs_get_max(vtouch.dev, ABS_MT_POSITION_Y);
+out_release:
+    if (status) vtouch_stop_locked();
+out:
+    mutex_unlock(&vtouch_control_lock);
+    return status;
 }
 
+// 与初始化共用控制锁，重复卸载和失败后的卸载均安全。
 static void v_touch_destroy(void)
 {
-    // 防止重复调用
-    if (!vt.initialized) return;
-
-    // 发送所有仍按下的虚拟 slot 的抬起信号
-    for (int i = 0; i < virtual_slots; i++)
-    {
-        if (vt.tracking_ids[i] != -1)
-        {
-            vt.tracking_ids[i] = -1;
-            send_report(i, 0, 0, false);
-        }
-    }
-
-    // 把控制权还给物理驱动
-    if (vt.dev)
-    {
-        set_global_key_bits(vt.dev, true);
-        vt.global_keys_locked = false;
-    }
-
-    // 恢复 num_slots 为原始值，让驱动重新看到全部 original_slots 个 slot
-    if (vt.dev && vt.dev->mt)
-    {
-        vt.dev->mt->num_slots = original_slots;
-        input_set_abs_params(vt.dev, ABS_MT_SLOT, 0, original_slots - 1, 0, 0);
-        vt.dev->mt->flags |= INPUT_MT_DROP_UNUSED;
-        vt.dev->mt->flags &= ~INPUT_MT_DIRECT;
-    }
-
-    if (vt.dev)
-    {
-        put_device(&vt.dev->dev);
-        vt.dev = NULL;
-    }
-
-    vt.initialized = false;
-
-    for (int i = 0; i < virtual_slots; i++) vt.tracking_ids[i] = -1;
+    mutex_lock(&vtouch_control_lock);
+    vtouch_stop_locked();
+    mutex_unlock(&vtouch_control_lock);
 }
 
-static void v_touch_event(enum request_op op, int slot, int x, int y)
+// 只更新虚拟触点状态；空闲时立即提交，物理半帧内则等 hook 合并。
+static void v_touch_event(enum request_op operation, int virtual_contact_index, int raw_x, int raw_y)
 {
-    if (!vt.initialized) return;
+    mutex_lock(&vtouch_control_lock);
+    if (!vtouch.enabled || (unsigned int)virtual_contact_index >= vtouch.virtual_touch.contact_limit) goto out;
+    bool touching = operation == request_op_touch_down || operation == request_op_touch_move;
+    if (!touching && operation != request_op_touch_up) goto out;
+    if (touching && (raw_x < input_abs_get_min(vtouch.dev, ABS_MT_POSITION_X) || raw_x >= input_abs_get_max(vtouch.dev, ABS_MT_POSITION_X) || raw_y < input_abs_get_min(vtouch.dev, ABS_MT_POSITION_Y) || raw_y >= input_abs_get_max(vtouch.dev, ABS_MT_POSITION_Y))) goto out;
 
-    // 越界保护,slot定义的是int,不是short,与内核字节对齐吧
-    if ((unsigned)slot >= virtual_slots) return;
-
-    // 坐标安全检查：只检查按下/移动，抬起事件不依赖 x/y。
-    // ABS 最大值本身也拒绝，避免 TouchUp(1,1,1,1) 这类脏坐标变成 raw 最大点后参与下一次 DOWN。和防止其他异常状态坐标上报
-    if (op == request_op_touch_down || op == request_op_touch_move)
+    unsigned long irq_flags;
+    spin_lock_irqsave(&vtouch.dev->event_lock, irq_flags);
+    if (operation == request_op_touch_down ? !vtouch.virtual_touch.contacts[virtual_contact_index].active : vtouch.virtual_touch.contacts[virtual_contact_index].active)
     {
-        if (!vt.dev || !vt.dev->absinfo) return;
-
-        int max_x = vt.dev->absinfo[ABS_MT_POSITION_X].maximum;
-        int max_y = vt.dev->absinfo[ABS_MT_POSITION_Y].maximum;
-
-        if (max_x <= 0 || max_y <= 0) return;
-
-        if (x < 0 || y < 0 || x >= max_x || y >= max_y) return;
+        vtouch.virtual_touch.contacts[virtual_contact_index].active = touching;
+        vtouch.virtual_touch.contacts[virtual_contact_index].raw_x = raw_x;
+        vtouch.virtual_touch.contacts[virtual_contact_index].raw_y = raw_y;
+        vtouch.virtual_touch.dirty_mask |= 1U << virtual_contact_index;
+        if (!vtouch.physical_frame_pending && (vtouch.dev->mt || vtouch.type_a.snapshot_ready)) vtouch_submit_frame(false);
     }
-
-    if (op == request_op_touch_move)
-    {
-        if (vt.tracking_ids[slot] != -1)
-        {
-            send_report(slot, x, y, true);
-        }
-    }
-    else if (op == request_op_touch_down)
-    {
-        if (vt.tracking_ids[slot] == -1)
-        {
-            int tracking_id = alloc_virtual_tracking_id(slot);
-            if (tracking_id < 0) return;
-            vt.tracking_ids[slot] = tracking_id;
-
-            // 按下前，确保系统允许发送触摸按键
-            // 第一个虚拟手指按下时，通常还没有锁定全局按键；send_report 会自己在 event_lock 内安全上报按键
-            if (vt_active_count() == 1)
-            {
-                int ret = send_report(slot, x, y, true);
-                if (ret)
-                {
-                    vt.tracking_ids[slot] = -1;
-                    return;
-                }
-                // 发送完毕立刻上锁
-                // 此时物理手指无论怎么抬起，内核触发的 BTN_TOUCH=0 都会被静默丢弃，无法打断虚拟滑动
-                set_global_key_bits(vt.dev, false);
-                vt.global_keys_locked = true;
-            }
-            else
-            {
-                // 已有虚拟手指按住（已锁），直接注入
-                int ret = send_report(slot, x, y, true);
-                if (ret) vt.tracking_ids[slot] = -1;
-            }
-        }
-    }
-    else if (op == request_op_touch_up)
-    {
-        if (vt.tracking_ids[slot] != -1)
-        {
-            vt.tracking_ids[slot] = -1;
-            bool last_virtual = vt_active_count() == 0;
-
-            // 虚拟手指抬起了
-            send_report(slot, 0, 0, false);
-
-            // 最后一个虚拟手指抬起了，再把全局按键能力还给物理驱动，
-            // 这里不要看最后的虚拟slot是否抬起成功，强行把自己记录slot被抬起，一定要解锁设备的全局按键能力，然后设备驱动清理残留slot
-            if (last_virtual)
-            {
-                set_global_key_bits(vt.dev, true);
-                vt.global_keys_locked = false;
-            }
-        }
-    }
+    spin_unlock_irqrestore(&vtouch.dev->event_lock, irq_flags);
+out:
+    mutex_unlock(&vtouch_control_lock);
 }
+
+#endif

@@ -232,10 +232,10 @@ public: // 公共类型定义
 
     struct virtual_input
     {
-        int request_virtual_slots;  // 初始化时请求的虚拟 slot 数量
-        int POSITION_X, POSITION_Y; // 初始化触摸时返回的触摸面板 ABS 最大值
-        int slot;                   // 触摸槽位
-        int x, y;                   // 触摸坐标
+        int requested_virtual_contacts; // 初始化时预留的虚拟触点数，Type A/B 共用
+        int POSITION_X, POSITION_Y;     // 初始化返回的触摸面板原始坐标轴最大值
+        int slot;                       // 虚拟触点索引，非硬件 slot 或 tracking ID
+        int x, y;                       // 触摸面板原始坐标
     };
 
 #define MAX_MODULES      1024
@@ -371,10 +371,10 @@ public: // 公共类型定义
     };
 
 public: // 外部初始化
-    Driver(int Vslot, bool initGyro, bool initGnss)
+    Driver(int requested_virtual_contacts, bool initGyro, bool initGnss)
     {
         InitCommunication();
-        InitTouch(Vslot);
+        InitTouch(requested_virtual_contacts);
         InitGyro(initGyro);
         InitGnss(initGnss);
     }
@@ -953,15 +953,14 @@ private: // 私有实现，外部无需关系
         LS_LOGI_TAG("Driver", "驱动已经连接");
     }
 
-    // 初始化触摸
-    // requested_slots: 希望分配给虚拟触摸的 slot 数量
-    // 传 0 表示不启用虚拟触摸，内核也不会初始化触摸功能
-    void InitTouch(int requested_slots)
+    // 预留虚拟触点数：Type A 分配触点/ID，Type B 同时预留硬件槽位。
+    // 数量 <= 0 不发送初始化请求；已初始化时不会重新分配，也不表示关闭触摸。
+    void InitTouch(int requested_virtual_contacts)
     {
-        if (requested_slots <= 0) return;
+        if (requested_virtual_contacts <= 0) return;
         std::scoped_lock lock(request_lock);
         StoreRequestOp(request_op_touch_init);
-        req->vinput_info.request_virtual_slots = requested_slots;
+        req->vinput_info.requested_virtual_contacts = requested_virtual_contacts;
         IoCommitAndWait();
     }
 

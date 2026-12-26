@@ -128,7 +128,7 @@ static int DispatchThreadFunction(void *data)
                     __atomic_store_n(&req->status, virtual_memory_enum(req->tgid, &req->vmem_info), __ATOMIC_RELAXED);
                     break;
                 case request_op_touch_init:
-                    __atomic_store_n(&req->status, v_touch_init(req->vinput_info.request_virtual_slots, &req->vinput_info.POSITION_X, &req->vinput_info.POSITION_Y), __ATOMIC_RELAXED);
+                    __atomic_store_n(&req->status, v_touch_init(req->vinput_info.requested_virtual_contacts, &req->vinput_info.POSITION_X, &req->vinput_info.POSITION_Y), __ATOMIC_RELAXED);
                     break;
                 case request_op_touch_down:
                 case request_op_touch_move:

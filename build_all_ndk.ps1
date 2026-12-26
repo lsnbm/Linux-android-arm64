@@ -1,6 +1,6 @@
 param(
     [string]$Root = $PSScriptRoot,
-    [string]$NdkBuild = "E:\\android-ndk-r29\\ndk-build.cmd",
+    [string]$NdkBuild = "",
     [int]$Jobs = 12
 )
 
@@ -51,7 +51,14 @@ function Ensure-CloudflaredPayload {
     Write-Host ((Zh 'cloudflared {0} \u8d44\u6e90\u6821\u9a8c\u901a\u8fc7') -f $CloudflaredVersion)
 }
 
-if (-not (Test-Path -LiteralPath $NdkBuild)) {
+if ([string]::IsNullOrWhiteSpace($NdkBuild)) {
+    if ([string]::IsNullOrWhiteSpace($env:ANDROID_NDK_HOME)) {
+        throw (Zh '\u8bf7\u8bbe\u7f6e ANDROID_NDK_HOME \u6216\u901a\u8fc7 -NdkBuild \u6307\u5b9a ndk-build.cmd \u8def\u5f84')
+    }
+    $NdkBuild = Join-Path $env:ANDROID_NDK_HOME "ndk-build.cmd"
+}
+
+if (-not (Test-Path -LiteralPath $NdkBuild -PathType Leaf)) {
     throw ((Zh '\u672a\u627e\u5230 ndk-build: {0}') -f $NdkBuild)
 }
 
