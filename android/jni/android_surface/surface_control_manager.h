@@ -6,11 +6,11 @@ https://android.googlesource.com/platform/frameworks/native/
 一、Android 12–17 的版本差异
 Functionals 优先读取 ro.build.version.sdk：31/32 对应 12/12L，33–37 对应 13–17；
 未识别的 SDK 才回退解析 ro.build.version.release。接口仍以设备的实际导出为准：
-    12/12L：setLayerStack(uint32_t)，apply(bool)，createSurface 的 android::LayerMetadata 按值传递。
-    13：setLayerStack(ui::LayerStack)，apply(bool, bool)，mirrorSurface 仍为单参数。
+    12/12L：apply(bool)，createSurface 的 android::LayerMetadata 按值传递。
+    13：apply(bool, bool)。
     14–16：createSurface 的 flags 改为 int32_t，metadata 改为 android::gui::LayerMetadata 值参数。
-    16 r1/r2：Transaction 不继承 Parcelable、没有虚表；r3/r4 恢复 Parcelable，mirrorSurface 增加 stopAt 参数。
-    17：mirrorSurface(source, stopAt, cropBy) 后两项传 nullptr；createSurface 的 metadata 改为 const 引用。
+    16 r1/r2：Transaction 不继承 Parcelable、没有虚表；r3/r4 恢复 Parcelable。
+    17：createSurface 的 metadata 改为 const 引用。
 优先使用实际导出的 internal display token，否则使用 physical display ID，不按版本号硬选。
 适配新版本时要同时核对
 函数签名、StrongPointer 返回约定、DisplayState 布局和对象对齐；能加载同名库不代表 ABI 兼容。
@@ -30,19 +30,10 @@ physical display IDs 按平台 libc++ 的三指针 vector 返回布局读取，�
 dlopen 句柄在模块销毁时归还；RTLD_NODELETE 保留系统 Binder 线程仍可能执行的库映射，
 这些系统线程不属于本模块，不能用 dlclose 冒充线程退出。
 
-二、截图与录屏开关
-渲染器的 init(true) 表示允许捕获，不会启动录屏；Create 的 preventCapture 含义相反。
-镜像必须挂到录屏 layerStack 的可见容器；仅有 mirrorSurface 句柄或事务成功，不代表录屏成片有内容。
-display 与 SurfaceFlinger 查询使用 Binder dump，不启动 shell。字段来自显示服务、
-LayerProtoParser 或前端 Layer Hierarchy 的输出，并非稳定 API；metadata 不是 Binder 身份。
-
-三、横竖屏投影与验证边界
-独立镜像不会继承系统 ContentRecorder 对其他镜像根层施加的变换。主屏和录屏方向不同时，
-要先按方向差旋转，再等比缩放并居中到 layerStackRect；displayRect 投影由显示服务处理，不能重复施加。
-历史案例：RMX3888 / Android 14 上，主屏 2376×1080 横屏而 Oplus 录屏仍是 1080×2376 竖屏，
-正确映射为 x'=1080-y、y'=x。旧实现仅挂载镜像后，竖屏正常但横屏仍裁切。
-回归时分别检查接口、图层父子关系、虚拟显示合成条目和最终保存的视频。仅在列表中看见图层，
-或在一台设备上得到正常成片，都不能代替其他 ROM、反向横屏、禁止捕获和录屏重启的实测。
+二、截图标志与查询边界
+渲染器 init 的 allowCapture 仅控制主图层的捕获标志；Create 的 preventCapture 含义相反。
+不创建录屏镜像、不扫描虚拟显示。SurfaceFlinger 图层描述查询使用 Binder dump，不启动 shell。
+字段来自 LayerProtoParser 或前端 Layer Hierarchy 的输出，并非稳定 API；metadata 不是 Binder 身份。
 */
 
 #ifndef SURFACE_CONTROL_MANAGER_H
@@ -69,7 +60,6 @@ LayerProtoParser 或前端 Layer Hierarchy 的输出，并非稳定 API；metada
 #include <new>
 #include <stdexcept>
 #include <unordered_map>
-#include "common/math/geometry2d.h"
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -115,14 +105,6 @@ namespace android
             {
                 int32_t width = -1;
                 int32_t height = -1;
-            };
-
-            struct Rect
-            {
-                int32_t left;
-                int32_t top;
-                int32_t right;
-                int32_t bottom;
             };
 
             struct DisplayState
@@ -230,9 +212,6 @@ namespace android
             StrongPointer<void> (*SurfaceComposerClient__CreateSurfaceWithGuiMetadata)(void *thiz, void *name, uint32_t w, uint32_t h, int32_t format, int32_t flags, void *parentHandle, void *layerMetadata, uint32_t *outTransformHint) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__CreateSurfaceWithMetadataRef)(void *thiz, void *name, uint32_t w, uint32_t h, int32_t format, int32_t flags, void *parentHandle, const void *layerMetadata, uint32_t *outTransformHint) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__CreateSurface_and9)(void *thiz, void *name, uint32_t w, uint32_t h, int32_t format, uint32_t flags, void *parentHandle, int32_t windowType, int32_t ownerUid) = nullptr;
-            StrongPointer<void> (*SurfaceComposerClient__MirrorSurface)(void *thiz, void *surfaceControl) = nullptr;
-            StrongPointer<void> (*SurfaceComposerClient__MirrorSurfaceWithStop)(void *thiz, void *surfaceControl, void *stopAt) = nullptr;
-            StrongPointer<void> (*SurfaceComposerClient__MirrorSurfaceWithBounds)(void *thiz, void *surfaceControl, void *stopAt, void *cropBy) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__GetInternalDisplayToken)() = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__GetBuiltInDisplay)(detail::ui::DisplayType type) = nullptr;
             int32_t (*SurfaceComposerClient__GetDisplayState)(const StrongPointer<void> &display, detail::ui::DisplayState *displayState) = nullptr;
@@ -244,13 +223,6 @@ namespace android
             void (*SurfaceComposerClient__Transaction__Constructor)(void *thiz) = nullptr;
             void *(*SurfaceComposerClient__Transaction__SetLayer)(void *thiz, StrongPointer<void> &surfaceControl, int32_t z) = nullptr;
             void *(*SurfaceComposerClient__Transaction__SetTrustedOverlay)(void *thiz, StrongPointer<void> &surfaceControl, bool isTrustedOverlay) = nullptr;
-            void *(*SurfaceComposerClient__Transaction__SetLayerStack)(void *thiz, StrongPointer<void> &surfaceControl, detail::ui::LayerStack layerStack) = nullptr;
-            void *(*SurfaceComposerClient__Transaction__SetLayerStackLegacy)(void *thiz, StrongPointer<void> &surfaceControl, uint32_t layerStack) = nullptr;
-            void *(*SurfaceComposerClient__Transaction__Show)(void *thiz, StrongPointer<void> &surfaceControl) = nullptr;
-            void *(*SurfaceComposerClient__Transaction__Reparent)(void *thiz, StrongPointer<void> &surfaceControl, StrongPointer<void> &parent) = nullptr;
-            void *(*SurfaceComposerClient__Transaction__SetMatrix)(void *thiz, StrongPointer<void> &surfaceControl, float dsdx, float dtdx, float dtdy, float dsdy) = nullptr;
-            void *(*SurfaceComposerClient__Transaction__SetPosition)(void *thiz, StrongPointer<void> &surfaceControl, float x, float y) = nullptr;
-            void *(*SurfaceComposerClient__Transaction__SetCrop)(void *thiz, StrongPointer<void> &surfaceControl, const detail::ui::Rect &crop) = nullptr;
             void *(*SurfaceComposerClient__Transaction__SetMetadata)(void *thiz, const StrongPointer<void> &surfaceControl, uint32_t key, const void *parcel) = nullptr;
             int32_t (*SurfaceComposerClient__Transaction__ApplyLegacy)(void *thiz, bool synchronous) = nullptr;
             int32_t (*SurfaceComposerClient__Transaction__Apply)(void *thiz, bool synchronous, bool oneWay) = nullptr;
@@ -382,15 +354,6 @@ namespace android
                     ResolveMethod(LayerMetadata, setInt32, libgui, "_ZN7android13LayerMetadata8setInt32Eji");
                     ResolveMethod(SurfaceComposerClient, CreateSurface, libgui, "_ZN7android21SurfaceComposerClient13createSurfaceERKNS_7String8EjjijRKNS_2spINS_7IBinderEEENS_13LayerMetadataEPj");
                 }
-                SurfaceComposerClient__MirrorSurface = reinterpret_cast<decltype(SurfaceComposerClient__MirrorSurface)>(dlsym(libgui, "_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlE"));
-                if (!SurfaceComposerClient__MirrorSurface)
-                {
-                    ResolveMethod(SurfaceComposerClient, MirrorSurfaceWithStop, libgui, "_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlES2_");
-                }
-                if (!SurfaceComposerClient__MirrorSurface && !SurfaceComposerClient__MirrorSurfaceWithStop)
-                {
-                    ResolveMethod(SurfaceComposerClient, MirrorSurfaceWithBounds, libgui, "_ZN7android21SurfaceComposerClient13mirrorSurfaceEPNS_14SurfaceControlES2_S2_");
-                }
                 ResolveMethod(SurfaceComposerClient, GetInternalDisplayToken, libgui, "_ZN7android21SurfaceComposerClient23getInternalDisplayTokenEv");
                 ResolveMethod(SurfaceComposerClient, GetDisplayState, libgui, "_ZN7android21SurfaceComposerClient15getDisplayStateERKNS_2spINS_7IBinderEEEPNS_2ui12DisplayStateE");
                 ResolveMethod(SurfaceComposerClient, GetDisplayInfo, libgui, "_ZN7android21SurfaceComposerClient14getDisplayInfoERKNS_2spINS_7IBinderEEEPNS_11DisplayInfoE");
@@ -404,16 +367,6 @@ namespace android
                 }
                 ResolveMethod(SurfaceComposerClient__Transaction, SetLayer, libgui, "_ZN7android21SurfaceComposerClient11Transaction8setLayerERKNS_2spINS_14SurfaceControlEEEi");
                 ResolveMethod(SurfaceComposerClient__Transaction, SetTrustedOverlay, libgui, "_ZN7android21SurfaceComposerClient11Transaction17setTrustedOverlayERKNS_2spINS_14SurfaceControlEEEb");
-                SurfaceComposerClient__Transaction__SetLayerStack = reinterpret_cast<decltype(SurfaceComposerClient__Transaction__SetLayerStack)>(dlsym(libgui, "_ZN7android21SurfaceComposerClient11Transaction13setLayerStackERKNS_2spINS_14SurfaceControlEEENS_2ui10LayerStackE"));
-                if (!SurfaceComposerClient__Transaction__SetLayerStack)
-                {
-                    ResolveMethod(SurfaceComposerClient__Transaction, SetLayerStackLegacy, libgui, "_ZN7android21SurfaceComposerClient11Transaction13setLayerStackERKNS_2spINS_14SurfaceControlEEEj");
-                }
-                ResolveMethod(SurfaceComposerClient__Transaction, Show, libgui, "_ZN7android21SurfaceComposerClient11Transaction4showERKNS_2spINS_14SurfaceControlEEE");
-                ResolveMethod(SurfaceComposerClient__Transaction, Reparent, libgui, "_ZN7android21SurfaceComposerClient11Transaction8reparentERKNS_2spINS_14SurfaceControlEEES6_");
-                ResolveMethod(SurfaceComposerClient__Transaction, SetMatrix, libgui, "_ZN7android21SurfaceComposerClient11Transaction9setMatrixERKNS_2spINS_14SurfaceControlEEEffff");
-                ResolveMethod(SurfaceComposerClient__Transaction, SetPosition, libgui, "_ZN7android21SurfaceComposerClient11Transaction11setPositionERKNS_2spINS_14SurfaceControlEEEff");
-                ResolveMethod(SurfaceComposerClient__Transaction, SetCrop, libgui, "_ZN7android21SurfaceComposerClient11Transaction7setCropERKNS_2spINS_14SurfaceControlEEERKNS_4RectE");
                 SurfaceComposerClient__Transaction__Apply = reinterpret_cast<decltype(SurfaceComposerClient__Transaction__Apply)>(dlsym(libgui, "_ZN7android21SurfaceComposerClient11Transaction5applyEbb"));
                 if (!SurfaceComposerClient__Transaction__Apply)
                 {
@@ -770,79 +723,12 @@ namespace android
             }
         };
 
-        static std::string_view DisplayField(std::string_view block, std::string_view key)
-        {
-            const size_t start = block.find(key);
-            if (start == std::string_view::npos) return {};
-            block.remove_prefix(start + key.size());
-            return block.substr(0, block.find('\n'));
-        }
     public:
         struct DisplayInfo
         {
             int32_t orientation;
             int32_t width;
             int32_t height;
-        };
-
-        struct RectInfo
-        {
-            int32_t left = 0;
-            int32_t top = 0;
-            int32_t right = 0;
-            int32_t bottom = 0;
-
-            int64_t Width() const
-            {
-                return std::abs(int64_t{right} - left);
-            }
-
-            int64_t Height() const
-            {
-                return std::abs(int64_t{bottom} - top);
-            }
-
-            bool operator==(const RectInfo &) const = default;
-
-            int Parse(std::string_view value)
-            {
-                int status = 0;
-                if (value.starts_with("Rect")) value.remove_prefix(4);
-                if (!value.starts_with('(')) return status = -EINVAL;
-                value.remove_prefix(1);
-                int32_t coords[4];
-                constexpr char separators[] = {',', '-', ',', ')'};
-                for (size_t i = 0; i < 4; ++i)
-                {
-                    const auto start = value.find_first_not_of(" \t\r\n");
-                    if (start == value.npos) return status = -EINVAL;
-                    value.remove_prefix(start);
-                    if (value.starts_with('+'))
-                    {
-                        value.remove_prefix(1);
-                        if (value.empty() || value.front() < '0' || value.front() > '9') return status = -EINVAL;
-                    }
-                    const auto parsed = std::from_chars(value.data(), value.data() + value.size(), coords[i]);
-                    if (parsed.ec != std::errc{}) return status = -EINVAL;
-                    value.remove_prefix(parsed.ptr - value.data());
-                    const auto separator = value.find_first_not_of(" \t\r\n");
-                    if (separator == value.npos || value[separator] != separators[i]) return status = -EINVAL;
-                    value.remove_prefix(separator + 1);
-                }
-                if (value.find_first_not_of(" \t\r\n") != value.npos) return status = -EINVAL;
-                *this = {coords[0], coords[1], coords[2], coords[3]};
-                return status;
-            }
-        };
-
-        struct RecordDisplayInfo
-        {
-            uint32_t layerStack = 0;
-            int32_t width = 0;
-            int32_t height = 0;
-            int32_t orientation = 0;
-            RectInfo layerStackRect{};
-            RectInfo displayRect{};
         };
 
         struct LayerDescription
@@ -853,26 +739,9 @@ namespace android
         };
 
     private:
-        struct RecordMirror
-        {
-            SurfaceControl root;
-            SurfaceControl mirror;
-        };
-
-        struct Window
-        {
-            SurfaceControl control;
-            LayerDescription recordDescription;
-            RecordMirror recording{};
-        };
         Functionals api;
         mutable SurfaceComposerClient composer{api};
-        std::unordered_map<ANativeWindow *, Window> windows;
-
-        bool SupportsRecordLayerStack() const
-        {
-            return api.systemVersion >= 12 && (api.SurfaceComposerClient__MirrorSurface || api.SurfaceComposerClient__MirrorSurfaceWithStop || api.SurfaceComposerClient__MirrorSurfaceWithBounds) && (api.SurfaceComposerClient__Transaction__SetLayerStack || api.SurfaceComposerClient__Transaction__SetLayerStackLegacy) && api.SurfaceComposerClient__Transaction__Show && api.SurfaceComposerClient__Transaction__Reparent && api.SurfaceComposerClient__Transaction__SetMatrix && api.SurfaceComposerClient__Transaction__SetPosition && api.SurfaceComposerClient__Transaction__SetCrop;
-        }
+        std::unordered_map<ANativeWindow *, SurfaceControl> windows;
 
     public:
         enum class DisplayAxes { ShortSideFirst, Natural };
@@ -1046,8 +915,6 @@ namespace android
 
             LayerDescription description{windowType};
             if (windowType >= 0 && ReadSystemLayerDescription(name, &description) != 0) LS_LOGE_TAG("Surface", "System layer description unavailable: %s", name);
-            LayerDescription recordDescription;
-            if (!preventCapture && windowType >= 0 && ReadSystemLayerDescription("Display Overlays", &recordDescription) != 0) LS_LOGE_TAG("Surface", "System recording layer description unavailable");
             auto surfaceControl = composer.CreateSurface(name, width, height, preventCapture, 0, true, description.windowType, description.ownerUid, description.ownerPid);
 
             if (!surfaceControl.data) return nullptr;
@@ -1088,144 +955,8 @@ namespace android
                 }
                 if (status != 0) LS_LOGE_TAG("Surface", "Layer description update failed: %s (%d)", name, status);
             }
-            if (!windows.try_emplace(nativeWindow, Window{std::move(surfaceControl), recordDescription}).second) return nullptr;
+            if (!windows.try_emplace(nativeWindow, std::move(surfaceControl)).second) return nullptr;
             return nativeWindow;
-        }
-
-        // 查找录屏/投屏虚拟屏所在的非主 layerStack，供 AOSP mirrorSurface 方案挂载镜像层。
-        int FindRecordDisplay(RecordDisplayInfo *recordDisplay, int32_t expectedWidth = 0, int32_t expectedHeight = 0) const
-        {
-            int status = 0;
-            if (!recordDisplay) return status = -EINVAL;
-            if (!SupportsRecordLayerStack()) return status = -ENOSYS;
-
-            std::string dumpDisplayResult;
-            status = gBinderDump->Read(BinderDump::Service::Display, dumpDisplayResult, std::chrono::seconds(10));
-            if (status != STATUS_OK)
-            {
-                LS_LOGE_TAG("Surface", "Binder dump display failed: %d", status);
-                return status;
-            }
-
-            constexpr std::string_view marker = "DisplayDeviceInfo";
-            const std::string_view dump = dumpDisplayResult;
-            int64_t bestScore = INT64_MIN;
-            for (size_t start = dump.find(marker), next; start != std::string_view::npos; start = next)
-            {
-                next = dump.find(marker, start + marker.size());
-                const auto block = dump.substr(start, next - start);
-                const auto stack = DisplayField(block, "mCurrentLayerStack=");
-                RecordDisplayInfo candidate{};
-                if (stack.empty() || stack == "-1" || candidate.layerStackRect.Parse(DisplayField(block, "mCurrentLayerStackRect=")) != 0) continue;
-                try
-                {
-                    const auto id = std::stoul(std::string(stack));
-                    if (!id || id >= UINT32_MAX) continue;
-                    candidate.layerStack = static_cast<uint32_t>(id);
-                    const auto orientation = DisplayField(block, "mCurrentOrientation=");
-                    if (orientation.find("ROTATION_90") != std::string_view::npos) candidate.orientation = 1;
-                    else if (orientation.find("ROTATION_180") != std::string_view::npos) candidate.orientation = 2;
-                    else if (orientation.find("ROTATION_270") != std::string_view::npos) candidate.orientation = 3;
-                    else if (!orientation.empty() && orientation.find("ROTATION_0") == std::string_view::npos) candidate.orientation = (std::stoi(std::string(orientation)) % 4 + 4) % 4;
-                }
-                catch (const std::logic_error &)
-                {
-                    continue;
-                }
-                // 部分 ROM 不输出 displayRect；退回 layerStackRect。
-                if (candidate.displayRect.Parse(DisplayField(block, "mCurrentDisplayRect=")) != 0) candidate.displayRect = candidate.layerStackRect;
-                const int64_t width = candidate.layerStackRect.Width();
-                const int64_t height = candidate.layerStackRect.Height();
-                if (!width || width > INT32_MAX || !height || height > INT32_MAX) continue;
-                candidate.width = static_cast<int32_t>(width);
-                candidate.height = static_cast<int32_t>(height);
-
-                int64_t score = candidate.layerStack;
-                if (expectedWidth > 0 && expectedHeight > 0)
-                {
-                    const int64_t dw = candidate.displayRect.Width();
-                    const int64_t dh = candidate.displayRect.Height();
-                    const auto exact = std::min(std::abs(width - expectedWidth) + std::abs(height - expectedHeight), std::abs(dw - expectedWidth) + std::abs(dh - expectedHeight));
-                    const auto swapped = std::min(std::abs(width - expectedHeight) + std::abs(height - expectedWidth), std::abs(dw - expectedHeight) + std::abs(dh - expectedWidth));
-                    score -= std::min(exact, swapped);
-                    if (exact == 0) score += 100000;
-                    else if (swapped == 0) score += 50000;
-                }
-                if (score <= bestScore) continue;
-                bestScore = score;
-                *recordDisplay = candidate;
-            }
-            if (bestScore == INT64_MIN) return status = -ENOENT;
-            return status;
-        }
-
-        void DestroyMirrorOnLayerStack(ANativeWindow *sourceWindow)
-        {
-            const auto it = windows.find(sourceWindow);
-            if (it == windows.end()) return;
-            it->second.recording.mirror.Release();
-            it->second.recording.root.Release();
-        }
-
-        // AOSP SurfaceFlinger::mirrorLayer 创建的根层 addToRoot=false，需要挂载到可见容器。
-        int CreateMirrorOnLayerStack(ANativeWindow *sourceWindow, uint32_t layerStack)
-        {
-            int status = 0;
-            if (!SupportsRecordLayerStack()) return status = -ENOSYS;
-
-            auto sourceIt = windows.find(sourceWindow);
-            if (sourceIt == windows.end()) return status = -ENOENT;
-
-            constexpr uint32_t containerFlags = 0x00080000;
-            const auto &description = sourceIt->second.recordDescription;
-            auto root = composer.CreateSurface("Display Overlays", 0, 0, false, containerFlags, false, description.windowType, description.ownerUid, description.ownerPid);
-            if (!root.data) return status = -EIO;
-            StrongPointer<void> mirrored;
-            if (api.SurfaceComposerClient__MirrorSurface)
-                mirrored = api.SurfaceComposerClient__MirrorSurface(composer.data, sourceIt->second.control.data);
-            else if (api.SurfaceComposerClient__MirrorSurfaceWithStop)
-                mirrored = api.SurfaceComposerClient__MirrorSurfaceWithStop(composer.data, sourceIt->second.control.data, nullptr);
-            else
-                mirrored = api.SurfaceComposerClient__MirrorSurfaceWithBounds(composer.data, sourceIt->second.control.data, nullptr, nullptr);
-            if (!mirrored.pointer) return status = -EIO;
-            SurfaceControl mirror(api, mirrored.pointer);
-
-            SurfaceComposerClientTransaction transaction(api);
-
-            StrongPointer<void> rootPointer{root.data};
-            StrongPointer<void> mirrorPointer{mirrored.pointer};
-            if (api.SurfaceComposerClient__Transaction__SetLayerStack) api.SurfaceComposerClient__Transaction__SetLayerStack(transaction.data, rootPointer, detail::ui::LayerStack{layerStack});
-            else api.SurfaceComposerClient__Transaction__SetLayerStackLegacy(transaction.data, rootPointer, layerStack);
-            api.SurfaceComposerClient__Transaction__SetLayer(transaction.data, rootPointer, INT_MAX);
-            api.SurfaceComposerClient__Transaction__Show(transaction.data, rootPointer);
-            api.SurfaceComposerClient__Transaction__Reparent(transaction.data, mirrorPointer, rootPointer);
-            api.SurfaceComposerClient__Transaction__SetTrustedOverlay(transaction.data, mirrorPointer, false);
-            api.SurfaceComposerClient__Transaction__SetLayer(transaction.data, mirrorPointer, 0);
-            api.SurfaceComposerClient__Transaction__Show(transaction.data, mirrorPointer);
-            status = transaction.Apply();
-            if (status != 0) return status;
-            DestroyMirrorOnLayerStack(sourceWindow);
-            sourceIt->second.recording = {std::move(root), std::move(mirror)};
-            return status;
-        }
-
-        int ConfigureMirrorProjection(ANativeWindow *sourceWindow, const DisplayInfo &source, const RecordDisplayInfo &target)
-        {
-            const auto found = windows.find(sourceWindow);
-            if (found == windows.end() || !found->second.recording.root.data) return -ENOENT;
-            if (source.width <= 0 || source.height <= 0) return -EINVAL;
-            const int64_t width = int64_t{target.layerStackRect.right} - target.layerStackRect.left;
-            const int64_t height = int64_t{target.layerStackRect.bottom} - target.layerStackRect.top;
-            if (width <= 0 || height <= 0) return -EINVAL;
-            const Affine2D transform = FitRotatedRect({static_cast<float>(source.width), static_cast<float>(source.height)},
-                {static_cast<float>(target.layerStackRect.left), static_cast<float>(target.layerStackRect.top)},
-                {static_cast<float>(width), static_cast<float>(height)}, source.orientation % 4 - target.orientation % 4);
-
-            SurfaceComposerClientTransaction transaction(api);
-            StrongPointer<void> rootPointer{found->second.recording.root.data};
-            // setMatrix 顺序是 dsdx, dtdx, dtdy, dsdy：x'=dsdx*x+dtdy*y+tx，y'=dtdx*x+dsdy*y+ty。
-            if (!api.SurfaceComposerClient__Transaction__SetCrop(transaction.data, rootPointer, {0, 0, source.width, source.height}) || !api.SurfaceComposerClient__Transaction__SetMatrix(transaction.data, rootPointer, transform.xx, transform.yx, transform.xy, transform.yy) || !api.SurfaceComposerClient__Transaction__SetPosition(transaction.data, rootPointer, transform.translation.x, transform.translation.y)) return -EIO;
-            return transaction.Apply();
         }
 
         void Destroy(ANativeWindow *nativeWindow)

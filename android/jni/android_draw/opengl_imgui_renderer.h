@@ -5,7 +5,6 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
-#include <optional>
 
 #include <android/native_window.h>
 #include <EGL/egl.h>
@@ -40,38 +39,8 @@ class OpenGLRenderer
         ~ImGuiContextScope() { ImGui::SetCurrentContext(previous); }
     };
 
-    struct RecordSurfaceState
-    {
-        android::SurfaceControlManager::RecordDisplayInfo display;
-        android::SurfaceControlManager::DisplayInfo source;
-    };
-    std::optional<RecordSurfaceState> recordSurface_;
-    std::optional<android::SurfaceControlManager::RecordDisplayInfo> cachedRecordDisplay_;
-    std::optional<android::SurfaceControlManager::RecordDisplayInfo> pendingRecordDisplay_;
-    bool recordDisplayMissed_ = false;
-    std::chrono::steady_clock::time_point lastRecordDisplayScan_{};
-    bool allowCapture_ = false;
-
-    static bool SameRecordDisplay(const android::SurfaceControlManager::RecordDisplayInfo &lhs, const android::SurfaceControlManager::RecordDisplayInfo &rhs)
-    {
-        return lhs.layerStack == rhs.layerStack && lhs.orientation == rhs.orientation && lhs.layerStackRect == rhs.layerStackRect && lhs.displayRect == rhs.displayRect;
-    }
-
-    void CleanupRecordSurface()
-    {
-        if (!recordSurface_) return;
-        if (android::gSurfaceControl) android::gSurfaceControl->DestroyMirrorOnLayerStack(native_window);
-        recordSurface_.reset();
-    }
-
     void shutdown()
     {
-        CleanupRecordSurface();
-        cachedRecordDisplay_.reset();
-        pendingRecordDisplay_.reset();
-        recordDisplayMissed_ = false;
-        lastRecordDisplayScan_ = {};
-
         if (imgui_context)
         {
             ImGuiContextScope scope{imgui_context};
@@ -122,7 +91,6 @@ public:
             ~Rollback() { if (renderer) renderer->shutdown(); }
         } rollback{this};
 
-        allowCapture_ = allowCapture;
         displayInfo = android::gSurfaceControl->GetDisplayInfo();
         lastDisplayInfoQuery_ = std::chrono::steady_clock::now();
         if (displayInfo.width <= 0 || displayInfo.height <= 0)
@@ -232,8 +200,6 @@ public:
             {
                 displayInfo = updated;
                 gTouchInput->setScreen(displayInfo.width, displayInfo.height, displayInfo.orientation);
-                // 不等待常规轮询周期，下一次呈现后立即刷新录屏投影。
-                lastRecordDisplayScan_ = {};
             }
         }
 
@@ -257,57 +223,6 @@ public:
             status = eglGetError();
             return status;
         }
-
-        // 检测录屏虚拟显示的目标 layerStack，将主绘制层镜像到该显示；镜像不可用不终止主帧。
-        if (!allowCapture_) return status;
-        const auto presentedAt = std::chrono::steady_clock::now();
-        if (lastRecordDisplayScan_ == std::chrono::steady_clock::time_point{} || presentedAt - lastRecordDisplayScan_ >= std::chrono::seconds(2))
-        {
-            lastRecordDisplayScan_ = presentedAt;
-            android::SurfaceControlManager::RecordDisplayInfo scanned{};
-            if (android::gSurfaceControl->FindRecordDisplay(&scanned, displayInfo.width, displayInfo.height) != 0)
-            {
-                if (recordDisplayMissed_) cachedRecordDisplay_.reset();
-                recordDisplayMissed_ = true;
-                pendingRecordDisplay_.reset();
-            }
-            else
-            {
-                recordDisplayMissed_ = false;
-                // 已有镜像时，连续两次扫描到同一新目标才切换 layerStack。
-                if (!recordSurface_ || !cachedRecordDisplay_ || scanned.layerStack == cachedRecordDisplay_->layerStack ||
-                    (pendingRecordDisplay_ && SameRecordDisplay(scanned, *pendingRecordDisplay_)))
-                {
-                    cachedRecordDisplay_ = scanned;
-                    pendingRecordDisplay_.reset();
-                }
-                else pendingRecordDisplay_ = scanned;
-            }
-        }
-        if (!cachedRecordDisplay_)
-        {
-            CleanupRecordSurface();
-            return status;
-        }
-
-        const auto &target = *cachedRecordDisplay_;
-        if (!recordSurface_ || recordSurface_->display.layerStack != target.layerStack)
-        {
-            CleanupRecordSurface();
-            if (android::gSurfaceControl->CreateMirrorOnLayerStack(native_window, target.layerStack) != 0) return status;
-            recordSurface_.emplace();
-        }
-        else if (SameRecordDisplay(recordSurface_->display, target) && recordSurface_->source.orientation == displayInfo.orientation &&
-                 recordSurface_->source.width == displayInfo.width && recordSurface_->source.height == displayInfo.height) return status;
-
-        if (android::gSurfaceControl->ConfigureMirrorProjection(native_window, displayInfo, target) != 0)
-        {
-            CleanupRecordSurface();
-            return status;
-        }
-        recordSurface_->display = target;
-        recordSurface_->source = displayInfo;
-        LS_LOGI_TAG_FMT("RenderGL", "录屏镜像层就绪 layerStack={} orientation={} stackRect=({},{}-{},{}), displayRect=({},{}-{},{}), source={}x{}", target.layerStack, target.orientation, target.layerStackRect.left, target.layerStackRect.top, target.layerStackRect.right, target.layerStackRect.bottom, target.displayRect.left, target.displayRect.top, target.displayRect.right, target.displayRect.bottom, displayInfo.width, displayInfo.height);
         return status;
     }
 };
