@@ -18,6 +18,11 @@ Type B 则通过 ABS_MT_SLOT 增量更新。两种协议共用 input_handle_even
 */
 #define MAX_VIRTUAL_CONTACTS 16
 #define MAX_TOTAL_CONTACTS   32
+// 整帧事件缓冲固定放在模块 .bss：按 dev->max_vals + MAX_TOTAL_CONTACTS*(ABS_CNT+2) + 6 + 8 的上界留 4096 项（48 KB），
+// 初始化不再依赖运行期 kcalloc；实测 vivo_ts 上 kcalloc 返回 NULL 导致 touch_init=-ENOMEM。
+#define VTOUCH_STATIC_EVENT_CAPACITY 4096u
+#define VTOUCH_MAX_VALS_RESERVE 1024u // 设备原 max_vals 超过此值时按此值计入容量（真实一帧远小于此）
+static struct input_value vtouch_static_events[VTOUCH_STATIC_EVENT_CAPACITY];
 
 static const unsigned int vtouch_key_codes[] = {
     BTN_TOUCH, BTN_TOOL_FINGER, BTN_TOOL_DOUBLETAP, BTN_TOOL_TRIPLETAP, BTN_TOOL_QUADTAP, BTN_TOOL_QUINTTAP,
@@ -47,6 +52,7 @@ static struct
     {
         unsigned int event_capacity;
         struct input_value *events; // 启用期间保存设备原缓冲；启用前/卸载交换后持有待释放的新缓冲。
+        bool static_buffer; // events 指向模块静态缓冲（未与设备交换前），此时不能 kfree。
     } event_buffer;
 
     // 虚拟触点：contact_limit 是预留数量；A 全量发送，B 只发送 dirty_mask 标记的触点。
@@ -380,7 +386,10 @@ static void vtouch_stop_locked(void)
     }
     // 回放地址与缓冲区必须保留到全部在途回调退出，之后才能归还设备引用。
     vtouch.original_handle_event = NULL;
-    kfree(vtouch.event_buffer.events);
+    // 已启用：此时 events 持有的是设备原来的 kmalloc 缓冲，必须归还内核；
+    // 未启用（初始化中途失败）：持有的是我们自己的缓冲，只有非静态的才需要释放。
+    if (vtouch.enabled) kfree(vtouch.event_buffer.events);
+    else if (vtouch.event_buffer.events && !vtouch.event_buffer.static_buffer) kfree(vtouch.event_buffer.events);
     if (dev) put_device(&dev->dev);
     __builtin_memset(&vtouch, 0, sizeof(vtouch));
 }
@@ -426,14 +435,21 @@ static int v_touch_init(int requested_virtual_contacts, int *max_raw_x, int *max
     vtouch.physical_contact_limit = total_contact_limit - requested_virtual_contacts;
     vtouch.virtual_touch.tracking_id_base = max_tracking_id - requested_virtual_contacts + 1;
     // 留足整帧空间，避免内核因缓冲区满而提前拆帧。
-    vtouch.event_buffer.event_capacity = dev->max_vals + total_contact_limit * (bitmap_weight(dev->absbit, ABS_CNT) + 2) + ARRAY_SIZE(vtouch_key_codes) + 8;
-    vtouch.event_buffer.events = kcalloc(vtouch.event_buffer.event_capacity, sizeof(*vtouch.event_buffer.events), GFP_KERNEL);
-    if (!vtouch.event_buffer.events)
+    // dev->max_vals 只是触屏驱动按 hint_events_per_packet 预估的阈值，x300 的 vivo_ts 报得极大
+    // （上游 kcalloc 据此分配直接失败返回 -ENOMEM）。一帧最多是 全部触点 × 全部轴 + 按键，
+    // 这里对 max_vals 的贡献做上限截断，用固定上界分配。
+    const unsigned int frame_reserve = total_contact_limit * (bitmap_weight(dev->absbit, ABS_CNT) + 2) + ARRAY_SIZE(vtouch_key_codes) + 8;
+    vtouch.event_buffer.event_capacity = frame_reserve + min(dev->max_vals, VTOUCH_MAX_VALS_RESERVE);
+    if (vtouch.event_buffer.event_capacity > VTOUCH_STATIC_EVENT_CAPACITY)
     {
-        status = -ENOMEM;
-        ls_log_always_tag("vtouch", "init failed phase=buffer status=%d\n", status);
+        status = -E2BIG;
+        ls_log_always_tag("vtouch", "init failed phase=buffer capacity=%u max_vals=%u slots=%d status=%d\n", vtouch.event_buffer.event_capacity, dev->max_vals, total_contact_limit, status);
         goto out_release;
     }
+    if (dev->max_vals > VTOUCH_MAX_VALS_RESERVE)
+        ls_log_always_tag("vtouch", "buffer reserved capacity=%u frame_reserve=%u max_vals=%u clamped=%u\n", vtouch.event_buffer.event_capacity, frame_reserve, dev->max_vals, VTOUCH_MAX_VALS_RESERVE);
+    vtouch.event_buffer.events = vtouch_static_events;
+    vtouch.event_buffer.static_buffer = true;
 
     status = inline_hook_install(vtouch_hooks);
     if (status)
