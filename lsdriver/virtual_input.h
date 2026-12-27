@@ -425,8 +425,19 @@ static int v_touch_init(int requested_virtual_contacts, int *max_raw_x, int *max
     }
     vtouch.physical_contact_limit = total_contact_limit - requested_virtual_contacts;
     vtouch.virtual_touch.tracking_id_base = max_tracking_id - requested_virtual_contacts + 1;
-    // 留足整帧空间，避免内核因缓冲区满而提前拆帧。
-    vtouch.event_buffer.event_capacity = dev->max_vals + total_contact_limit * (bitmap_weight(dev->absbit, ABS_CNT) + 2) + ARRAY_SIZE(vtouch_key_codes) + 8;
+    /*
+  max_vals 通常由输入核心按 hint_events_per_packet + 2 设置；厂商 hint 设置异常或结构体布局错读仅是待验证的可能原因。
+    例如 CONFIG_DMA_OPS 等配置差异可能改变 struct device 大小，使 input_dev 后续字段与编译头文件中的偏移不一致。
+    
+    但是PR #23 说明 ：
+    产品市场名: iQOO Pad5 Pro。型号：iPA2556
+    内核：6.1.145-android14-11，MediaTek ，触屏驱动：vivo_ts
+    使用设备自身内核头文件编译后，max_vals 仍异常大且 kcalloc 仍失败，具体原因尚不清楚
+   
+    正常值按整帧需求动态分配；超过 1024 时固定动态申请 4096 项，避免异常大申请失败
+  
+    */
+    vtouch.event_buffer.event_capacity = dev->max_vals > 1024 ? 4096 : dev->max_vals + total_contact_limit * (bitmap_weight(dev->absbit, ABS_CNT) + 2) + ARRAY_SIZE(vtouch_key_codes) + 8;
     vtouch.event_buffer.events = kcalloc(vtouch.event_buffer.event_capacity, sizeof(*vtouch.event_buffer.events), GFP_KERNEL);
     if (!vtouch.event_buffer.events)
     {
