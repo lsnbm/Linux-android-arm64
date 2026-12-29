@@ -62,8 +62,42 @@ private:
         int status = 0;
     } submission_;
 
-    int CreateDevice()
+    int CreateFrames(RenderExtent extent)
     {
+        int status = 0;
+        VkCommandBufferAllocateInfo allocation{};
+        allocation.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        allocation.commandPool = command_pool_;
+        allocation.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        allocation.commandBufferCount = 1;
+        for (auto &frame : frames_)
+        {
+            if (frame.command) vkFreeCommandBuffers(device_, command_pool_, 1, &frame.command);
+            frame.command = VK_NULL_HANDLE;
+            frame.framebuffer.reset();
+            frame.target.Reset();
+            status = frame.target.Create(physical_device_, device_, render_pass_, extent.width, extent.height);
+            if (status) return status;
+            const DrmBufferInfo buffer{extent.width, extent.height, frame.target.layout.rowPitch, frame.target.layout.offset, frame.target.allocation_size};
+            status = importer_.GetOrCreateFbId(frame.target.memory_fd.get(), buffer, frame.framebuffer);
+            if (status) return status;
+            status = vkAllocateCommandBuffers(device_, &allocation, &frame.command);
+            if (status) return status;
+        }
+        sequence_.ResetBuffers();
+        return status;
+    }
+
+public:
+    int Open(RenderExtent extent)
+    {
+        int status = 0;
+        status = drm_.Open();
+        if (status) return status;
+        status = display_.Configure(extent.width, extent.height);
+        if (status) return status;
+        status = display_.Query();
+        if (status) return status;
         VkApplicationInfo application{};
         application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         application.pApplicationName = "LS_KTool";
@@ -71,7 +105,7 @@ private:
         VkInstanceCreateInfo instanceInfo{};
         instanceInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
         instanceInfo.pApplicationInfo = &application;
-        int status = vkCreateInstance(&instanceInfo, nullptr, &instance_);
+        status = vkCreateInstance(&instanceInfo, nullptr, &instance_);
         if (status)
         {
             instance_ = VK_NULL_HANDLE;
@@ -153,37 +187,6 @@ private:
             return status;
         }
         vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
-        return 0;
-    }
-
-    int CreateFrames(RenderExtent extent)
-    {
-        VkCommandBufferAllocateInfo allocation{};
-        allocation.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-        allocation.commandPool = command_pool_;
-        allocation.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocation.commandBufferCount = 1;
-        for (auto &frame : frames_)
-        {
-            if (frame.command) vkFreeCommandBuffers(device_, command_pool_, 1, &frame.command);
-            frame.command = VK_NULL_HANDLE;
-            frame.framebuffer.reset();
-            frame.target.Reset();
-            int status = frame.target.Create(physical_device_, device_, render_pass_, extent.width, extent.height);
-            if (status) return status;
-            const auto &target = frame.target;
-            const DrmBufferInfo buffer{extent.width, extent.height, target.layout.rowPitch, target.layout.offset, target.allocation_size};
-            status = importer_.GetOrCreateFbId(target.memory_fd.get(), buffer, frame.framebuffer);
-            if (status) return status;
-            status = vkAllocateCommandBuffers(device_, &allocation, &frame.command);
-            if (status) return status;
-        }
-        sequence_.ResetBuffers();
-        return 0;
-    }
-
-    int CreateResources(RenderExtent extent)
-    {
         VkAttachmentDescription color{};
         color.format = VK_FORMAT_B8G8R8A8_UNORM;
         color.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -204,7 +207,7 @@ private:
         passInfo.pAttachments = &color;
         passInfo.subpassCount = 1;
         passInfo.pSubpasses = &subpass;
-        int status = vkCreateRenderPass(device_, &passInfo, nullptr, &render_pass_);
+        status = vkCreateRenderPass(device_, &passInfo, nullptr, &render_pass_);
         if (status)
         {
             render_pass_ = VK_NULL_HANDLE;
@@ -220,12 +223,15 @@ private:
             command_pool_ = VK_NULL_HANDLE;
             return status;
         }
-        return CreateFrames(extent);
+        status = CreateFrames(extent);
+        return status;
     }
 
+    private:
     // 单提交线程；atomic 接收后即交回，显示完成由主线程按 fence 顺序确认。
     static void PresentLoop(std::stop_token stop, VulkanDrmBackend *backend)
     {
+        int status = 0;
         auto &submission = backend->submission_;
         std::unique_lock lock{submission.lock};
         for (;;)
@@ -236,11 +242,10 @@ private:
                 submission.changed.wait(lock);
             }
             auto &frame = backend->frames_[submission.frame];
-            auto &target = frame.target;
             lock.unlock();
             const auto started = std::chrono::steady_clock::now();
-            const int status = backend->atomic_.ExecuteAtomicCommit(frame.framebuffer, target.ready.get());
-            target.ready.reset();
+            status = backend->atomic_.ExecuteAtomicCommit(frame.framebuffer, frame.target.ready.get());
+            frame.target.ready.reset();
             const auto presented = std::chrono::steady_clock::now();
             if (status) LS_LOGE_TAG("RenderVK", "present failed: status=%d fb=%u", status, frame.framebuffer->id);
             lock.lock();
@@ -250,36 +255,31 @@ private:
         }
     }
 
-    int CollectPresented(int timeout)
+    int CollectPresented(int timeout, bool drain = false)
     {
+        int status = 0;
         while (sequence_.pending_count)
         {
             const int index = sequence_.pending[0];
             auto &frame = frames_[index];
             uint32_t framebuffer = 0;
-            const int status = atomic_.Complete(timeout, framebuffer, frame.timing.completion_us);
+            status = atomic_.Complete(timeout, framebuffer, frame.timing.completion_us);
             if (status) return status;
             if (framebuffer != frame.framebuffer->id) return -EPROTO;
             last_timing_ = frame.timing;
             sequence_.Complete(static_cast<size_t>(index), frames_.size(), true);
+            if (!drain) timeout = 0;
         }
-        return 0;
+        return status;
     }
 
 public:
     VulkanDrmBackend() = default;
     VulkanDrmBackend(const VulkanDrmBackend &) = delete;
     VulkanDrmBackend &operator=(const VulkanDrmBackend &) = delete;
-    ~VulkanDrmBackend()
-    {
-        Stop();
-        Release();
-    }
-
     RenderExtent GetExtent() const
     {
-        const auto extent = frames_[0].target.extent;
-        return {extent.width, extent.height};
+        return {frames_[0].target.extent.width, frames_[0].target.extent.height};
     }
 
     uint64_t GetPresentedFrames() const
@@ -335,21 +335,6 @@ public:
         return info;
     }
 
-    int Open(RenderExtent extent)
-    {
-        int status = drm_.Open();
-        if (!status) status = display_.Configure(extent.width, extent.height);
-        if (status)
-        {
-            LS_LOGE_TAG("RenderVK", "DRM open failed: %d", status);
-            return status;
-        }
-        status = display_.Query();
-        if (!status) status = CreateDevice();
-        if (!status) status = CreateResources(extent);
-        return status;
-    }
-
     void Start()
     {
         submission_.worker = std::jthread(&VulkanDrmBackend::PresentLoop, this);
@@ -358,7 +343,8 @@ public:
     // 接收成功进入在途队列，fence 完成才计帧；队列满时只等待有限时间。
     int CollectSubmission(std::chrono::milliseconds timeout, bool waitWhenIdle = false)
     {
-        int status = CollectPresented(0);
+        int status = 0;
+        status = CollectPresented(0);
         if (status && status != -EINPROGRESS) return status;
         {
             std::unique_lock lock{submission_.lock};
@@ -374,64 +360,58 @@ public:
         }
         const bool wait = submission_.frame < 0 && (waitWhenIdle || (queued_frame_ < 0 && !IsWritable()));
         status = CollectPresented(wait ? static_cast<int>(timeout.count()) : 0);
-        return status == -EINPROGRESS ? 0 : status;
+        if (status == -EINPROGRESS) status = 0;
+        return status;
     }
 
     int Configure(RenderExtent extent, bool force)
     {
+        int status = 0;
         if (!IsAvailable()) return -EBUSY;
-        const auto current = this->GetExtent();
-        const bool resized = extent != current;
-        bool reconfigure = force || resized;
-        int status = reconfigure ? 0 : display_.Query();
-        if (!reconfigure && (status == -ESTALE || status == -EPIPE))
+        const bool resized = extent != GetExtent();
+        if (!force && !resized)
         {
-            reconfigure = true;
-            status = 0;
+            status = display_.Query();
+            if (status != -ESTALE && status != -EPIPE) return status;
         }
+        status = CollectPresented(3000, true);
+        if (status) return status == -EINPROGRESS ? -ETIMEDOUT : status;
+        status = atomic_.Detach();
         if (status) return status;
-        if (reconfigure)
-        {
-            status = CollectPresented(3000);
-            if (status) return status == -EINPROGRESS ? -ETIMEDOUT : status;
-            status = atomic_.Detach();
-            if (!status) status = display_.Configure(extent.width, extent.height);
-            if (status) return status;
-            DiscardQueued();
-            sequence_.Detach();
-        }
-        return 0;
-    }
-
-    int ResizeFrames(RenderExtent extent)
-    {
-        const auto current = this->GetExtent();
-        if (extent == current) return 0;
-        if (!IsAvailable()) return -EBUSY;
-        const int status = vkDeviceWaitIdle(device_);
-        return status ? status : CreateFrames(extent);
+        status = display_.Configure(extent.width, extent.height);
+        if (status) return status;
+        DiscardQueued();
+        sequence_.Detach();
+        if (!resized) return status;
+        status = vkDeviceWaitIdle(device_);
+        if (status) return status;
+        status = CreateFrames(extent);
+        return status;
     }
 
     int BeginFrame()
     {
+        int status = 0;
         const int index = sequence_.Acquire(frames_.size(), submission_.frame, queued_frame_);
         if (index < 0) return -EBUSY;
         sequence_.next = static_cast<size_t>(index);
         auto &frame = frames_[sequence_.next];
-        const int status = vkWaitForFences(device_, 1, &frame.target.submitted, VK_TRUE, 3000000000ULL);
+        status = vkWaitForFences(device_, 1, &frame.target.submitted, VK_TRUE, 3000000000ULL);
         if (status) return status;
-        return vkResetCommandBuffer(frame.command, 0);
+        status = vkResetCommandBuffer(frame.command, 0);
+        return status;
     }
 
     int Render(const ImGuiDrawData &drawData)
     {
+        int status = 0;
         const auto started = std::chrono::steady_clock::now();
         auto &frame = frames_[sequence_.next];
         auto &target = frame.target;
         VkCommandBufferBeginInfo begin{};
         begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        int status = vkBeginCommandBuffer(frame.command, &begin);
+        status = vkBeginCommandBuffer(frame.command, &begin);
         if (status) return status;
         target.AcquireForRender(frame.command, queue_family_);
         const VkClearValue clear{};
@@ -468,12 +448,13 @@ public:
         frame.timing.submit_us = std::chrono::duration_cast<std::chrono::microseconds>(queued - recorded).count();
         queued_frame_ = static_cast<int>(sequence_.next);
         PresentQueued();
-        return 0;
+        return status;
     }
 
     // 上层先 stop 排空并撤层，销毁借用 device 的 ImGui backend 后再 release。
     int Stop()
     {
+        int status = 0;
         DiscardQueued();
         if (submission_.worker.joinable())
         {
@@ -484,8 +465,8 @@ public:
             submission_.changed.notify_all();
             submission_.worker.join();
         }
-        int status = CollectSubmission(std::chrono::milliseconds(0));
-        const int presented = CollectPresented(3000);
+        status = CollectSubmission(std::chrono::milliseconds(0));
+        const int presented = CollectPresented(3000, true);
         if (!status && presented) status = presented == -EINPROGRESS ? -ETIMEDOUT : presented;
         if (device_)
         {
@@ -533,5 +514,11 @@ public:
         queued_frame_ = -1;
         submission_.frame = -1;
         submission_.status = 0;
+    }
+
+    ~VulkanDrmBackend()
+    {
+        Stop();
+        Release();
     }
 };

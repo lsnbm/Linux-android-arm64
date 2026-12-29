@@ -26,6 +26,7 @@
 #include "imgui/imgui.h"
 #include "service/http_server.h"
 #include "test/gnss_test.h"
+#include "test/drm_automation_test.h"
 #include "test/gyro_test.h"
 #include "test/read_write_test.h"
 #include "test/touch_test.h"
@@ -185,31 +186,63 @@ static void StopManagerApps()
 }
 
 
-int main()
+static void SetupDrmAutomationFont()
+{
+    ImFontConfig config;
+    config.FontDataOwnedByAtlas = false;
+    auto &io = ImGui::GetIO();
+    io.Fonts->AddFontFromMemoryTTF((void *)OPPOSans_H, OPPOSans_H_size, 28.0f, &config, io.Fonts->GetGlyphRangesChineseFull());
+}
+
+int main(int argc, char **argv)
 {
     int status = 0;
-    std::println(stdout, "请选择启动模式：");
-    std::println(stdout, "  0) 停止驱动线程");
-    std::println(stdout, "  1) 读写测试");
-    std::println(stdout, "  2) 触摸测试");
-    std::println(stdout, "  3) 内存工具");
-    std::println(stdout, "  4) HTTP/MCP服务器");
-    std::println(stdout, "  5) 陀螺仪测试");
-    std::println(stdout, "  6) 定位测试");
-    std::print(stdout, "请输入 [0/1/2/3/4/5/6]: ");
-    std::fflush(stdout);
-
-    int mode = 0;
-
-    if (!(std::cin >> mode))
+    const bool automationArgument = argc > 1 && std::string_view(argv[1]) == "--drm-test";
+    int mode = automationArgument ? 7 : 0;
+    DrmAutomation::Options drmTestOptions;
+    if (automationArgument && argc == 3 && std::string_view(argv[2]) == "--help")
     {
-        std::println(stderr, "[错误] 输入无效。");
-        return status = 1;
+        DrmAutomation::PrintUsage(argv[0]);
+        return status;
     }
-    if (mode < 0 || mode > 6)
+    if (argc > 1 && !automationArgument) status = -EINVAL;
+    else if (automationArgument) status = DrmAutomation::ParseArguments(argc, argv, drmTestOptions);
+    if (status)
     {
-        std::println(stderr, "[错误] 未知选项: {}", mode);
-        return status = 1;
+        DrmAutomation::PrintUsage(argv[0]);
+        return 2;
+    }
+    if (!automationArgument)
+    {
+        std::println(stdout, "请选择启动模式：");
+        std::println(stdout, "  0) 停止驱动线程");
+        std::println(stdout, "  1) 读写测试");
+        std::println(stdout, "  2) 触摸测试");
+        std::println(stdout, "  3) 内存工具");
+        std::println(stdout, "  4) HTTP/MCP服务器");
+        std::println(stdout, "  5) 陀螺仪测试");
+        std::println(stdout, "  6) 定位测试");
+        std::println(stdout, "  7) drm自动化测试");
+        std::print(stdout, "请输入 [0/1/2/3/4/5/6/7]: ");
+        std::fflush(stdout);
+
+        if (!(std::cin >> mode))
+        {
+            std::println(stderr, "[错误] 输入无效。");
+            return status = 1;
+        }
+        if (mode < 0 || mode > 7)
+        {
+            std::println(stderr, "[错误] 未知选项: {}", mode);
+            return status = 1;
+        }
+    }
+    if (mode == 7)
+    {
+        setvbuf(stdout, nullptr, _IONBF, 0);
+        if (drmTestOptions.scenario)
+            std::println(stdout, "[DRM] 自动测试: {}，秒数={}，轮数={}；完成后自动退出。", drmTestOptions.scenario->name, drmTestOptions.seconds, drmTestOptions.rounds);
+        else std::println(stdout, "[DRM] 自动执行全部九项测试（约 7 分钟），完成后恢复旋转设置并自动退出。");
     }
 
     std::filesystem::path startupDirectory;
@@ -224,7 +257,7 @@ int main()
         }
     }
 
-    status = daemonize("./log.txt");
+    if (mode != 7) status = daemonize("./log.txt");
     if (status != 0)
     {
         errno = -status;
@@ -356,6 +389,10 @@ int main()
             break;
         case 6:
             RunGnssTest();
+            break;
+        case 7:
+            status = DrmAutomation::Execute(drmTestOptions, SetupDrmAutomationFont);
+            std::println(stdout, "[DRM] 测试结束: status={}", status);
             break;
         }
     }

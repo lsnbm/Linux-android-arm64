@@ -59,47 +59,18 @@ class VulkanImGuiRenderer
 
     int QueryDisplayInfo(DisplayGeometry &info)
     {
+        int status = 0;
         const auto logical = display_state_->GetDisplayInfo(android::SurfaceControlManager::DisplayAxes::LayerStack);
         if (logical.width <= 0 || logical.height <= 0) return -ENODEV;
         info = {static_cast<uint32_t>(logical.width), static_cast<uint32_t>(logical.height), logical.orientation};
-        return info.IsValid() ? 0 : -ENODEV;
-    }
-
-    // 调用时没有在途提交；撤层成功后才允许重选 plane 或释放旧 buffer。
-    int RefreshDisplay()
-    {
-        DisplayGeometry updated;
-        int status = QueryDisplayInfo(updated);
-        if (status)
-        {
-            error_ = status;
-            return IsDisplayUnavailable(status) ? 0 : status;
-        }
-        status = backend_.Configure(updated.GetExtent(), error_ != 0);
-        if (updated.orientation != display_info_.orientation || updated.width != display_info_.width || updated.height != display_info_.height) backend_.DiscardQueued();
-        display_info_ = updated;
-        gTouchInput->setScreen(display_info_.width, display_info_.height, display_info_.orientation);
-        if (status)
-        {
-            if (!IsDisplayUnavailable(status)) return status;
-            error_ = status;
-            return 0;
-        }
-        status = backend_.ResizeFrames(updated.GetExtent());
-        if (status) return status;
-        error_ = 0;
-        return 0;
+        if (!info.IsValid()) return -ENODEV;
+        return status;
     }
 
 public:
     VulkanImGuiRenderer() = default;
     VulkanImGuiRenderer(const VulkanImGuiRenderer &) = delete;
     VulkanImGuiRenderer &operator=(const VulkanImGuiRenderer &) = delete;
-    ~VulkanImGuiRenderer()
-    {
-        Shutdown();
-    }
-
     uint64_t GetPresentedFrames() const
     {
         return backend_.GetPresentedFrames();
@@ -118,7 +89,8 @@ public:
     // 先排空提交线程，再等待 GPU 和撤层；失败时内核仍负责保留在途 frame 引用。
     int Shutdown()
     {
-        const int status = backend_.Stop();
+        int status = 0;
+        status = backend_.Stop();
         if (imgui_context_)
         {
             ImGuiContextScope scope{imgui_context_};
@@ -135,6 +107,11 @@ public:
         display_info_ = {};
         if (status) error_ = status;
         return status;
+    }
+
+    ~VulkanImGuiRenderer()
+    {
+        Shutdown();
     }
 
     // 在渲染线程调用。引用可在本帧立即绘制，有效期至本实例析构。
@@ -157,8 +134,8 @@ public:
 
     template <class Setup> int Init(Setup &&setup)
     {
-        if (vulkan_backend_initialized_) return error_;
-        if (error_) return error_;
+        int status = 0;
+        if (vulkan_backend_initialized_ || error_) return error_;
         if (!gTouchInput) return -ENODEV;
         if (ImGui::GetCurrentContext()) return -EBUSY;
         struct Rollback
@@ -170,7 +147,7 @@ public:
             }
         } rollback{this};
         display_state_ = std::make_unique<android::SurfaceControlManager>();
-        int status = QueryDisplayInfo(display_info_);
+        status = QueryDisplayInfo(display_info_);
         if (status) return error_ = status;
         status = backend_.Open(display_info_.GetExtent());
         if (status) return error_ = status;
@@ -194,14 +171,15 @@ public:
         backend_.Start();
         last_frame_time_ = last_display_query_ = std::chrono::steady_clock::now();
         rollback.renderer = nullptr;
-        return 0;
+        return status;
     }
 
     template <typename Draw> int DrawFrame(Draw &&draw)
     {
+        int status = 0;
         if (error_ && !IsDisplayUnavailable(error_)) return error_;
         if (!vulkan_backend_initialized_ || !gTouchInput) return -ENODEV;
-        int status = backend_.CollectSubmission(std::chrono::milliseconds(8), error_ != 0);
+        status = backend_.CollectSubmission(std::chrono::milliseconds(8), error_ != 0);
         if (status)
         {
             error_ = status;
@@ -211,13 +189,26 @@ public:
         const auto queried = std::chrono::steady_clock::now();
         if (backend_.IsAvailable() && queried - last_display_query_ >= std::chrono::milliseconds(250))
         {
-            status = RefreshDisplay();
-            if (status) return error_ = status;
+            DisplayGeometry updated;
+            status = QueryDisplayInfo(updated);
+            if (!status)
+            {
+                status = backend_.Configure(updated.GetExtent(), error_ && error_ != -EBUSY && error_ != -EAGAIN);
+                if (updated.orientation != display_info_.orientation || updated.width != display_info_.width || updated.height != display_info_.height) backend_.DiscardQueued();
+                display_info_ = updated;
+                gTouchInput->setScreen(display_info_.width, display_info_.height, display_info_.orientation);
+            }
+            error_ = status;
+            if (status && !IsDisplayUnavailable(status)) return status;
             last_display_query_ = queried;
         }
-        if (error_) return gTouchInput->setBlocking(false);
+        if (error_)
+        {
+            status = gTouchInput->setBlocking(false);
+            return status;
+        }
         backend_.PresentQueued();
-        if (!backend_.IsWritable()) return 0;
+        if (!backend_.IsWritable()) return status;
         status = backend_.BeginFrame();
         if (status) return error_ = status;
         const auto now = std::chrono::steady_clock::now();
@@ -236,7 +227,9 @@ public:
         if (status) return error_ = status;
         ImGuiDrawData data{*ImGui::GetDrawData()};
         data.Transform(backend_.GetExtent(), display_info_.orientation);
-        return error_ = backend_.Render(data);
+        status = backend_.Render(data);
+        error_ = status;
+        return status;
     }
 };
 
