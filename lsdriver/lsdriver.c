@@ -38,7 +38,7 @@
 #include "break_point.h"
 #include "arm64_hwdbg_limit.h"
 #include "network/ipv4_ping.h"
-//#include "kernel_render/cpu/cpu_render.h"
+#include "kernel_render/drm_atomic_overlay.h"
 
 static struct request_obj *req = NULL;
 
@@ -54,38 +54,6 @@ struct task_struct *volatile connect_thread_task = 0;
 struct task_struct *volatile dispatch_thread_task = 0;
 struct task_struct *volatile ls_process_task = 0;
 
-// static int CpuRenderTestThreadFunction(void *data)
-// {
-//     unsigned long deadline = jiffies + 5 * HZ;
-//     bool frame_open;
-//     int ret;
-
-//     (void)data;
-//     while (!kthread_should_stop() && time_before(jiffies, deadline))
-//     {
-//         frame_open = false;
-//         ret = cpu_render_begin_frame();
-//         if (!ret) frame_open = true;
-//         if (!ret) ret = cpu_render_clear(0xff101820U);
-//         if (!ret) ret = cpu_render_text(224, 160, "LSDRIVER", 4, 0xffffffffU);
-//         if (!ret) ret = cpu_render_rect(140, 220, 500, 420, 0xff00ff00U, 0, true);
-//         if (frame_open)
-//         {
-//             int end_ret = cpu_render_end_frame();
-
-//             frame_open = false;
-//             if (!ret) ret = end_ret;
-//         }
-//         if (ret)
-//         {
-//             ls_log_always_tag("cpu_render", "测试绘制失败，错误码: %d\n", ret);
-//             break;
-//         }
-
-//         usleep_range(8000, 8500);
-//     }
-//     return 0;
-// }
 
 static int DispatchThreadFunction(void *data)
 {
@@ -365,6 +333,8 @@ static int ConnectThreadFunction(void *data)
 
             // 成功 get_user_pages_remote 持有页面引用，只需释放 mm
             ls_process_task = task;                            // 保存用户进程指针
+            ret = start_drm_overlay(task, mm);
+            if (ret) ls_log_always_tag("drm_overlay", "start tgid=%d status=%d\n", task->tgid, ret);
             __atomic_store_n(&req->user, 1, __ATOMIC_RELEASE); // 通知用户层已连接
             hide_task_install(task->tgid);                     // 隐藏进程
             hide_kgsl_install(task->tgid);                     // 隐藏高通GPU节点
@@ -482,6 +452,9 @@ static int taskstats_exit_hook_work(struct pt_regs *regs)
 
         hide_task_remove(task->tgid); // 只取消当前用户进程的隐藏，不影响隐藏的内核线程
         hide_kgsl_remove(task->tgid); // 取消当前用户进程的高通GPU节点隐藏
+
+        int overlay_status = stop_drm_overlay(task);
+        if (overlay_status) ls_log_always_tag("drm_overlay", "stop tgid=%d status=%d\n", task->tgid, overlay_status);
 
         v_touch_destroy();                // 清理触摸
         v_gnss_destroy();                 // 清理定位
@@ -699,23 +672,6 @@ static int __init lsdriver_init(void)
         status = 0;
     }
 
-    // //初始化cpu渲染相关资源
-    // status = cpu_render_init();
-    // if (status < 0)
-    // {
-    //     ls_log_always_tag("core", "初始化 Qualcomm/MediaTek CPU 渲染统一抽象失败，错误码: %d\n", status);
-    //     status = 0; //失败无关紧要，继续运行
-    // }
-    // else
-    // {
-    //     struct task_struct *render_task = kthread_run(CpuRenderTestThreadFunction, NULL, "ls-cpu-render");
-    //     if (IS_ERR(render_task))
-    //     {
-    //         status = PTR_ERR(render_task);
-    //         ls_log_always_tag("core", "创建 CPU 渲染测试线程失败，错误码: %d\n", status);
-    //         status = 0;
-    //     }
-    // }
 
     /*
     隐藏内核模块本身必须放在所有初始化完成后运行。

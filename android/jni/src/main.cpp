@@ -285,9 +285,8 @@ int main()
                 goto cleanup;
             }
         }
-        if (mode == 2 || mode == 3)
+        if (mode == 2)
         {
-            android::gBinderDump = std::make_unique<android::BinderDump>();
             android::gSurfaceControl = std::make_unique<android::SurfaceControlManager>();
         }
         if (mode == 3 || mode == 4)
@@ -313,9 +312,8 @@ int main()
         case 3:
         {
             gTouchInput = std::make_unique<TouchInput>();
-            gVulkanRenderer = std::make_unique<VulkanRenderer>();
-            status = gVulkanRenderer->init(
-                true,
+            gVulkanRenderer = std::make_unique<VulkanImGuiRenderer>();
+            status = gVulkanRenderer->Init(
                 []
                 {
                     ImGuiIO &io = ImGui::GetIO();
@@ -324,8 +322,7 @@ int main()
                     fontConfig.FontDataOwnedByAtlas = false;
                     io.Fonts->AddFontFromMemoryTTF((void *)OPPOSans_H, OPPOSans_H_size, 31.0f, &fontConfig, io.Fonts->GetGlyphRangesChineseFull());
                     ImGui::GetStyle().ScaleAllSizes(3.0f);
-                },
-                "Accessibility Overlays", 2024);
+                });
             if (status != 0)
             {
                 LS_LOGE_TAG("Main", "初始化图形引擎失败: %d", status);
@@ -335,7 +332,7 @@ int main()
             gMainUI = std::make_unique<MainUI>();
             while (gMainUI->isRunning())
             {
-                status = gVulkanRenderer->drawFrame([](float width, float height) { return gMainUI->draw(width, height); });
+                status = gVulkanRenderer->DrawFrame([](float width, float height) { return gMainUI->draw(width, height); });
                 if (status != 0)
                 {
                     LS_LOGE_TAG("Main", "提交渲染失败: %d", status);
@@ -380,9 +377,13 @@ cleanup:
     gFloatingKeyboard.reset(); // 键盘可能仍借用界面的编辑缓冲区。
     gMainUI.reset();
     gTouchInput.reset();
+    if (gVulkanRenderer)
+    {
+        const int stopped = gVulkanRenderer->Shutdown();
+        if (status == 0) status = stopped;
+    }
     gVulkanRenderer.reset();
     android::gSurfaceControl.reset();
-    android::gBinderDump.reset();
     gApplicationService.reset();
     gApplicationRuntime.reset();
     gSavedAddresses.reset();

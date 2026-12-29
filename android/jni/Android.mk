@@ -56,7 +56,7 @@ LOCAL_SRC_FILES := $(FILE_LIST:$(LOCAL_PATH)/%=%)
 
 # 链接静态库
 LOCAL_STATIC_LIBRARIES := libcapstone
-LOCAL_LDLIBS := -lvulkan -landroid -llog
+LOCAL_LDLIBS := -lvulkan -landroid -llog -ldl
 
 include $(BUILD_EXECUTABLE)
 

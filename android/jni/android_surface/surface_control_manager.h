@@ -25,22 +25,21 @@ SurfaceComposerClient::Transaction 指针，创建和删除均由平台完成，
 旧系统无此 API 时仅接受明确的 C2 和 D1/D2 导出；IBinder 按虚表中的虚基类偏移释放 RefBase。
 不依赖 sp<IBinder> 的模板析构/赋值符号：平台 LTO/隐藏可见性可移除这些非承诺导出。
 physical display IDs 按平台 libc++ 的三指针 vector 返回布局读取，缓冲区由平台 delete 释放，
-不交给本程序的 NDK STL 析构。String8/LayerMetadata/Parcel 仍使用对齐的不透明存储，
+不交给本程序的 NDK STL 析构。String8/LayerMetadata 仍使用对齐的不透明存储，
 其构造/析构和成员操作交给平台；这是已核对源码布局的私有 ABI，不是 OEM 扩展保证。
 dlopen 句柄在模块销毁时归还；RTLD_NODELETE 保留系统 Binder 线程仍可能执行的库映射，
 这些系统线程不属于本模块，不能用 dlclose 冒充线程退出。
 
-二、截图标志与查询边界
+二、截图标志与创建边界
 渲染器 init 的 allowCapture 仅控制主图层的捕获标志；Create 的 preventCapture 含义相反。
-不创建录屏镜像、不扫描虚拟显示。SurfaceFlinger 图层描述查询使用 Binder dump，不启动 shell。
-字段来自 LayerProtoParser 或前端 Layer Hierarchy 的输出，并非稳定 API；metadata 不是 Binder 身份。
+按调用方传入的名称、尺寸和窗口类型创建，不读取 dump 或复制系统图层的 UID/PID metadata。
+不创建录屏镜像、不扫描虚拟显示。
 */
 
 #ifndef SURFACE_CONTROL_MANAGER_H
 #define SURFACE_CONTROL_MANAGER_H
 
 #include "../logger/logger.h"
-#include "binder_dump.h"
 #include <android/native_window.h>
 #include <android/surface_control.h>
 #include <dlfcn.h>
@@ -49,9 +48,6 @@ dlopen 句柄在模块销毁时归还；RTLD_NODELETE 保留系统 Binder 线程
 
 #include <algorithm>
 #include <cerrno>
-#include <chrono>
-#include <charconv>
-#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -60,15 +56,10 @@ dlopen 句柄在模块销毁时归还；RTLD_NODELETE 保留系统 Binder 线程
 #include <new>
 #include <stdexcept>
 #include <unordered_map>
-#include <string>
-#include <string_view>
-#include <system_error>
 #include <utility>
-#include <vector>
 
 // 候选符号允许缺失；解析结束后只对未满足的必需能力报错。
-#define ResolveMethod(ClassName, MethodName, Handle, MethodSignature) \
-    ClassName##__##MethodName = reinterpret_cast<decltype(ClassName##__##MethodName)>(dlsym(Handle, MethodSignature))
+#define ResolveMethod(ClassName, MethodName, Handle, MethodSignature) ClassName##__##MethodName = reinterpret_cast<decltype(ClassName##__##MethodName)>(dlsym(Handle, MethodSignature))
 
 namespace android
 {
@@ -114,8 +105,7 @@ namespace android
                 Size layerStackSpaceRect;
             };
 
-            static_assert(sizeof(DisplayState) == 16 && offsetof(DisplayState, orientation) == 4 &&
-                          offsetof(DisplayState, layerStackSpaceRect) == 8);
+            static_assert(sizeof(DisplayState) == 16 && offsetof(DisplayState, orientation) == 4 && offsetof(DisplayState, layerStackSpaceRect) == 8);
 
             typedef int64_t nsecs_t;
 
@@ -152,7 +142,9 @@ namespace android
                 PhysicalDisplayId *begin = nullptr;
                 PhysicalDisplayId *end = nullptr;
                 PhysicalDisplayId *capacity = nullptr;
-                ~PhysicalDisplayIds() {}
+                ~PhysicalDisplayIds()
+                {
+                }
             };
             static_assert(sizeof(PhysicalDisplayId) == 8 && sizeof(PhysicalDisplayIds) == 3 * sizeof(void *));
         } // namespace ui
@@ -184,7 +176,7 @@ namespace android
 
         struct Functionals
         {
-            void *libgui = nullptr, *libutils = nullptr, *libbinder = nullptr, *libandroid = nullptr;
+            void *libgui = nullptr, *libutils = nullptr, *libandroid = nullptr;
             void *(*Allocate)(size_t) = nullptr;
             void (*Deallocate)(void *) = nullptr;
             ASurfaceTransaction *(*NativeTransactionCreate)() = nullptr;
@@ -201,10 +193,6 @@ namespace android
 
             void (*LayerMetadata__Constructor)(void *thiz) = nullptr;
             void (*LayerMetadata__setInt32)(void *thiz, uint32_t key, int32_t value) = nullptr;
-
-            void (*Parcel__Constructor)(void *thiz) = nullptr;
-            void (*Parcel__Destructor)(void *thiz) = nullptr;
-            int32_t (*Parcel__WriteInt32)(void *thiz, int32_t value) = nullptr;
 
             void (*SurfaceComposerClient__Constructor)(void *thiz) = nullptr;
             StrongPointer<void> (*SurfaceComposerClient__GetDefault)() = nullptr;
@@ -223,12 +211,10 @@ namespace android
             void (*SurfaceComposerClient__Transaction__Constructor)(void *thiz) = nullptr;
             void *(*SurfaceComposerClient__Transaction__SetLayer)(void *thiz, StrongPointer<void> &surfaceControl, int32_t z) = nullptr;
             void *(*SurfaceComposerClient__Transaction__SetTrustedOverlay)(void *thiz, StrongPointer<void> &surfaceControl, bool isTrustedOverlay) = nullptr;
-            void *(*SurfaceComposerClient__Transaction__SetMetadata)(void *thiz, const StrongPointer<void> &surfaceControl, uint32_t key, const void *parcel) = nullptr;
             int32_t (*SurfaceComposerClient__Transaction__ApplyLegacy)(void *thiz, bool synchronous) = nullptr;
             int32_t (*SurfaceComposerClient__Transaction__Apply)(void *thiz, bool synchronous, bool oneWay) = nullptr;
 
             StrongPointer<Surface> (*SurfaceControl__GetSurface)(void *thiz) = nullptr;
-            StrongPointer<void> (*SurfaceControl__GetParentingLayer)(void *thiz) = nullptr;
             void (*SurfaceControl__DisConnect)(void *thiz) = nullptr;
 
             Functionals()
@@ -299,23 +285,6 @@ namespace android
                 {
                     NativeTransactionCreate = reinterpret_cast<decltype(NativeTransactionCreate)>(dlsym(libandroid, "ASurfaceTransaction_create"));
                     NativeTransactionDelete = reinterpret_cast<decltype(NativeTransactionDelete)>(dlsym(libandroid, "ASurfaceTransaction_delete"));
-                }
-
-                if (systemVersion >= 12)
-                {
-#ifdef __LP64__
-                    libbinder = dlopen("/system/lib64/libbinder.so", RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
-#else
-                    libbinder = dlopen("/system/lib/libbinder.so", RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
-#endif
-                    if (libbinder)
-                    {
-                        ResolveMethod(Parcel, Constructor, libbinder, "_ZN7android6ParcelC1Ev");
-                        ResolveMethod(Parcel, Destructor, libbinder, "_ZN7android6ParcelD1Ev");
-                        ResolveMethod(Parcel, WriteInt32, libbinder, "_ZN7android6Parcel10writeInt32Ei");
-                    }
-                    ResolveMethod(SurfaceControl, GetParentingLayer, libgui, "_ZN7android14SurfaceControl17getParentingLayerEv");
-                    ResolveMethod(SurfaceComposerClient__Transaction, SetMetadata, libgui, "_ZN7android21SurfaceComposerClient11Transaction11setMetadataERKNS_2spINS_14SurfaceControlEEEjRKNS_6ParcelE");
                 }
 
                 ResolveMethod(RefBase, IncStrong, libutils, "_ZNK7android7RefBase9incStrongEPKv");
@@ -403,11 +372,13 @@ namespace android
                 const bool hasApply = SurfaceComposerClient__Transaction__Apply != nullptr || SurfaceComposerClient__Transaction__ApplyLegacy != nullptr;
                 const bool hasTrustedOverlay = systemVersion < 12 || SurfaceComposerClient__Transaction__SetTrustedOverlay != nullptr;
                 // 目标 12–17 必须使用平台工厂。旧版才允许显式构造/析构的固定存储回退。
-                const bool hasTransactionLifetime = (NativeTransactionCreate && NativeTransactionDelete) ||
-                    (systemVersion < 12 && SurfaceComposerClient__Transaction__Constructor && SurfaceComposerClient__Transaction__Destructor);
-                const bool hasClientLifetime = SurfaceComposerClient__GetDefault ||
-                    (systemVersion < 12 && Allocate && SurfaceComposerClient__Constructor && RefBase__IncStrong);
-                const struct { bool available; const char *name; } required[] = {
+                const bool hasTransactionLifetime = (NativeTransactionCreate && NativeTransactionDelete) || (systemVersion < 12 && SurfaceComposerClient__Transaction__Constructor && SurfaceComposerClient__Transaction__Destructor);
+                const bool hasClientLifetime = SurfaceComposerClient__GetDefault || (systemVersion < 12 && Allocate && SurfaceComposerClient__Constructor && RefBase__IncStrong);
+                const struct
+                {
+                    bool available;
+                    const char *name;
+                } required[] = {
                     {systemVersion >= 12 || Allocate != nullptr, "platform operator new (_Znwm)"},
                     {Deallocate != nullptr, "platform operator delete (_ZdlPv)"},
                     {RefBase__DecStrong != nullptr, "RefBase::decStrong"},
@@ -440,7 +411,6 @@ namespace android
             ~Functionals()
             {
                 if (libandroid) dlclose(libandroid);
-                if (libbinder) dlclose(libbinder);
                 if (libgui) dlclose(libgui);
                 if (libutils) dlclose(libutils);
             }
@@ -497,10 +467,14 @@ namespace android
             Surface *surface = nullptr;
 
             SurfaceControl() = default;
-            SurfaceControl(const Functionals &api, void *data) : api(&api), data(data) {}
+            SurfaceControl(const Functionals &api, void *data) : api(&api), data(data)
+            {
+            }
             SurfaceControl(const SurfaceControl &) = delete;
             SurfaceControl &operator=(const SurfaceControl &) = delete;
-            SurfaceControl(SurfaceControl &&other) noexcept : api(other.api), data(std::exchange(other.data, nullptr)), surface(std::exchange(other.surface, nullptr)) {}
+            SurfaceControl(SurfaceControl &&other) noexcept : api(other.api), data(std::exchange(other.data, nullptr)), surface(std::exchange(other.surface, nullptr))
+            {
+            }
 
             void Release()
             {
@@ -520,7 +494,10 @@ namespace android
                 surface = std::exchange(other.surface, nullptr);
                 return *this;
             }
-            ~SurfaceControl() { Release(); }
+            ~SurfaceControl()
+            {
+                Release();
+            }
         };
 
         struct SurfaceComposerClientTransaction
@@ -539,16 +516,22 @@ namespace android
                 {
                     data = api.Allocate(1024);
                     if (!data) throw std::bad_alloc();
-                    try { api.SurfaceComposerClient__Transaction__Constructor(data); }
-                    catch (...) { api.Deallocate(data); throw; }
+                    try
+                    {
+                        api.SurfaceComposerClient__Transaction__Constructor(data);
+                    }
+                    catch (...)
+                    {
+                        api.Deallocate(data);
+                        throw;
+                    }
                 }
             }
             SurfaceComposerClientTransaction(const SurfaceComposerClientTransaction &) = delete;
             SurfaceComposerClientTransaction &operator=(const SurfaceComposerClientTransaction &) = delete;
             ~SurfaceComposerClientTransaction()
             {
-                if (api.NativeTransactionCreate && api.NativeTransactionDelete)
-                    api.NativeTransactionDelete(static_cast<ASurfaceTransaction *>(data));
+                if (api.NativeTransactionCreate && api.NativeTransactionDelete) api.NativeTransactionDelete(static_cast<ASurfaceTransaction *>(data));
                 else
                 {
                     api.SurfaceComposerClient__Transaction__Destructor(data);
@@ -561,24 +544,6 @@ namespace android
                 int status = 0;
                 if (api.SurfaceComposerClient__Transaction__Apply) status = api.SurfaceComposerClient__Transaction__Apply(data, false, true);
                 else status = api.SurfaceComposerClient__Transaction__ApplyLegacy(data, false);
-                return status;
-            }
-
-            int SetMetadata(const StrongPointer<void> &surfaceControl, uint32_t key, int32_t value)
-            {
-                int status = 0;
-                // 各代表标签的 Parcel.cpp 均断言 arm64 sizeof(Parcel)==120；此处保留对齐余量。
-                alignas(std::max_align_t) char parcel[1024]{};
-                api.Parcel__Constructor(parcel);
-                struct ParcelGuard
-                {
-                    const Functionals &api;
-                    void *parcel;
-                    ~ParcelGuard() { api.Parcel__Destructor(parcel); }
-                } guard{api, parcel};
-                status = api.Parcel__WriteInt32(parcel, value);
-                if (status != 0) return status;
-                if (!api.SurfaceComposerClient__Transaction__SetMetadata(data, surfaceControl, key, parcel)) return status = -EIO;
                 return status;
             }
         };
@@ -603,10 +568,26 @@ namespace android
                     // 仅为 12 之前的旧接口保留；initSuccess 不允许目标 12–17 走固定大小回退。
                     data = api.Allocate(1024);
                     if (!data) throw std::bad_alloc();
-                    try { api.SurfaceComposerClient__Constructor(data); }
-                    catch (...) { api.Deallocate(data); data = nullptr; throw; }
-                    try { api.RefBase__IncStrong(data, this); }
-                    catch (...) { api.RefBase__DecStrong(data, this); data = nullptr; throw; }
+                    try
+                    {
+                        api.SurfaceComposerClient__Constructor(data);
+                    }
+                    catch (...)
+                    {
+                        api.Deallocate(data);
+                        data = nullptr;
+                        throw;
+                    }
+                    try
+                    {
+                        api.RefBase__IncStrong(data, this);
+                    }
+                    catch (...)
+                    {
+                        api.RefBase__DecStrong(data, this);
+                        data = nullptr;
+                        throw;
+                    }
                 }
             }
             SurfaceComposerClient(const SurfaceComposerClient &) = delete;
@@ -622,19 +603,14 @@ namespace android
                 if (data) api.RefBase__DecStrong(data, this);
             }
 
-            SurfaceControl CreateSurface(const char *name, int32_t width, int32_t height, bool skipScrenshot, uint32_t windowFlags, bool trustedOverlay, int32_t windowType, int32_t ownerUid, int32_t ownerPid)
+            SurfaceControl CreateSurface(const char *name, int32_t width, int32_t height, bool skipScrenshot, uint32_t windowFlags, bool trustedOverlay, int32_t windowType)
             {
                 void *parentHandle = nullptr;
                 void *fakeParentHandleForBinder = nullptr;
                 String8 windowName(api, name);
                 LayerMetadata layerMetadata(api);
 
-                if (layerMetadata.valid && api.LayerMetadata__setInt32)
-                {
-                    if (ownerUid >= 0) api.LayerMetadata__setInt32(layerMetadata.data, 1u, ownerUid);
-                    if (windowType >= 0) api.LayerMetadata__setInt32(layerMetadata.data, 2u, windowType);
-                    if (ownerPid >= 0) api.LayerMetadata__setInt32(layerMetadata.data, 6u, ownerPid);
-                }
+                if (windowType >= 0 && layerMetadata.valid && api.LayerMetadata__setInt32) api.LayerMetadata__setInt32(layerMetadata.data, 2u, windowType);
                 if (skipScrenshot && (api.systemVersion == 10 || api.systemVersion == 11))
                 {
                     if (!api.LayerMetadata__setInt32) return {};
@@ -654,7 +630,7 @@ namespace android
                 StrongPointer<void> result;
                 if (api.systemVersion == 9)
                 {
-                    result = api.SurfaceComposerClient__CreateSurface_and9(data, windowName.data, width, height, 1, flags, parentHandle, skipScrenshot ? 441731 : windowType, ownerUid);
+                    result = api.SurfaceComposerClient__CreateSurface_and9(data, windowName.data, width, height, 1, flags, parentHandle, skipScrenshot ? 441731 : windowType, -1);
                 }
                 else if (api.SurfaceComposerClient__CreateSurfaceWithMetadataRef)
                 {
@@ -688,8 +664,7 @@ namespace android
                 if (!displayToken.pointer)
                 {
                     // 按实际导出选路径；OEM 回移接口时 SDK 号不决定符号存在性。
-                    if (api.SurfaceComposerClient__GetInternalDisplayToken)
-                        displayToken = api.SurfaceComposerClient__GetInternalDisplayToken();
+                    if (api.SurfaceComposerClient__GetInternalDisplayToken) displayToken = api.SurfaceComposerClient__GetInternalDisplayToken();
                     if (!displayToken.pointer && api.SurfaceComposerClient__GetPhysicalDisplayIds && api.SurfaceComposerClient__GetPhysicalDisplayToken)
                     {
                         const auto ids = api.SurfaceComposerClient__GetPhysicalDisplayIds();
@@ -697,13 +672,14 @@ namespace android
                         {
                             const Functionals &api;
                             detail::ui::PhysicalDisplayId *data;
-                            ~DisplayIdsGuard() { if (data) api.Deallocate(data); }
+                            ~DisplayIdsGuard()
+                            {
+                                if (data) api.Deallocate(data);
+                            }
                         } guard{api, ids.begin};
-                        if (ids.begin && ids.begin != ids.end)
-                            displayToken = api.SurfaceComposerClient__GetPhysicalDisplayToken(*ids.begin);
+                        if (ids.begin && ids.begin != ids.end) displayToken = api.SurfaceComposerClient__GetPhysicalDisplayToken(*ids.begin);
                     }
-                    if (!displayToken.pointer && api.SurfaceComposerClient__GetBuiltInDisplay)
-                        displayToken = api.SurfaceComposerClient__GetBuiltInDisplay(detail::ui::DisplayType::DisplayIdMain);
+                    if (!displayToken.pointer && api.SurfaceComposerClient__GetBuiltInDisplay) displayToken = api.SurfaceComposerClient__GetBuiltInDisplay(detail::ui::DisplayType::DisplayIdMain);
                     if (!displayToken.pointer) return status = -ENODEV;
                 }
                 if (api.systemVersion >= 11)
@@ -731,20 +707,18 @@ namespace android
             int32_t height;
         };
 
-        struct LayerDescription
-        {
-            int32_t windowType = -1;
-            int32_t ownerUid = -1;
-            int32_t ownerPid = -1;
-        };
-
     private:
         Functionals api;
         mutable SurfaceComposerClient composer{api};
         std::unordered_map<ANativeWindow *, SurfaceControl> windows;
 
     public:
-        enum class DisplayAxes { ShortSideFirst, Natural };
+        enum class DisplayAxes
+        {
+            ShortSideFirst,
+            Natural,
+            LayerStack
+        };
 
         DisplayInfo GetDisplayInfo(DisplayAxes axes = DisplayAxes::ShortSideFirst) const
         {
@@ -753,152 +727,12 @@ namespace android
             auto [width, height] = displayInfo.layerStackSpaceRect;
             const int orientation = static_cast<int>(displayInfo.orientation);
             if (width <= 0 || height <= 0 || orientation < 0 || orientation > 3) return {};
+            if (axes == DisplayAxes::LayerStack) return {orientation, width, height};
             if (axes == DisplayAxes::ShortSideFirst && width > height) std::swap(width, height);
             if (orientation == 1 || orientation == 3) std::swap(width, height);
             return {orientation, width, height};
         }
 
-    private:
-        static int ReadSystemLayerDescription(const char *name, LayerDescription *description)
-        {
-            int status = 0;
-            if (!name || !*name || !description) return status = -EINVAL;
-            std::string text;
-            status = gBinderDump->Read(BinderDump::Service::SurfaceFlinger, text, std::chrono::seconds(3));
-            if (status != STATUS_OK)
-            {
-                LS_LOGE_TAG("Surface", "Binder dump SurfaceFlinger failed: %d", status);
-                return status;
-            }
-            const std::string_view target(name);
-            bool inHierarchy = false;
-            bool offscreen = false;
-            bool selected = false;
-            int32_t layerId = -1, actualUid = -1, actualPid = -1;
-            int bestScore = -1;
-            int32_t bestId = INT_MAX;
-            LayerDescription parsed;
-            LayerDescription best;
-            auto readInteger = [](std::string_view text, std::string_view field, int32_t *result, bool wholeField = false)
-            {
-                const size_t position = text.find(field);
-                if (position == std::string_view::npos || (wholeField && position != 0)) return;
-                text.remove_prefix(position + field.size());
-                while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
-                while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.remove_suffix(1);
-                if (text.empty() || text.front() < '0' || text.front() > '9') return;
-                int32_t value;
-                const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
-                if (ec != std::errc{}) return;
-                if (end == text.data() + text.size() || (!wholeField && std::string_view(",} \t\r\n").find(*end) != std::string_view::npos)) *result = value;
-            };
-            auto selectName = [&](std::string_view entry)
-            {
-                if (entry.size() <= target.size() || entry.substr(0, target.size()) != target || entry[target.size()] != '#') return false;
-                entry.remove_prefix(target.size() + 1);
-                if (entry.empty() || entry.front() < '0' || entry.front() > '9') return false;
-                int32_t id;
-                const auto [end, ec] = std::from_chars(entry.data(), entry.data() + entry.size(), id);
-                if (ec != std::errc{} || (end != entry.data() + entry.size() && *end != ' ' && *end != '\t')) return false;
-                if (entry.find("handleNotAlive") != std::string_view::npos || entry.find("(Mirror") != std::string_view::npos) return false;
-                layerId = id;
-                return true;
-            };
-            auto finish = [&]
-            {
-                if (!selected || actualPid == getpid()) return;
-                // 只使用同一条参考记录；显式 owner metadata 优先于可见的层归属信息。
-                if (parsed.ownerUid < 0) parsed.ownerUid = actualUid;
-                if (parsed.ownerPid < 0 && actualPid > 0) parsed.ownerPid = actualPid;
-                const int fields = (parsed.windowType >= 0) + (parsed.ownerUid >= 0) + (parsed.ownerPid >= 0);
-                const int score = ((actualUid == 1000 || actualUid == 1003) ? 4 : 0) + fields;
-                if (score < bestScore || (score == bestScore && layerId >= bestId)) return;
-                best = parsed;
-                bestScore = score;
-                bestId = layerId;
-            };
-            std::string_view remaining(text);
-            while (!remaining.empty())
-            {
-                const size_t newline = remaining.find('\n');
-                const auto line = remaining.substr(0, newline);
-                remaining.remove_prefix(newline == std::string_view::npos ? remaining.size() : newline + 1);
-                auto trimmed = line;
-                const auto first = trimmed.find_first_not_of(" \t\r\n");
-                if (first == std::string_view::npos) continue;
-                trimmed.remove_prefix(first);
-                trimmed = trimmed.substr(0, trimmed.find_last_not_of(" \t\r\n") + 1);
-                if (trimmed == "Layer Hierarchy" || trimmed == "Offscreen Hierarchy" || trimmed == "Offscreen Layers")
-                {
-                    finish();
-                    inHierarchy = trimmed == "Layer Hierarchy";
-                    offscreen = !inHierarchy;
-                    selected = false;
-                    continue;
-                }
-                if (offscreen) continue;
-                if (inHierarchy)
-                {
-                    while (!trimmed.empty() && (trimmed.front() == ' ' || trimmed.substr(0, 3) == "\xe2\x94\x82")) trimmed.remove_prefix(trimmed.front() == ' ' ? 1 : 3);
-                    if (trimmed.substr(0, 7) != "\xe2\x94\x94\xe2\x94\x80 " && trimmed.substr(0, 7) != "\xe2\x94\x9c\xe2\x94\x80 ") continue;
-                    trimmed.remove_prefix(7);
-                    parsed = {};
-                    actualUid = actualPid = -1;
-                    selected = selectName(trimmed);
-                    if (selected)
-                    {
-                        readInteger(trimmed, " uid=", &actualUid);
-                        readInteger(trimmed, " pid=", &actualPid);
-                        finish();
-                        selected = false;
-                    }
-                    continue;
-                }
-                if (line.starts_with("+ "))
-                {
-                    finish();
-                    parsed = {};
-                    actualUid = actualPid = -1;
-                    selected = false;
-                    const size_t open = line.find(" (", 2);
-                    if (open == std::string_view::npos) continue;
-                    const auto type = line.substr(2, open - 2);
-                    if (type != "Layer" && type != "BufferStateLayer" && type != "BufferQueueLayer" && type != "ContainerLayer" && type != "ColorLayer" && type != "EffectLayer") continue;
-                    const size_t end = line.find(')', open + 2);
-                    if (end == std::string_view::npos) continue;
-                    selected = selectName(line.substr(open + 2, end - open - 2));
-                    if (!selected) continue;
-                    readInteger(line.substr(end + 1), " uid=", &actualUid);
-                    readInteger(line.substr(end + 1), " pid=", &actualPid);
-                }
-                if (!selected) continue;
-                const size_t start = trimmed.find("metadata={");
-                if (start == std::string_view::npos) continue;
-                const size_t end = trimmed.find('}', start);
-                if (end == std::string_view::npos) continue;
-                // 在完整 metadata 块内按字段边界读取，不误认 unknownOwnerPID 或 Nbytes。
-                auto metadata = trimmed.substr(start + 10, end - start - 10);
-                while (!metadata.empty())
-                {
-                    const size_t comma = metadata.find(',');
-                    auto field = metadata.substr(0, comma);
-                    while (!field.empty() && (field.front() == ' ' || field.front() == '\t')) field.remove_prefix(1);
-                    readInteger(field, "ownerUID:", &parsed.ownerUid, true);
-                    readInteger(field, "ownerPID:", &parsed.ownerPid, true);
-                    readInteger(field, "windowType:", &parsed.windowType, true);
-                    if (comma == std::string_view::npos) break;
-                    metadata.remove_prefix(comma + 1);
-                }
-            }
-            finish();
-            if (bestScore < 0) return status = -ENOENT;
-            if (best.windowType >= 0) description->windowType = best.windowType;
-            if (best.ownerUid >= 0) description->ownerUid = best.ownerUid;
-            if (best.ownerPid >= 0) description->ownerPid = best.ownerPid;
-            return status;
-        }
-
-    public:
         ANativeWindow *Create(const char *name, int32_t width, int32_t height, bool preventCapture, int32_t windowType = -1)
         {
             if (width == -1 || height == -1)
@@ -913,9 +747,7 @@ namespace android
             if (width <= 0) width = 1080;
             if (height <= 0) height = 2340;
 
-            LayerDescription description{windowType};
-            if (windowType >= 0 && ReadSystemLayerDescription(name, &description) != 0) LS_LOGE_TAG("Surface", "System layer description unavailable: %s", name);
-            auto surfaceControl = composer.CreateSurface(name, width, height, preventCapture, 0, true, description.windowType, description.ownerUid, description.ownerPid);
+            auto surfaceControl = composer.CreateSurface(name, width, height, preventCapture, 0, true, windowType);
 
             if (!surfaceControl.data) return nullptr;
             const auto surface = api.SurfaceControl__GetSurface(surfaceControl.data);
@@ -926,35 +758,6 @@ namespace android
             }
             surfaceControl.surface = surface.pointer;
             auto nativeWindow = NativeWindow(surface.pointer);
-            if (windowType >= 0 && api.systemVersion >= 12)
-            {
-                int status = 0;
-                StrongPointer<void> child;
-                if (!api.SurfaceControl__GetParentingLayer || !api.SurfaceComposerClient__Transaction__SetMetadata || !api.Parcel__Constructor || !api.Parcel__Destructor || !api.Parcel__WriteInt32) status = -ENOSYS;
-                else if (!(child = api.SurfaceControl__GetParentingLayer(surfaceControl.data)).pointer) status = -ENOENT;
-                else
-                {
-                    struct ChildReference
-                    {
-                        const Functionals &api;
-                        StrongPointer<void> &child;
-                        ~ChildReference() { api.RefBase__DecStrong(child.pointer, &child); }
-                    } childReference{api, child};
-                    SurfaceComposerClientTransaction transaction(api);
-                    StrongPointer<void> root{surfaceControl.data};
-                    for (const auto *target : {&root, &child})
-                    {
-                        if (target == &child && child.pointer == root.pointer) break;
-                        if (description.ownerUid >= 0 && (status = transaction.SetMetadata(*target, 1u, description.ownerUid)) != 0) break;
-                        if (description.windowType >= 0 && (status = transaction.SetMetadata(*target, 2u, description.windowType)) != 0) break;
-                        if (description.ownerPid >= 0 && (status = transaction.SetMetadata(*target, 6u, description.ownerPid)) != 0) break;
-                    }
-                    // 提交本次窗口的字段；局部事务析构不会把失败字段带到下次调用。
-                    const int applyStatus = transaction.Apply();
-                    if (status == 0) status = applyStatus;
-                }
-                if (status != 0) LS_LOGE_TAG("Surface", "Layer description update failed: %s (%d)", name, status);
-            }
             if (!windows.try_emplace(nativeWindow, std::move(surfaceControl)).second) return nullptr;
             return nativeWindow;
         }

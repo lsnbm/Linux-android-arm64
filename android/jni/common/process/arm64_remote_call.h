@@ -85,7 +85,7 @@ namespace remote_call
             // 通过硬件断点等待候选线程命中指定入口。
             static std::unique_ptr<Arm64Session> waitForEntry(const std::vector<pid_t> &threads, HardwareBreakpointMode mode);
             // 自动附加并暂停指定目标线程。
-            static std::unique_ptr<Arm64Session> attachThread(pid_t thread);
+            static std::unique_ptr<Arm64Session> attachThread(pid_t thread, bool useNullReturn = false);
 
             // 恢复会话资源并在需要时解除附加。
             ~Arm64Session()
@@ -623,7 +623,7 @@ namespace remote_call
         };
 
         // 自动附加并暂停指定目标线程。
-        inline std::unique_ptr<Arm64Session> Arm64Session::attachThread(pid_t thread)
+        inline std::unique_ptr<Arm64Session> Arm64Session::attachThread(pid_t thread, bool useNullReturn)
         {
             if (thread <= 0) throw std::invalid_argument("Invalid target thread.");
             Probe probe{};
@@ -642,6 +642,7 @@ namespace remote_call
                 if (!waitProbe(probe, 2000)) throw std::runtime_error("Cannot stop target thread.");
                 saveProbeDebug(probe);
                 std::unique_ptr<Arm64Session> session(new Arm64Session(probe));
+                if (useNullReturn) session->mode_ = CallMode::NullReturn;
                 probe.attached = false;
                 return session;
             }

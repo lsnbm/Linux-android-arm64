@@ -35,8 +35,14 @@ class OpenGLRenderer
     struct ImGuiContextScope
     {
         ImGuiContext *previous = ImGui::GetCurrentContext();
-        explicit ImGuiContextScope(ImGuiContext *current) { ImGui::SetCurrentContext(current); }
-        ~ImGuiContextScope() { ImGui::SetCurrentContext(previous); }
+        explicit ImGuiContextScope(ImGuiContext *current)
+        {
+            ImGui::SetCurrentContext(current);
+        }
+        ~ImGuiContextScope()
+        {
+            ImGui::SetCurrentContext(previous);
+        }
     };
 
     void shutdown()
@@ -55,8 +61,7 @@ class OpenGLRenderer
 
         if (display != EGL_NO_DISPLAY)
         {
-            if (context != EGL_NO_CONTEXT && eglGetCurrentContext() == context)
-                eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+            if (context != EGL_NO_CONTEXT && eglGetCurrentContext() == context) eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
             if (context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
             if (surface != EGL_NO_SURFACE) eglDestroySurface(display, surface);
             eglTerminate(display);
@@ -76,19 +81,25 @@ public:
     OpenGLRenderer() = default;
     OpenGLRenderer(const OpenGLRenderer &) = delete;
     OpenGLRenderer &operator=(const OpenGLRenderer &) = delete;
-    ~OpenGLRenderer() { shutdown(); }
+    ~OpenGLRenderer()
+    {
+        shutdown();
+    }
 
     template <class Setup> int init(bool allowCapture, Setup &&setup, const char *windowName = "ImGui", int32_t windowType = -1)
     {
         int status = 0;
         if (opengl_backend_initialized) return status;
-        if (!gTouchInput || !android::gSurfaceControl || !android::gBinderDump) return status = -ENODEV;
+        if (!gTouchInput || !android::gSurfaceControl) return status = -ENODEV;
         // 不借用外部 context；失败回滚及退出只清理本实例创建的 context。
         if (ImGui::GetCurrentContext()) return status = -EBUSY;
         struct Rollback
         {
             OpenGLRenderer *renderer;
-            ~Rollback() { if (renderer) renderer->shutdown(); }
+            ~Rollback()
+            {
+                if (renderer) renderer->shutdown();
+            }
         } rollback{this};
 
         displayInfo = android::gSurfaceControl->GetDisplayInfo();
@@ -195,8 +206,7 @@ public:
         {
             lastDisplayInfoQuery_ = now;
             const auto updated = android::gSurfaceControl->GetDisplayInfo();
-            if (updated.width > 0 && updated.height > 0 &&
-                (updated.width != displayInfo.width || updated.height != displayInfo.height || updated.orientation != displayInfo.orientation))
+            if (updated.width > 0 && updated.height > 0 && (updated.width != displayInfo.width || updated.height != displayInfo.height || updated.orientation != displayInfo.orientation))
             {
                 displayInfo = updated;
                 gTouchInput->setScreen(displayInfo.width, displayInfo.height, displayInfo.orientation);
