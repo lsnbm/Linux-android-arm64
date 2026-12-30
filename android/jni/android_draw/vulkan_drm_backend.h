@@ -389,7 +389,13 @@ private:
             status = atomic_.Complete(timeout, framebuffer, frame.timing.completion_us);
             // 非零 framebuffer 表示 atomic 已消费该帧，错误完成也必须同步移出渲染队列。
             if (status && !framebuffer) return status;
-            if (framebuffer != frame.framebuffer->id) return -EPROTO;
+            if (framebuffer != frame.framebuffer->id)
+            {
+                // 完成事件与待回收队首不一致，说明 atomic->完成队列失配；
+                // 记录双方 fb 便于定位是 ESTALE 重配还是序列状态不同步。
+                std::fprintf(stderr, "DRM_COMPLETION_MISMATCH expect=%u actual=%u status=%d\n", frame.framebuffer->id, framebuffer, status);
+                return -EPROTO;
+            }
             if (!status) last_timing_ = frame.timing;
             sequence_.Complete(static_cast<size_t>(index), frames_.size(), !status);
             if (status)
@@ -483,7 +489,12 @@ public:
             if (submission_.frame >= 0 && submission_.status != -EINPROGRESS)
             {
                 status = submission_.status;
-                if (!status && !sequence_.Submit(static_cast<size_t>(submission_.frame), frames_.size())) return -EPROTO;
+                if (!status && !sequence_.Submit(static_cast<size_t>(submission_.frame), frames_.size()))
+                {
+                    // FrameSequence 拒绝重复或超出容量的提交，属于内部状态失配。
+                    std::fprintf(stderr, "DRM_SEQUENCE_SUBMIT_REJECT frame=%d pending=%zu displayed=%d\n", submission_.frame, sequence_.pending_count, sequence_.displayed);
+                    return -EPROTO;
+                }
                 submission_.frame = -1;
                 if (status) return status;
             }
@@ -508,6 +519,21 @@ public:
         }
         status = CollectPresented(3000, true);
         if (status && (sequence_.pending_count || status != -ESTALE)) return status == -EINPROGRESS ? -ETIMEDOUT : status;
+        // AOSP DrmAtomicStateManager 的恢复顺序：先排空在途帧，能复用显示配置时
+        // 不撤层、不销毁扫描资源。方向变化或归属 ESTALE 后若扫描尺寸与 plane 归属
+        // 均未失效，只丢弃待提交帧并保留 displayed 引用，下一帧自然继续翻页，
+        // 避免阻塞 atomic 撤层与 vkDeviceWaitIdle/资源重建造成的卡屏闪屏。
+        if (!force && limited == GetExtent() && atomic_.IsOwned())
+        {
+            status = display_.Query();
+            if (!status) status = atomic_.Test(frames_[0].framebuffer->id);
+            if (!status)
+            {
+                DiscardQueued();
+                return 0;
+            }
+            if (status != -ESTALE && status != -EPIPE && status != -EINVAL && status != -ENOSPC && status != -E2BIG && status != -ERANGE) return status;
+        }
         status = atomic_.Detach();
         if (status) return status;
         status = display_.Configure(extent.width, extent.height);

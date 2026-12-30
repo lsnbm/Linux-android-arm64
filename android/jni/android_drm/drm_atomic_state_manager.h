@@ -139,9 +139,15 @@ public:
         next.framebuffer = framebuffer;
         next.started = started;
         next.completion.reset(completion.release());
+        if (next.completion.get() < 0)
+        {
+            // 提交成功却没拿到输出 fence，回滚入队状态，避免僵尸帧污染完成队列。
+            next.Reset();
+            std::fprintf(stderr, "DRM_COMMIT_FENCE_MISSING fb=%u\n", framebuffer->id);
+            return -EPROTO;
+        }
         pending_.submitted = true;
         ++pending_.count;
-        if (next.completion.get() < 0) return -EPROTO;
         return status;
     }
 
@@ -150,12 +156,9 @@ public:
         int status = 0;
         framebuffer = 0;
         bool completed = false;
-        std::unique_lock lock{pending_.lock, std::defer_lock};
-        if (timeout == 0)
-        {
-            if (!lock.try_lock()) return -EINPROGRESS;
-        }
-        else lock.lock();
+        // pending_.lock 只保护短暂的队列读写；普通 lock 避免提交线程持锁瞬间
+        // 让非阻塞回收误判 -EINPROGRESS 而跳过一帧完成事件。
+        std::unique_lock lock{pending_.lock};
         if (!pending_.count) return -ENODATA;
         if (timeout)
         {
@@ -210,6 +213,23 @@ public:
         --pending_.count;
         ++pending_.generation;
         return status;
+    }
+
+    // 当前 plane 是否仍由本会话的 framebuffer 占据；用于判断配置失效后
+    // 能否只排空在途帧并继续复用扫描资源，而不必撤层重建。
+    bool IsOwned()
+    {
+        std::lock_guard commitLock{commit_lock_};
+        std::lock_guard lock{pending_.lock};
+        if (!pending_.submitted || !pending_.active) return false;
+        drm_mode_get_plane current{};
+        current.plane_id = pipeline_.plane.info.plane_id;
+        if (DrmCall(pipeline_.GetFd(), DRM_IOCTL_MODE_GETPLANE, &current)) return false;
+        if (current.crtc_id != pipeline_.crtc.crtc_id) return false;
+        if (current.fb_id == pending_.active->id) return true;
+        for (const auto &frame : pending_.frames)
+            if (frame.framebuffer && current.fb_id == frame.framebuffer->id) return true;
+        return false;
     }
 
     int Detach()

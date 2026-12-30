@@ -4,6 +4,8 @@
 
 ## 1. 当前状态
 
+> 2026-12-30 晚针对用户反馈的“上屏帧率卡、滑动卡屏闪屏”又完成了一轮优化（详见第 8 节：轻量恢复、ESTALE 策略、内核 `WQ_HIGHPRI` 补帧队列与最近 fb 归属集合）。第 1~4 节及第 7 节的数据来自该轮之前的修复候选产物，不是第 8 节的通过证明；第 8.3 节给出本轮真机结果。
+
 当前正式程序统一使用协调提交路径，自动化入口为菜单 **8：drm自动化测试** 或 `--drm-test`。默认套件为 **8 项、完整执行 37 轮**；原生对照模式 `baseline`、`compare` 及其切换逻辑已删除。
 
 | 项目 | 当前结论 |
@@ -15,12 +17,6 @@
 | 内核回归 | 13 项 GKI QEMU 用例通过；扩展 atomic_check 错误、锁内撤层归属、真实两对象撤层布局和 TEST_ONLY 不修改归属检查；标记为 `hardware=not_tested` |
 | 构建范围 | 本轮修复候选的 NDK 正式程序、Android14 / Linux6.1 和 Android16 / Linux6.12 模块构建通过 |
 | 最新产物验收 | USB RMX3888 八项、37 轮通过；五台 RPC 入口失效，SM8850 的模块加载请求后断线且结果未知，多设备验收未完成 |
-
-上述最新联合产物的 SHA-256：
-
-```text
-32d7141bc261f6398d24f7d2906705f0a2ee5bc8acb38b5437fbf7007cf44105
-```
 
 本轮完整记录见 [修复候选验证](../arm64_tests/drm_overlay/results/20261230_fix/README.md)。USB 全套采样为 60Hz，有 5 次已恢复的归属变化 ESTALE、无 EINVAL，设置恢复、正常退出；不能用该设备结果替代 TB321FU 或 6.12 设备的验收。
 
@@ -358,3 +354,49 @@ AOSP/GKI 用于核对通用契约，厂商实现用于解释平台差异。NONBL
 失败完成帧修复的确定性依据是：旧代码遇到已结束的错误 fence 后未出队，同一完成回归在旧版失败、修复版六组通过。历史某次未复现其他失败，不等于所有错误都已修复；例如 ESTALE(-116) 作为进程退出码时会显示低 8 位值 140，仍应以完整场景日志判断。
 
 历史主机日志按 `%TEMP%/drm144_*`、`drm_fast_*`、`drm_structure_*`、`drm_cleanup_*`、`drm_estale_*`、`drm_completion_*` 归档。这些临时文件不是仓库内的长期证据库，本文保留关键数值、测试条件与适用范围。
+
+## 8. 本轮卡顿与闪屏针对性优化（2026-12-30 晚）
+
+### 8.1 定位依据
+
+用户反馈上屏帧率卡、滑动时卡屏闪屏。结合当前源码路径与真机只读诊断（RMX3888，144Hz，设备正在运行其他重负载业务，未重启/推送产物）：
+
+- `dmesg` 出现 `drm_overlay: stage=ownership plane=97 owned=0 current_fb=0 current_crtc=0 expected_crtc=205`，与第 4.3 节的 ESTALE 恢复现象一致。
+- `VulkanImGuiRenderer::DrawFrame` 以 250ms 周期查询显示方向，期间用旧方向继续绘制并提交，旋转/滑动后最长约 250ms 的滞后与拉伸窗口。
+- `VulkanDrmBackend::Configure` 对任何方向/归属变化都无条件先执行阻塞 `atomic_.Detach()`，再 `vkDeviceWaitIdle` 与重建 4 组 Vulkan/DRM 扫描资源；既是第 4.3 节 blocking atomic 计数偏高的来源，也在撤层与重建之间留下无 LS 画面的空洞。
+- `DrmAtomicStateManager::Complete` 在 `timeout == 0` 时使用 `try_lock`，与提交线程临界区重叠时会误报 `-EINPROGRESS`，跳过一次完成回收。
+- 内核补帧 work 挂在普通 `system_wq`，游戏/GPU 高负载下容易被延后，放大帧间隔抖动（对应第 4.3 节 270ms 级停顿风险）。
+
+### 8.2 改动
+
+| 位置 | 改动 | 依据 |
+| --- | --- | --- |
+| `android_draw/vulkan_imgui_renderer.h` | 显示几何查询周期 250ms → 32ms；ESTALE 不再强制完整重配（优先走轻量恢复） | 缩短方向切换的错误绘制窗口，减少误触发的阻塞撤层 |
+| `android_drm/drm_atomic_state_manager.h` | 新增 `IsOwned()`；非阻塞 `Complete` 改为普通 `lock()`；提交成功但无输出 fence 时回滚入队并报 `-EPROTO` | 归属可判定才复用资源；AOSP `DrmAtomicStateManager` 由互斥锁保护队列与完成事件 |
+| `android_draw/vulkan_drm_backend.h` | `Configure()` 分级恢复：排空在途后，若扫描尺寸未变且 plane 仍归本会话、`display_.Query()` 与 `TEST_ONLY` 通过，则只丢弃待提交帧并保留 displayed 引用，跳过撤层与资源重建；补充完成不匹配/序列拒绝诊断 | 对齐 AOSP 先排空、能复用即复用的恢复顺序；避免阻塞撤层与 `vkDeviceWaitIdle` 空洞 |
+| `lsdriver/kernel_render/drm_atomic_overlay.h` | 补帧 work 改由会话级 `WQ_HIGHPRI \| WQ_UNBOUND` 专用队列调度，停止时销毁；plane 归属判定改为“当前 fb 或最近接受的 fb 集合”（`overlay_queue.recent`），不再要求与最后一次提交的 fb 严格相等 | 降低高负载下的补帧排队延迟；高通异步 `commit_tail` 期间 `plane->state` 会滞后于 `overlay_queue.framebuffer`，严格相等会把正常帧误判成 ESTALE |
+
+轻量恢复不调用 `sequence_.Detach()`，因此仍显示的 framebuffer 引用不会被提前释放；`TEST_ONLY` 也不会改动当前 plane 配置，失败时仍能安全回退到完整撤层重配路径。
+
+### 8.3 真机验证结果（RMX3888，Android14 / Linux6.1，144Hz）
+
+使用仓库脚本在 WSL 中编译 `bash build_all.sh 6.1-Android14`，NDK 编译 `LS_KTool`，均通过；推送新模块与新程序到设备验证后已恢复原常驻服务与刷新率设置。测试日志见 `arm64_tests/drm_overlay/last_device_test.log`。
+
+| 项目 | 结果 |
+| --- | --- |
+| 完整八项 37 轮套件 | `DRM_SUITE_RESULT cases=8 failed=0 restore=0 status=0`，全部轮次 `status=0 detach=0` |
+| `rotate-busy`（修复前 110.818 FPS、blocking_atomics=26、270ms 停顿） | 两轮 142.399 / 142.005 FPS，均 `count=14 blocking_atomics=1`，无断言失败 |
+| `rotate` 三轮 | 142.2 / 142.4 / 142.3 FPS |
+| `rotate-fast` 六轮 | 137.7 ~ 141.2 FPS |
+| `startup` 八轮 | 140.6 ~ 143.6 FPS |
+| `busy` 两轮 / `lifecycle` 十二轮 | 142.7 / 141.8 FPS；142.0 ~ 143.2 FPS |
+| 144Hz 固定复跑 `run 10 3` | 143.118 / 143.008 / 142.821 FPS，全程 144Hz，0 次 ESTALE |
+| 套件期间 `gap_max_us` | 最大 41.6ms（旋转切换点），无 270ms 级停顿 |
+
+说明：完整套件中 `run` 首轮为 71.264 FPS，日志显示测量期间 SurfaceFlinger 把显示模式从 144Hz 切到 120Hz（全日志出现 8 次 120Hz、1 次 60Hz 的 `DRM_TEST_MODE` 记录），属于系统动态刷新率干扰而非程序错误；在恢复 144Hz 后复跑 `run 10 3` 即得到上表 143 FPS 且零 ESTALE。旋转四个方向仍会有少量 ESTALE 完成事件（该轮 15 次、`run` 首轮 174 次），均被轻量恢复处理，不再触发完整撤层重建。
+
+### 8.4 验证范围与后续
+
+- 已验证：`build_all.sh 6.1-Android14` 模块编译通过并完成真机加载（dmesg hook original 均为原始指令）；完整八项 37 轮通过；固定 144Hz 复跑 `run` 通过。
+- 未覆盖：其他内核版本（6.12/6.6/5.10 等）未重新编译；联发科设备（Mali 复制路径、`single_pending_commit` 单事件槽）未复测；长期热稳定性与功耗未测。
+- 下一步深度优化方向：扫描尺寸变化时先准备新资源并保留最后显示 framebuffer 引用，再通过原生 NONBLOCK 配置提交替换 plane geometry，省去阻塞撤层；该方案涉及双份扫描资源生命周期，需在可真机回归时单独实施。

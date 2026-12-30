@@ -202,13 +202,17 @@ public:
         else if (error_ == -EBUSY || error_ == -EAGAIN) error_ = 0;
         ImGuiContextScope scope{imgui_context_};
         const auto queried = std::chrono::steady_clock::now();
-        if (backend_.IsAvailable() && queried - last_display_query_ >= std::chrono::milliseconds(250))
+        // 旋转与方向切换须尽快感知，否则会用旧方向继续绘制数十帧，
+        // 用户滑动屏幕时表现为滞后、拉伸与闪屏；32ms 约等于 60Hz 两帧。
+        if (backend_.IsAvailable() && queried - last_display_query_ >= std::chrono::milliseconds(32))
         {
             DisplayGeometry updated;
             status = QueryDisplayInfo(updated);
             if (!status)
             {
-                status = backend_.Configure(updated.GetExtent(), error_ && error_ != -EBUSY && error_ != -EAGAIN);
+                // ESTALE 优先走 Configure 的轻量恢复（排空后复用仍在归属内的配置），
+                // 避免每次内核 async 提交滞后引发一次阻塞撤层与资源重建。
+                status = backend_.Configure(updated.GetExtent(), error_ && error_ != -EBUSY && error_ != -EAGAIN && error_ != -ESTALE);
                 if (updated.orientation != display_info_.orientation || updated.width != display_info_.width || updated.height != display_info_.height) backend_.DiscardQueued();
                 display_info_ = updated;
                 gTouchInput->setScreen(display_info_.width, display_info_.height, display_info_.orientation);

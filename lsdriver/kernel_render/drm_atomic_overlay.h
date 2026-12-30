@@ -143,6 +143,8 @@ static struct
 } overlay_drm_api;
 
 // lock 保护链表、计数、当前配置与最后接受的 FB；配置和帧各自持有引用。
+// 显示驱动异步刷新 plane->state，已提交但 plane 尚未切换到的前一帧 FB
+// 也属于本会话；recent 保留最近接受的 FB 集合，避免误判所有权丢失。
 static struct
 {
     spinlock_t lock;
@@ -150,6 +152,8 @@ static struct
     struct list_head contexts;
     struct overlay_configuration *configuration;
     struct drm_framebuffer *framebuffer;
+    struct drm_framebuffer *recent[4];
+    uint32_t recent_next;
     uint32_t count;
     bool stopping;
 } overlay_queue = {
@@ -167,6 +171,10 @@ static struct
     uint64_t completed_ns;
     uint32_t inflight;
 } overlay_submit = {.period_ns = NSEC_PER_SEC / 60};
+
+// 补帧直接决定翻页节奏；高负载（游戏/GPU 渲染）下挂普通 system_wq 会被
+// 延迟数毫秒甚至更久，放大帧间隔抖动。专用高优先级队列只在会话期间存在。
+static struct workqueue_struct *overlay_submit_wq;
 
 static bool overlay_clock_budget = true;
 module_param(overlay_clock_budget, bool, 0600);
@@ -219,7 +227,11 @@ static void overlay_arm_submission(void)
 
 static enum hrtimer_restart overlay_submit_timeout(struct hrtimer *timer)
 {
-    if (!__atomic_load_n(&overlay_queue.stopping, __ATOMIC_ACQUIRE)) schedule_work(&overlay_submit.work);
+    if (!__atomic_load_n(&overlay_queue.stopping, __ATOMIC_ACQUIRE))
+    {
+        struct workqueue_struct *wq = overlay_submit_wq;
+        if (wq) queue_work(wq, &overlay_submit.work);
+    }
     return HRTIMER_NORESTART;
 }
 
@@ -307,17 +319,57 @@ static void overlay_frame_completed(struct dma_fence *fence, struct dma_fence_cb
     schedule_work(&frame->complete_work);
 }
 
+// 判断 plane 当前是否仍归本配置所有（调用方须持有 overlay_queue.lock）。
+// 厂商驱动异步 commit_tail 期间 plane->state->fb 可能落后于最后提交的
+// framebuffer，因此把最近接受的 fb 集合也视为本会话；外部/HWC 换上的
+// fb 不在集合内，仍会被拒绝。
+static bool overlay_plane_owned_locked(const struct overlay_configuration *configuration, struct drm_plane *plane)
+{
+    if (!configuration || overlay_queue.configuration != configuration) return false;
+    if (!configuration->crtc || plane->state->crtc != configuration->crtc) return false;
+    struct drm_framebuffer *fb = plane->state->fb;
+    if (!fb) return false;
+    if (fb == overlay_queue.framebuffer) return true;
+    for (uint32_t index = 0; index < ARRAY_SIZE(overlay_queue.recent); ++index)
+        if (overlay_queue.recent[index] == fb) return true;
+    return false;
+}
+
+// 发布/替换当前配置与所属 framebuffer，并维护最近接受的 fb 集合。
+// 传入非空 fb 时，旧 framebuffer 转入 recent 环形缓冲（保持引用，供所有权判定）；
+// 传入 NULL（撤层/停止）时清空 recent 与当前 fb，统一在锁外释放引用。
 static void overlay_set_owned(struct overlay_configuration *configuration, struct drm_framebuffer *framebuffer)
 {
     if (configuration) refcount_inc(&configuration->refs);
     if (framebuffer) drm_framebuffer_get(framebuffer);
+    struct drm_framebuffer *released[ARRAY_SIZE(overlay_queue.recent) + 2] = {};
+    uint32_t released_count = 0;
     spin_lock(&overlay_queue.lock);
-    struct drm_framebuffer *previous = overlay_queue.framebuffer;
     struct overlay_configuration *previous_configuration = overlay_queue.configuration;
+    if (framebuffer)
+    {
+        struct drm_framebuffer *previous = overlay_queue.framebuffer;
+        if (previous)
+        {
+            // 最老的 recent 被淘汰；旧 current 入环，引用随之转移。
+            if (overlay_queue.recent[overlay_queue.recent_next]) released[released_count++] = overlay_queue.recent[overlay_queue.recent_next];
+            overlay_queue.recent[overlay_queue.recent_next] = previous;
+            overlay_queue.recent_next = (overlay_queue.recent_next + 1) % ARRAY_SIZE(overlay_queue.recent);
+        }
+    }
+    else
+    {
+        for (uint32_t index = 0; index < ARRAY_SIZE(overlay_queue.recent); ++index)
+        {
+            if (overlay_queue.recent[index]) released[released_count++] = overlay_queue.recent[index];
+            overlay_queue.recent[index] = NULL;
+        }
+        if (overlay_queue.framebuffer) released[released_count++] = overlay_queue.framebuffer;
+    }
     overlay_queue.configuration = configuration;
     overlay_queue.framebuffer = framebuffer;
     spin_unlock(&overlay_queue.lock);
-    if (previous) drm_framebuffer_put(previous);
+    for (uint32_t index = 0; index < released_count; ++index) drm_framebuffer_put(released[index]);
     overlay_configuration_put(previous_configuration);
 }
 
@@ -356,9 +408,9 @@ static int overlay_apply_frame(struct drm_atomic_state *state, struct overlay_fr
     struct drm_plane_state *plane_state = drm_atomic_get_plane_state(state, plane);
     if (IS_ERR(plane_state)) return PTR_ERR(plane_state);
     spin_lock(&overlay_queue.lock);
-    bool owned = overlay_queue.configuration == configuration && plane->state->fb == overlay_queue.framebuffer;
+    bool owned = overlay_plane_owned_locked(configuration, plane);
     spin_unlock(&overlay_queue.lock);
-    if (!owned || plane->state->crtc != configuration->crtc)
+    if (!owned)
     {
         ls_log_always_tag("drm_overlay", "stage=ownership plane=%u owned=%u current_fb=%u current_crtc=%u expected_crtc=%u\n", plane->base.id, owned, plane->state->fb ? plane->state->fb->base.id : 0, plane->state->crtc ? plane->state->crtc->base.id : 0, configuration->crtc->base.id);
         return -ESTALE;
@@ -619,7 +671,7 @@ static int overlay_prepare_native(struct drm_atomic_state *state, struct overlay
             if (plane_state->fb || plane_state->crtc) return -EINVAL;
             spin_lock(&overlay_queue.lock);
             const struct overlay_configuration *owned = overlay_queue.configuration;
-            bool attached = owned && owned->file == context->file && owned->plane == plane && plane->state->fb == overlay_queue.framebuffer && plane->state->crtc == owned->crtc;
+            bool attached = owned && owned->file == context->file && owned->plane == plane && overlay_plane_owned_locked(owned, plane);
             spin_unlock(&overlay_queue.lock);
             if (!attached) return -ESTALE;
         }
@@ -831,6 +883,12 @@ static void overlay_stop_locked(void)
     }
     if (overlay_submit.timer.function) hrtimer_cancel(&overlay_submit.timer);
     if (overlay_submit.work.func) cancel_work_sync(&overlay_submit.work);
+    if (overlay_submit_wq)
+    {
+        // stopping 已置位且计时器/工作已取消，此后不会再有 queue_work 使用该队列。
+        destroy_workqueue(overlay_submit_wq);
+        overlay_submit_wq = NULL;
+    }
     overlay_set_owned(NULL, NULL);
     __builtin_memset(&overlay_clock_vote, 0, sizeof(overlay_clock_vote));
     if (mm) mmdrop(mm);
@@ -868,6 +926,12 @@ static int start_drm_overlay(struct task_struct *task, struct mm_struct *mm)
         goto rollback;
     }
 
+    overlay_submit_wq = alloc_workqueue("ls_drm_submit", WQ_HIGHPRI | WQ_UNBOUND, 1);
+    if (!overlay_submit_wq)
+    {
+        status = -ENOMEM;
+        goto rollback;
+    }
     // 接口和身份先准备，最后安装唯一入口。
     mmgrab(mm);
     overlay_current.pid = get_task_pid(task, PIDTYPE_TGID);
