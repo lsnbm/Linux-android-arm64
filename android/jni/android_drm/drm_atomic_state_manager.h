@@ -12,8 +12,6 @@ inline int (*gDrmAtomicTestCommit)(int descriptor, drm_mode_atomic *request) = n
 
 class DrmAtomicStateManager
 {
-    DrmDisplayPipeline &pipeline_;
-    std::mutex commit_lock_;
     struct Staged
     {
         std::shared_ptr<DrmFbIdHandle> framebuffer;
@@ -27,15 +25,18 @@ class DrmAtomicStateManager
             started = {};
         }
     };
+
+    DrmDisplayPipeline &pipeline_;
+    std::mutex commit_lock_;
     struct
     {
         std::mutex lock;
+        size_t count = 0;
+        size_t head = 0;
+        std::array<Staged, 4> frames;
+        uint64_t generation = 0;
         bool submitted = false;
         std::shared_ptr<DrmFbIdHandle> active;
-        uint64_t generation = 0;
-        size_t head = 0;
-        size_t count = 0;
-        std::array<Staged, 4> frames;
 
         void Reset()
         {
@@ -46,6 +47,16 @@ class DrmAtomicStateManager
             ++generation;
         }
     } pending_;
+
+    // 提交或撤层时判断 plane 当前帧是否仍属于本会话（调用方持有 pending_.lock）。
+    bool PlaneOwnedLocked(uint32_t framebufferId, uint32_t crtcId) const
+    {
+        if (crtcId != pipeline_.crtc.crtc_id) return false;
+        if (pending_.active && framebufferId == pending_.active->id) return true;
+        for (const auto &frame : pending_.frames)
+            if (frame.framebuffer && framebufferId == frame.framebuffer->id) return true;
+        return false;
+    }
 
     int CommitFrame(uint32_t framebuffer, Io::Fd *completion, int acquire, bool testOnly = false)
     {
@@ -90,7 +101,6 @@ class DrmAtomicStateManager
         Io::Fd returnedFence{fence};
         if (status && status != -EBUSY && status != -EAGAIN)
         {
-            // 保存实际提交值，区分属性校验失败与提交后的 fence 错误。
             std::fprintf(stderr, "DRM_ATOMIC_FAILURE stage=ioctl domain=errno status=%d flags=0x%x fb=%u connector=%u plane=%u crtc=%u mode_width=%u mode_height=%u\n", status, request.flags, framebuffer, pipeline_.connector, plane.info.plane_id, pipeline_.crtc.crtc_id, pipeline_.crtc.mode.hdisplay, pipeline_.crtc.mode.vdisplay);
             for (uint32_t index = 0; index < planeCount; ++index)
             {
@@ -116,8 +126,9 @@ public:
 
     int Test(uint32_t framebuffer)
     {
+        if (!framebuffer) return -EINVAL;
         std::lock_guard commitLock{commit_lock_};
-        return framebuffer ? CommitFrame(framebuffer, nullptr, -1, true) : -EINVAL;
+        return CommitFrame(framebuffer, nullptr, -1, true);
     }
 
     int ExecuteAtomicCommit(const std::shared_ptr<DrmFbIdHandle> &framebuffer, int acquire = -1)
@@ -156,8 +167,8 @@ public:
         int status = 0;
         framebuffer = 0;
         bool completed = false;
-        // pending_.lock 只保护短暂的队列读写；普通 lock 避免提交线程持锁瞬间
-        // 让非阻塞回收误判 -EINPROGRESS 而跳过一帧完成事件。
+        // pending_.lock 只保护短暂的队列读写；普通 lock 避免与提交线程撞锁时
+        // 误判 -EINPROGRESS 而跳过完成事件。
         std::unique_lock lock{pending_.lock};
         if (!pending_.count) return -ENODATA;
         if (timeout)
@@ -167,7 +178,6 @@ public:
             if (waiting.get() < 0) return -errno;
             lock.unlock();
             status = Io::FenceStatus(waiting, timeout, completed);
-            // 长等待超时只采集真实 fence 状态；后继帧完成不能替代当前队首的完成事件。
             if (status == -EINPROGRESS && timeout >= 1000)
             {
                 sync_file_info info{};
@@ -206,7 +216,7 @@ public:
         framebuffer = staged.framebuffer->id;
         elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - staged.started).count();
         if (status) std::fprintf(stderr, "DRM_ATOMIC_FAILURE stage=completion_fence domain=errno status=%d fb=%u elapsed_us=%lld\n", status, framebuffer, static_cast<long long>(elapsedUs));
-        // 失败帧已结束也要出队，但不能替换仍在扫描的上一张成功帧。
+        // 失败帧已结束也要出队，但不替换仍在扫描的上一张成功帧。
         if (!status) pending_.active = std::move(staged.framebuffer);
         staged.Reset();
         pending_.head = (pending_.head + 1) % pending_.frames.size();
@@ -225,11 +235,7 @@ public:
         drm_mode_get_plane current{};
         current.plane_id = pipeline_.plane.info.plane_id;
         if (DrmCall(pipeline_.GetFd(), DRM_IOCTL_MODE_GETPLANE, &current)) return false;
-        if (current.crtc_id != pipeline_.crtc.crtc_id) return false;
-        if (current.fb_id == pending_.active->id) return true;
-        for (const auto &frame : pending_.frames)
-            if (frame.framebuffer && current.fb_id == frame.framebuffer->id) return true;
-        return false;
+        return PlaneOwnedLocked(current.fb_id, current.crtc_id);
     }
 
     int Detach()
@@ -242,11 +248,8 @@ public:
         current.plane_id = pipeline_.plane.info.plane_id;
         status = DrmCall(pipeline_.GetFd(), DRM_IOCTL_MODE_GETPLANE, &current);
         if (status) return status;
-        bool owned = pending_.active && current.fb_id == pending_.active->id;
-        for (const auto &frame : pending_.frames)
-            if (frame.framebuffer && current.fb_id == frame.framebuffer->id) owned = true;
         // 系统已接管或关闭的 plane 不再属于本会话，不能撤掉它的新 framebuffer。
-        if (!owned || current.crtc_id != pipeline_.crtc.crtc_id)
+        if (!PlaneOwnedLocked(current.fb_id, current.crtc_id))
         {
             pending_.Reset();
             return status;

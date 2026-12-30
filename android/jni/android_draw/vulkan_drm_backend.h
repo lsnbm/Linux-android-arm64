@@ -35,6 +35,7 @@ private:
     DrmDisplayPipeline display_{drm_};
     DrmAtomicStateManager atomic_{display_};
     DrmFbImporter importer_{drm_};
+
     VkInstance instance_ = VK_NULL_HANDLE;
     VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
     VkDevice device_ = VK_NULL_HANDLE;
@@ -53,6 +54,7 @@ private:
         SubmissionTiming timing;
     };
     std::array<Frame, 4> frames_;
+
     FrameSequence sequence_;
     int queued_frame_ = -1;
     SubmissionTiming last_timing_;
@@ -110,10 +112,11 @@ private:
 
     int ValidatePlane(RenderExtent extent)
     {
+        int status = 0;
         std::vector<uint32_t> excluded;
         for (;;)
         {
-            int status = display_.Query();
+            status = display_.Query();
             if (status) return status;
             status = atomic_.Test(frames_[0].framebuffer->id);
             if (!status) return status;
@@ -127,7 +130,73 @@ private:
         }
     }
 
+    // 单提交线程；atomic 接收后即交回，显示完成由主线程按 fence 顺序确认。
+    static void PresentLoop(std::stop_token stop, VulkanDrmBackend *backend)
+    {
+        int status = 0;
+        auto &submission = backend->submission_;
+        std::unique_lock lock{submission.lock};
+        for (;;)
+        {
+            while (submission.frame < 0 || submission.status != -EINPROGRESS)
+            {
+                if (stop.stop_requested()) return;
+                submission.changed.wait(lock);
+            }
+            auto &frame = backend->frames_[submission.frame];
+            lock.unlock();
+            const auto started = std::chrono::steady_clock::now();
+            status = backend->atomic_.ExecuteAtomicCommit(frame.framebuffer, frame.target.ready.get());
+            frame.target.ready.reset();
+            const auto presented = std::chrono::steady_clock::now();
+            if (status) LS_LOGE_TAG("RenderVK", "present failed: status=%d fb=%u", status, frame.framebuffer->id);
+            lock.lock();
+            frame.timing.present_us = std::chrono::duration_cast<std::chrono::microseconds>(presented - started).count();
+            submission.status = status;
+            submission.changed.notify_all();
+        }
+    }
+
+    int CollectPresented(int timeout, bool drain = false)
+    {
+        int status = 0;
+        int firstError = 0;
+        while (sequence_.pending_count)
+        {
+            const int index = sequence_.pending[0];
+            auto &frame = frames_[index];
+            uint32_t framebuffer = 0;
+            status = atomic_.Complete(timeout, framebuffer, frame.timing.completion_us);
+            // 非零 framebuffer 表示 atomic 已消费该帧，错误完成也必须同步移出渲染队列。
+            if (status && !framebuffer) return status;
+            if (framebuffer != frame.framebuffer->id)
+            {
+                std::fprintf(stderr, "DRM_COMPLETION_MISMATCH expect=%u actual=%u status=%d\n", frame.framebuffer->id, framebuffer, status);
+                return -EPROTO;
+            }
+            if (!status) last_timing_ = frame.timing;
+            sequence_.Complete(static_cast<size_t>(index), frames_.size(), !status);
+            if (status)
+            {
+                if (!drain) return status;
+                if (!firstError) firstError = status;
+            }
+            if (!drain) timeout = 0;
+        }
+        return firstError;
+    }
+
 public:
+    VulkanDrmBackend() = default;
+    VulkanDrmBackend(const VulkanDrmBackend &) = delete;
+    VulkanDrmBackend &operator=(const VulkanDrmBackend &) = delete;
+
+    ~VulkanDrmBackend()
+    {
+        Stop();
+        Release();
+    }
+
     int Open(RenderExtent extent)
     {
         int status = 0;
@@ -174,7 +243,6 @@ public:
         void(VKAPI_PTR * getSemaphoreProperties)(VkPhysicalDevice, const VkPhysicalDeviceExternalSemaphoreInfo *, VkExternalSemaphoreProperties *) = reinterpret_cast<decltype(getSemaphoreProperties)>(vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceExternalSemaphoreProperties"));
         auto getBufferProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceExternalBufferProperties>(vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceExternalBufferProperties"));
         if (!getImageProperties || !getSemaphoreProperties) return -ENOSYS;
-        // VkResult 与 errno 的数值可能重叠，远端排查须保留能力项和原始查询结果。
         for (const auto candidate : devices)
         {
             VkPhysicalDeviceProperties properties{};
@@ -250,10 +318,7 @@ public:
                 }
                 if (!copyScanout) std::fprintf(stderr, "DRM_VK_REJECT gpu=\"%s\" reason=scanout_buffer_import status=%d features=0x%x optimal_features=0x%x\n", properties.deviceName, status, bufferProperties.externalMemoryProperties.externalMemoryFeatures, format.optimalTilingFeatures);
             }
-            if (!exportable && !copyScanout)
-            {
-                continue;
-            }
+            if (!exportable && !copyScanout) continue;
             VkPhysicalDeviceExternalSemaphoreInfo semaphore{};
             semaphore.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_SEMAPHORE_INFO;
             semaphore.handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
@@ -349,69 +414,6 @@ public:
         return status;
     }
 
-private:
-    // 单提交线程；atomic 接收后即交回，显示完成由主线程按 fence 顺序确认。
-    static void PresentLoop(std::stop_token stop, VulkanDrmBackend *backend)
-    {
-        int status = 0;
-        auto &submission = backend->submission_;
-        std::unique_lock lock{submission.lock};
-        for (;;)
-        {
-            while (submission.frame < 0 || submission.status != -EINPROGRESS)
-            {
-                if (stop.stop_requested()) return;
-                submission.changed.wait(lock);
-            }
-            auto &frame = backend->frames_[submission.frame];
-            lock.unlock();
-            const auto started = std::chrono::steady_clock::now();
-            status = backend->atomic_.ExecuteAtomicCommit(frame.framebuffer, frame.target.ready.get());
-            frame.target.ready.reset();
-            const auto presented = std::chrono::steady_clock::now();
-            if (status) LS_LOGE_TAG("RenderVK", "present failed: status=%d fb=%u", status, frame.framebuffer->id);
-            lock.lock();
-            frame.timing.present_us = std::chrono::duration_cast<std::chrono::microseconds>(presented - started).count();
-            submission.status = status;
-            submission.changed.notify_all();
-        }
-    }
-
-    int CollectPresented(int timeout, bool drain = false)
-    {
-        int status = 0;
-        int firstError = 0;
-        while (sequence_.pending_count)
-        {
-            const int index = sequence_.pending[0];
-            auto &frame = frames_[index];
-            uint32_t framebuffer = 0;
-            status = atomic_.Complete(timeout, framebuffer, frame.timing.completion_us);
-            // 非零 framebuffer 表示 atomic 已消费该帧，错误完成也必须同步移出渲染队列。
-            if (status && !framebuffer) return status;
-            if (framebuffer != frame.framebuffer->id)
-            {
-                // 完成事件与待回收队首不一致，说明 atomic->完成队列失配；
-                // 记录双方 fb 便于定位是 ESTALE 重配还是序列状态不同步。
-                std::fprintf(stderr, "DRM_COMPLETION_MISMATCH expect=%u actual=%u status=%d\n", frame.framebuffer->id, framebuffer, status);
-                return -EPROTO;
-            }
-            if (!status) last_timing_ = frame.timing;
-            sequence_.Complete(static_cast<size_t>(index), frames_.size(), !status);
-            if (status)
-            {
-                if (!drain) return status;
-                if (!firstError) firstError = status;
-            }
-            if (!drain) timeout = 0;
-        }
-        return firstError;
-    }
-
-public:
-    VulkanDrmBackend() = default;
-    VulkanDrmBackend(const VulkanDrmBackend &) = delete;
-    VulkanDrmBackend &operator=(const VulkanDrmBackend &) = delete;
     RenderExtent GetExtent() const
     {
         return {frames_[0].target.extent.width, frames_[0].target.extent.height};
@@ -488,15 +490,16 @@ public:
             if (submission_.frame >= 0 && submission_.status == -EINPROGRESS && (waitWhenIdle || !IsWritable())) submission_.changed.wait_for(lock, timeout);
             if (submission_.frame >= 0 && submission_.status != -EINPROGRESS)
             {
+                const int frame = submission_.frame;
                 status = submission_.status;
-                if (!status && !sequence_.Submit(static_cast<size_t>(submission_.frame), frames_.size()))
-                {
-                    // FrameSequence 拒绝重复或超出容量的提交，属于内部状态失配。
-                    std::fprintf(stderr, "DRM_SEQUENCE_SUBMIT_REJECT frame=%d pending=%zu displayed=%d\n", submission_.frame, sequence_.pending_count, sequence_.displayed);
-                    return -EPROTO;
-                }
                 submission_.frame = -1;
                 if (status) return status;
+                if (!sequence_.Submit(static_cast<size_t>(frame), frames_.size()))
+                {
+                    // FrameSequence 拒绝重复或超出容量的提交，属于内部状态失配。
+                    std::fprintf(stderr, "DRM_SEQUENCE_SUBMIT_REJECT frame=%d pending=%zu displayed=%d\n", frame, sequence_.pending_count, sequence_.displayed);
+                    return -EPROTO;
+                }
             }
             if (submission_.frame < 0 && !sequence_.pending_count && waitWhenIdle) submission_.changed.wait_for(lock, timeout);
         }
@@ -512,25 +515,23 @@ public:
         int status = 0;
         if (!IsAvailable()) return -EBUSY;
         const RenderExtent limited{std::min(extent.width, static_cast<uint32_t>(display_.crtc.mode.hdisplay)), std::min(extent.height, static_cast<uint32_t>(display_.crtc.mode.vdisplay))};
-        if (!force && limited == GetExtent())
+        const bool sameExtent = limited == GetExtent();
+        if (!force && sameExtent)
         {
             status = display_.Query();
             if (status != -ESTALE && status != -EPIPE) return status;
         }
         status = CollectPresented(3000, true);
         if (status && (sequence_.pending_count || status != -ESTALE)) return status == -EINPROGRESS ? -ETIMEDOUT : status;
-        // AOSP DrmAtomicStateManager 的恢复顺序：先排空在途帧，能复用显示配置时
-        // 不撤层、不销毁扫描资源。方向变化或归属 ESTALE 后若扫描尺寸与 plane 归属
-        // 均未失效，只丢弃待提交帧并保留 displayed 引用，下一帧自然继续翻页，
-        // 避免阻塞 atomic 撤层与 vkDeviceWaitIdle/资源重建造成的卡屏闪屏。
-        if (!force && limited == GetExtent() && atomic_.IsOwned())
+        // 排空后能复用显示配置时不撤层、不重建扫描资源，下一帧继续翻页。
+        if (!force && sameExtent && atomic_.IsOwned())
         {
             status = display_.Query();
             if (!status) status = atomic_.Test(frames_[0].framebuffer->id);
             if (!status)
             {
                 DiscardQueued();
-                return 0;
+                return status;
             }
             if (status != -ESTALE && status != -EPIPE && status != -EINVAL && status != -ENOSPC && status != -E2BIG && status != -ERANGE) return status;
         }
@@ -676,11 +677,5 @@ public:
         queued_frame_ = -1;
         submission_.frame = -1;
         submission_.status = 0;
-    }
-
-    ~VulkanDrmBackend()
-    {
-        Stop();
-        Release();
     }
 };

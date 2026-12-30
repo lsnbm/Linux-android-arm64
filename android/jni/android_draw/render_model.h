@@ -36,11 +36,11 @@ struct DisplayGeometry
 
 struct FrameSequence
 {
-    size_t next = 0;
-    int displayed = -1;
-    uint64_t presented = 0;
     size_t pending_count = 0;
     std::array<int, 4> pending{-1, -1, -1, -1};
+    int displayed = -1;
+    size_t next = 0;
+    uint64_t presented = 0;
 
     constexpr bool Contains(int index) const
     {

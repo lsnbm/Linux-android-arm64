@@ -26,12 +26,14 @@ class VulkanImGuiRenderer
 {
     std::unique_ptr<android::SurfaceControlManager> display_state_;
     DisplayGeometry display_info_{};
+
     VulkanDrmBackend backend_;
 
     ImGuiContext *imgui_context_ = nullptr;
     bool vulkan_backend_initialized_ = false;
     std::vector<std::unique_ptr<ImTextureData>> textures_;
     int error_ = 0;
+
     std::chrono::steady_clock::time_point last_display_query_{};
     std::chrono::steady_clock::time_point last_frame_time_{};
 
@@ -72,6 +74,7 @@ public:
     VulkanImGuiRenderer() = default;
     VulkanImGuiRenderer(const VulkanImGuiRenderer &) = delete;
     VulkanImGuiRenderer &operator=(const VulkanImGuiRenderer &) = delete;
+
     uint64_t GetPresentedFrames() const
     {
         return backend_.GetPresentedFrames();
@@ -160,7 +163,6 @@ public:
             std::fprintf(stderr, "DRM_INIT_FAILURE stage=backend_open status=%d\n", status);
             return error_ = status;
         }
-
         IMGUI_CHECKVERSION();
         imgui_context_ = ImGui::CreateContext();
         if (!imgui_context_) return error_ = -ENOMEM;
@@ -202,16 +204,14 @@ public:
         else if (error_ == -EBUSY || error_ == -EAGAIN) error_ = 0;
         ImGuiContextScope scope{imgui_context_};
         const auto queried = std::chrono::steady_clock::now();
-        // 旋转与方向切换须尽快感知，否则会用旧方向继续绘制数十帧，
-        // 用户滑动屏幕时表现为滞后、拉伸与闪屏；32ms 约等于 60Hz 两帧。
+        // 旋转与方向切换须尽快感知，否则会用旧方向继续绘制数十帧。
         if (backend_.IsAvailable() && queried - last_display_query_ >= std::chrono::milliseconds(32))
         {
             DisplayGeometry updated;
             status = QueryDisplayInfo(updated);
             if (!status)
             {
-                // ESTALE 优先走 Configure 的轻量恢复（排空后复用仍在归属内的配置），
-                // 避免每次内核 async 提交滞后引发一次阻塞撤层与资源重建。
+                // ESTALE 优先走轻量恢复，避免每次异步提交滞后都触发阻塞撤层与资源重建。
                 status = backend_.Configure(updated.GetExtent(), error_ && error_ != -EBUSY && error_ != -EAGAIN && error_ != -ESTALE);
                 if (updated.orientation != display_info_.orientation || updated.width != display_info_.width || updated.height != display_info_.height) backend_.DiscardQueued();
                 display_info_ = updated;

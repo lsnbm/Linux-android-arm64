@@ -17,7 +17,7 @@ hal_graphics_composer_default（HWC）	成功
 
 
 打开 card0 得到 fd 并没有成为当前 DRM master，root 也不行
-高通设备 DRM master 由
+高通（骁龙）设备 DRM master 由
 高通 HWC 显示服务 vendor.qti.hardware.display.composer-service持有
 vendor.qti.hardware.display.composer-service 既是 Composer HAL 的服务端，也是承载高通 HWC 实现的进程，不是两个独立服务。
 SurfaceFlinger 通过 Composer HAL 调用图层配置、合成校验和呈现等接口；
@@ -25,16 +25,19 @@ SurfaceFlinger 把显示任务交给它，由它持有 DRM master 并向内核�
 
 高通 HWC 实现这些接口，安排硬件图层并通过 DRM 提交显示。
 
+联发科（天玑）平台的 HWC 同样运行在独立于 SurfaceFlinger 之外的厂商进程里：
+init 服务 vendor.hwcomposer-2-1 / vendor.hwcomposer-3-2 加载厂商 HWC 库，
+打开 /dev/dri/card0（mediatek-drm）并以 DRM master 身份通过 drmModeAtomicCommit
+提交；HWC 内部由 Dispatcher、OverlayEngine 等线程完成图层合成与送显。
+内核 drivers/gpu/drm/mediatek 基于标准 KMS atomic，commit_tail 使用
+drm_atomic_helper_commit_tail_rpm（支持非阻塞异步提交），DDP 寄存器经 GCE/CMDQ 成批写入；
+每个 CRTC 只有一个 pending 的 mtk_crtc->event，在 ddp_cmdq_cb 完成后上报 page-flip。
+因此联发科上连续多个原子提交会覆盖唯一的事件槽，用户态通过 PRESENT_FENCE 与
+LAYERING_IDX 属性识别该路径后限制为单在途提交。
+
 Composer HAL 是 Android 为硬件合成器定义的标准接口；
 HWC（Hardware Composer）指硬件合成器及其厂商实现；
 
-
-仅所属会话的 atomic ioctl 免除 DRM_MASTER，其余权限仍由 drm_ioctl_kernel 检查。
-首次挂层、配置变化和撤层走原生路径；成功配置支持最多四帧的稳定翻页队列。
-队首可合入同 CRTC 的系统提交，缺少系统提交时由 hrtimer/work 补帧。
-提交仍取 connector 锁、复核归属并执行原生校验，输出 fence 只跟随真实完成。
-EDEADLK 清空 state 后重建；停止先摘入口、取消排队帧，再等待在途完成并释放引用。
-显示锁序、时钟投票和测试数据见同目录 drm_performance_optimization.md。
 
 可能有疑问：按理来说我kernel hook只为了给LS进程开放DRM权限，转发调用
 为何我内核处理代码要写这么多这么复杂,全部交给用户态处理不行吗?
@@ -46,6 +49,17 @@ EDEADLK 清空 state 后重建；停止先摘入口、取消排队帧，再等�
 这些机制又需要队列、锁、引用计数以及退出时的排空清理，所以量和复杂度提升非常多
 
 */
+
+/*
+ * LS 会话内的 DRM atomic ioctl 协调层。
+ *
+ * LS 用 /dev/dri/card0 提交自己的 plane 扫描帧；设备由厂商 HWC 持有 DRM master，
+ * 本模块只在 LS 所属 mm 的 atomic ioctl 上放行非 master 权限，并协调它与 HWC 的提交：
+ * 首次挂层、配置变化和撤层走原生 atomic；配置稳定后的翻页在属性校验通过后直接进入
+ * 四帧队列，由系统提交合入或 hrtimer/work 补帧，输出 fence 跟随真实 commit 完成。
+ * 提交取 connection_mutex、复核归属并执行 atomic_check；停止时先撤 hook、取消排队帧，
+ * 等待在途引用释放后再清理配置。锁序与测试数据见同目录 drm_performance_optimization.md。
+ */
 
 #include <linux/mutex.h>
 #include <linux/sched/signal.h>
@@ -71,12 +85,12 @@ EDEADLK 清空 state 后重建；停止先摘入口、取消排队帧，再等�
 
 #define DRM_OVERLAY_COORDINATED 0x4c5344524d434f31ULL
 
-// 请求只保存用户属性；缓存时清除 FB、输入 fence 和输出指针这三个逐帧值。
+// 请求保存用户属性；缓存时清除 FB、输入 fence 和输出指针这三个逐帧值。
 // 对象顺序为 connector/plane/CRTC；属性为连接 CRTC、FB、plane CRTC、输入 fence、其余 plane 属性、输出指针。
 struct overlay_request
 {
-    uint32_t objects[3];
     uint32_t count;
+    uint32_t objects[3];
     uint32_t properties[32];
     uint64_t values[32];
 };
@@ -93,17 +107,19 @@ struct overlay_configuration
     struct overlay_request binding;
 };
 
-// 每帧只拥有配置、扫描 buffer 和同步对象；队列与提交者共享 refs。
+// 每帧持有配置、扫描 buffer 与同步对象；队列与提交者共享 refs。
 struct overlay_frame
 {
-    struct list_head link;
     refcount_t refs;
+    struct list_head link;
+
     struct overlay_configuration *configuration;
     struct drm_framebuffer *framebuffer;
     struct dma_fence *acquire;
-    struct drm_pending_vblank_event *event;
+
     struct dma_fence *source;
     struct dma_fence_cb callback;
+    struct drm_pending_vblank_event *event;
     struct work_struct complete_work;
 };
 
@@ -126,7 +142,7 @@ struct overlay_completion_fence
 
 static struct
 {
-    struct mm_struct *mm; // 持有 LS 地址空间身份，mm匹配。
+    struct mm_struct *mm; // 持有 LS 地址空间身份，mm 匹配。
     struct pid *pid;      // 持有会话 TGID，退出清理时核对所属进程。
     int refs;             // 只保护本功能在途访问，不代替 DRM 对象引用。
 } overlay_current;
@@ -142,19 +158,19 @@ static struct
     int (*atomic_check_only)(struct drm_atomic_state *);
 } overlay_drm_api;
 
-// lock 保护链表、计数、当前配置与最后接受的 FB；配置和帧各自持有引用。
-// 显示驱动异步刷新 plane->state，已提交但 plane 尚未切换到的前一帧 FB
-// 也属于本会话；recent 保留最近接受的 FB 集合，避免误判所有权丢失。
+// lock 保护链表、计数、当前配置与最近接受的 FB。
+// 厂商驱动异步刷新 plane->state，已提交但 plane 尚未切换到的前一帧 FB 也属于本会话；
+// recent 保留最近接受的 FB 集合，避免误判所有权丢失。
 static struct
 {
     spinlock_t lock;
+    uint32_t count;
     struct list_head frames;
     struct list_head contexts;
-    struct overlay_configuration *configuration;
-    struct drm_framebuffer *framebuffer;
-    struct drm_framebuffer *recent[4];
     uint32_t recent_next;
-    uint32_t count;
+    struct drm_framebuffer *recent[4];
+    struct drm_framebuffer *framebuffer;
+    struct overlay_configuration *configuration;
     bool stopping;
 } overlay_queue = {
     .lock = __SPIN_LOCK_UNLOCKED(overlay_queue.lock),
@@ -172,8 +188,7 @@ static struct
     uint32_t inflight;
 } overlay_submit = {.period_ns = NSEC_PER_SEC / 60};
 
-// 补帧直接决定翻页节奏；高负载（游戏/GPU 渲染）下挂普通 system_wq 会被
-// 延迟数毫秒甚至更久，放大帧间隔抖动。专用高优先级队列只在会话期间存在。
+// 补帧 work 独立高优先级队列，避免重负载下被 system_wq 延迟。
 static struct workqueue_struct *overlay_submit_wq;
 
 static bool overlay_clock_budget = true;
@@ -211,18 +226,13 @@ static void overlay_configuration_put(struct overlay_configuration *configuratio
     kfree(configuration);
 }
 
-static uint64_t overlay_submit_deadline(uint64_t now)
-{
-    uint64_t period = __atomic_load_n(&overlay_submit.period_ns, __ATOMIC_RELAXED);
-    uint64_t completed = __atomic_load_n(&overlay_submit.completed_ns, __ATOMIC_ACQUIRE);
-    uint64_t deadline = completed + min_t(uint64_t, period / 8, NSEC_PER_MSEC);
-    return max(deadline, now);
-}
-
 static void overlay_arm_submission(void)
 {
     if (__atomic_load_n(&overlay_queue.stopping, __ATOMIC_ACQUIRE) || __atomic_load_n(&overlay_submit.inflight, __ATOMIC_ACQUIRE)) return;
-    hrtimer_start(&overlay_submit.timer, ns_to_ktime(overlay_submit_deadline(ktime_get_ns())), HRTIMER_MODE_ABS);
+    uint64_t period = __atomic_load_n(&overlay_submit.period_ns, __ATOMIC_RELAXED);
+    uint64_t completed = __atomic_load_n(&overlay_submit.completed_ns, __ATOMIC_ACQUIRE);
+    uint64_t deadline = max(completed + min_t(uint64_t, period / 8, NSEC_PER_MSEC), ktime_get_ns());
+    hrtimer_start(&overlay_submit.timer, ns_to_ktime(deadline), HRTIMER_MODE_ABS);
 }
 
 static enum hrtimer_restart overlay_submit_timeout(struct hrtimer *timer)
@@ -320,9 +330,8 @@ static void overlay_frame_completed(struct dma_fence *fence, struct dma_fence_cb
 }
 
 // 判断 plane 当前是否仍归本配置所有（调用方须持有 overlay_queue.lock）。
-// 厂商驱动异步 commit_tail 期间 plane->state->fb 可能落后于最后提交的
-// framebuffer，因此把最近接受的 fb 集合也视为本会话；外部/HWC 换上的
-// fb 不在集合内，仍会被拒绝。
+// 异步 commit_tail 期间 plane->state->fb 可能落后于最后提交的 framebuffer，
+// 因此最近接受的 fb 集合也视为本会话；外部/HWC 换上的 fb 不在集合内，仍会被拒绝。
 static bool overlay_plane_owned_locked(const struct overlay_configuration *configuration, struct drm_plane *plane)
 {
     if (!configuration || overlay_queue.configuration != configuration) return false;
@@ -336,8 +345,8 @@ static bool overlay_plane_owned_locked(const struct overlay_configuration *confi
 }
 
 // 发布/替换当前配置与所属 framebuffer，并维护最近接受的 fb 集合。
-// 传入非空 fb 时，旧 framebuffer 转入 recent 环形缓冲（保持引用，供所有权判定）；
-// 传入 NULL（撤层/停止）时清空 recent 与当前 fb，统一在锁外释放引用。
+// 非空 fb 时旧 framebuffer 转入 recent 环形缓冲；NULL（撤层/停止）时清空 recent 与当前 fb。
+// 释放统一放到锁外执行。
 static void overlay_set_owned(struct overlay_configuration *configuration, struct drm_framebuffer *framebuffer)
 {
     if (configuration) refcount_inc(&configuration->refs);
@@ -351,7 +360,6 @@ static void overlay_set_owned(struct overlay_configuration *configuration, struc
         struct drm_framebuffer *previous = overlay_queue.framebuffer;
         if (previous)
         {
-            // 最老的 recent 被淘汰；旧 current 入环，引用随之转移。
             if (overlay_queue.recent[overlay_queue.recent_next]) released[released_count++] = overlay_queue.recent[overlay_queue.recent_next];
             overlay_queue.recent[overlay_queue.recent_next] = previous;
             overlay_queue.recent_next = (overlay_queue.recent_next + 1) % ARRAY_SIZE(overlay_queue.recent);
@@ -457,6 +465,8 @@ static int overlay_commit_frame(struct drm_atomic_state *state, struct overlay_f
     if (status)
     {
         if (status != -EDEADLK) ls_log_always_tag("drm_overlay", "stage=atomic_check plane=%u fb=%u status=%d\n", configuration->plane->base.id, frame->framebuffer->base.id, status);
+        // 缓存配置与当前显示状态不符时按归属失效处理，交回用户态重新挂层。
+        if (status == -EINVAL || status == -ENOSPC) status = -ESTALE;
         return status;
     }
     if (!crtc_state || !crtc_state->active || crtc_state->mode_changed || crtc_state->active_changed) return -ESTALE;
@@ -511,6 +521,8 @@ retry:
     if (!status) status = overlay_apply_frame(state, frame);
     if (!status && !taken) taken = overlay_take_frame(frame);
     if (!status && taken) status = overlay_commit_frame(state, frame, true);
+    // 归属或 plane 属性已被系统改动：释放所属记录，下一帧回原生提交重新挂层。
+    if (status == -ESTALE) overlay_set_owned(NULL, NULL);
     // atomic_check 也可能申请更多 modeset 锁；退避后必须重新取得并校验整份状态。
     if (status == -EDEADLK)
     {
@@ -528,183 +540,11 @@ put:
     overlay_delay_pending();
 }
 
-static int overlay_capture_request(struct overlay_request *snapshot, const struct drm_mode_atomic *request)
-{
-    int status = 0;
-    uint32_t counts[3] = {};
-    bool detach = !request->flags;
-    if ((!detach && request->flags != DRM_MODE_ATOMIC_NONBLOCK) || request->count_objs != (detach ? 2 : 3) || request->reserved) return -EINVAL;
-    if (copy_from_user(snapshot->objects, (void __user *)request->objs_ptr, request->count_objs * sizeof(uint32_t)) || copy_from_user(counts, (void __user *)request->count_props_ptr, request->count_objs * sizeof(uint32_t))) return -EFAULT;
-    if (counts[0] != 1) return -EINVAL;
-    if (detach)
-    {
-        if (counts[1] != 2) return -EINVAL;
-        snapshot->objects[2] = 0;
-    }
-    else if (counts[1] < 11 || counts[1] > ARRAY_SIZE(snapshot->properties) - 2 || counts[2] != 1) return -EINVAL;
-    snapshot->count = counts[1] + (detach ? 1 : 2);
-    if (copy_from_user(snapshot->properties, (void __user *)request->props_ptr, snapshot->count * sizeof(uint32_t)) || copy_from_user(snapshot->values, (void __user *)request->prop_values_ptr, snapshot->count * sizeof(uint64_t))) return -EFAULT;
-    if (detach && (snapshot->values[1] || snapshot->values[2])) return -EINVAL;
-    return status;
-}
-
-static int overlay_fast_ioctl(struct drm_device *device, void *data, struct drm_file *client)
-{
-    int status = 0;
-    struct overlay_request_context *context = data;
-    const struct overlay_request *request = &context->binding;
-    spin_lock(&overlay_queue.lock);
-    struct overlay_configuration *configuration = overlay_queue.stopping ? NULL : overlay_queue.configuration;
-    if (configuration) refcount_inc(&configuration->refs);
-    spin_unlock(&overlay_queue.lock);
-    if (!configuration) return 1;
-    status = 1;
-    if (configuration->plane->dev != device || context->file != configuration->file || !client->atomic) goto put_configuration;
-    const struct overlay_request *cached = &configuration->binding;
-    if (request->count != cached->count || !request->values[request->count - 1] || __builtin_memcmp(request->objects, cached->objects, sizeof(request->objects)) || __builtin_memcmp(request->properties, cached->properties, request->count * sizeof(uint32_t))) goto put_configuration;
-    for (uint32_t index = 0; index + 1 < request->count; ++index)
-        if (index != 1 && index != 3 && request->values[index] != cached->values[index]) goto put_configuration;
-    uint64_t identifier = request->values[1];
-    int64_t acquire = (int64_t)request->values[3];
-    if (!identifier || identifier > UINT_MAX || acquire < -1 || acquire > INT_MAX) goto put_configuration;
-    struct drm_framebuffer *framebuffer = drm_framebuffer_lookup(device, client, identifier);
-    if (!framebuffer)
-    {
-        status = -ENOENT;
-        goto put_configuration;
-    }
-    struct drm_framebuffer *original = configuration->layout;
-    if (framebuffer->width != original->width || framebuffer->height != original->height || framebuffer->format != original->format || framebuffer->modifier != original->modifier || framebuffer->flags != original->flags || __builtin_memcmp(framebuffer->pitches, original->pitches, sizeof(original->pitches)) || __builtin_memcmp(framebuffer->offsets, original->offsets, sizeof(original->offsets)))
-    {
-        drm_framebuffer_put(framebuffer);
-        goto put_configuration;
-    }
-    struct overlay_frame *frame = kzalloc(sizeof(*frame), GFP_KERNEL);
-    if (!frame)
-    {
-        drm_framebuffer_put(framebuffer);
-        status = -ENOMEM;
-        goto put_configuration;
-    }
-    INIT_LIST_HEAD(&frame->link);
-    INIT_WORK(&frame->complete_work, overlay_complete_work);
-    refcount_set(&frame->refs, 1);
-    frame->configuration = configuration;
-    frame->framebuffer = framebuffer;
-    overlay_get_ref();
-    status = -EINVAL;
-    if (acquire >= 0)
-    {
-        frame->acquire = sync_file_get_fence(acquire);
-        if (!frame->acquire) goto put_frame;
-    }
-    int __user *output = (int __user *)request->values[request->count - 1];
-    status = -EFAULT;
-    if (put_user(-1, output)) goto put_frame;
-    status = -ENOMEM;
-    frame->event = kzalloc(sizeof(*frame->event), GFP_KERNEL);
-    if (!frame->event) goto put_frame;
-    frame->event->event.base.type = DRM_EVENT_FLIP_COMPLETE;
-    frame->event->event.base.length = sizeof(frame->event->event);
-    frame->event->event.vbl.crtc_id = configuration->crtc->base.id;
-    struct overlay_completion_fence *completion = kzalloc(sizeof(*completion), GFP_KERNEL);
-    if (!completion) goto put_frame;
-    if (!try_module_get(THIS_MODULE))
-    {
-        kfree(completion);
-        goto put_frame;
-    }
-    spin_lock_init(&completion->lock);
-    dma_fence_init(&completion->base, &overlay_fence_ops, &completion->lock, dma_fence_context_alloc(1), 1);
-    frame->event->base.fence = &completion->base;
-    struct sync_file *sync = sync_file_create(frame->event->base.fence);
-    if (!sync) goto put_frame;
-    int descriptor = get_unused_fd_flags(O_CLOEXEC);
-    if (descriptor < 0)
-    {
-        status = descriptor;
-        goto put_sync;
-    }
-    status = -EFAULT;
-    if (put_user(descriptor, output)) goto put_descriptor;
-    spin_lock(&overlay_queue.lock);
-    status = overlay_queue.stopping || configuration != overlay_queue.configuration ? -ESTALE : overlay_queue.count >= 4 ? -EBUSY : 0;
-    if (!status)
-    {
-        list_add_tail(&frame->link, &overlay_queue.frames);
-        ++overlay_queue.count;
-        overlay_arm_submission();
-    }
-    spin_unlock(&overlay_queue.lock);
-    if (!status)
-    {
-        fd_install(descriptor, sync->file);
-        return status;
-    }
-put_descriptor:
-    put_unused_fd(descriptor);
-    if (put_user(-1, output)) status = -EFAULT;
-put_sync:
-    fput(sync->file);
-put_frame:
-    overlay_frame_put(frame);
-    return status;
-put_configuration:
-    overlay_configuration_put(configuration);
-    return status;
-}
-
-static int overlay_prepare_native(struct drm_atomic_state *state, struct overlay_request_context *context)
-{
-    int status = 0;
-    overlay_configuration_put(context->configuration);
-    context->configuration = NULL;
-    struct drm_plane *plane;
-    struct drm_plane_state *plane_state;
-    int index;
-    for_each_new_plane_in_state(state, plane, plane_state, index)
-    {
-        const struct overlay_request *request = &context->binding;
-        if (plane->base.id != request->objects[1]) continue;
-        if (!context->atomic.flags)
-        {
-            if (plane_state->fb || plane_state->crtc) return -EINVAL;
-            spin_lock(&overlay_queue.lock);
-            const struct overlay_configuration *owned = overlay_queue.configuration;
-            bool attached = owned && owned->file == context->file && owned->plane == plane && overlay_plane_owned_locked(owned, plane);
-            spin_unlock(&overlay_queue.lock);
-            if (!attached) return -ESTALE;
-        }
-        status = overlay_update_clock(state, plane);
-        if (status || !plane_state->fb || !plane_state->crtc) return status;
-        struct drm_mode_config *mode = &state->dev->mode_config;
-        if (request->properties[0] != mode->prop_crtc_id->base.id || request->properties[1] != mode->prop_fb_id->base.id || request->properties[2] != mode->prop_crtc_id->base.id || request->properties[3] != mode->prop_in_fence_fd->base.id || request->properties[request->count - 1] != mode->prop_out_fence_ptr->base.id || request->values[0] != plane_state->crtc->base.id || request->objects[2] != plane_state->crtc->base.id) return status;
-        for (uint32_t property = 1; property + 1 < request->count; ++property)
-            for (uint32_t previous = 1; previous < property; ++previous)
-                if (request->properties[property] == request->properties[previous]) return status;
-        struct overlay_configuration *configuration = kzalloc(sizeof(*configuration), GFP_KERNEL);
-        if (!configuration) return -ENOMEM;
-        refcount_set(&configuration->refs, 1);
-        configuration->file = get_file(context->file);
-        configuration->plane = plane;
-        configuration->crtc = plane_state->crtc;
-        configuration->layout = plane_state->fb;
-        drm_framebuffer_get(configuration->layout);
-        configuration->binding = *request;
-        configuration->binding.values[1] = configuration->binding.values[3] = configuration->binding.values[request->count - 1] = 0;
-        context->configuration = configuration;
-        struct drm_crtc_state *crtc_state = drm_atomic_get_new_crtc_state(state, plane_state->crtc);
-        if (crtc_state) overlay_update_period(&crtc_state->adjusted_mode);
-        return status;
-    }
-    return status;
-}
-
 static int overlay_coordinate_atomic(struct pt_regs *regs, bool nonblock)
 {
     int status = 0;
-    overlay_get_ref();
     int handled = 0;
+    overlay_get_ref();
     struct drm_atomic_state *state = (struct drm_atomic_state *)regs->regs[0];
     struct overlay_request_context *context = NULL;
     struct overlay_request_context *candidate;
@@ -718,7 +558,61 @@ static int overlay_coordinate_atomic(struct pt_regs *regs, bool nonblock)
     spin_unlock(&overlay_queue.lock);
     if (context)
     {
-        status = overlay_prepare_native(state, context);
+        // 原生 atomic 调用栈：校验请求并生成本次配置，成功后由调用方发布。
+        overlay_configuration_put(context->configuration);
+        context->configuration = NULL;
+        struct drm_plane *plane;
+        struct drm_plane_state *plane_state;
+        int plane_index;
+        for_each_new_plane_in_state(state, plane, plane_state, plane_index)
+        {
+            const struct overlay_request *request = &context->binding;
+            if (plane->base.id != request->objects[1]) continue;
+            if (!context->atomic.flags)
+            {
+                if (plane_state->fb || plane_state->crtc)
+                {
+                    status = -EINVAL;
+                    break;
+                }
+                spin_lock(&overlay_queue.lock);
+                const struct overlay_configuration *owned = overlay_queue.configuration;
+                bool attached = owned && owned->file == context->file && owned->plane == plane && overlay_plane_owned_locked(owned, plane);
+                spin_unlock(&overlay_queue.lock);
+                if (!attached)
+                {
+                    overlay_set_owned(NULL, NULL);
+                    status = -ESTALE;
+                    break;
+                }
+            }
+            status = overlay_update_clock(state, plane);
+            if (status || !plane_state->fb || !plane_state->crtc) break;
+            struct drm_mode_config *mode = &state->dev->mode_config;
+            bool valid = request->properties[0] == mode->prop_crtc_id->base.id && request->properties[1] == mode->prop_fb_id->base.id && request->properties[2] == mode->prop_crtc_id->base.id && request->properties[3] == mode->prop_in_fence_fd->base.id && request->properties[request->count - 1] == mode->prop_out_fence_ptr->base.id && request->values[0] == plane_state->crtc->base.id && request->objects[2] == plane_state->crtc->base.id;
+            for (uint32_t property = 1; valid && property + 1 < request->count; ++property)
+                for (uint32_t previous = 1; previous < property; ++previous)
+                    if (request->properties[property] == request->properties[previous]) valid = false;
+            if (!valid) break;
+            struct overlay_configuration *configuration = kzalloc(sizeof(*configuration), GFP_KERNEL);
+            if (!configuration)
+            {
+                status = -ENOMEM;
+                break;
+            }
+            refcount_set(&configuration->refs, 1);
+            configuration->file = get_file(context->file);
+            configuration->plane = plane;
+            configuration->crtc = plane_state->crtc;
+            configuration->layout = plane_state->fb;
+            drm_framebuffer_get(configuration->layout);
+            configuration->binding = *request;
+            configuration->binding.values[1] = configuration->binding.values[3] = configuration->binding.values[request->count - 1] = 0;
+            context->configuration = configuration;
+            struct drm_crtc_state *crtc_state = drm_atomic_get_new_crtc_state(state, plane_state->crtc);
+            if (crtc_state) overlay_update_period(&crtc_state->adjusted_mode);
+            break;
+        }
         if (!status) goto out;
         regs->regs[0] = status;
         handled = 1;
@@ -734,6 +628,7 @@ static int overlay_coordinate_atomic(struct pt_regs *regs, bool nonblock)
         handled = 1;
         goto out;
     }
+    // HWC 提交：若当前配置仍有待翻页帧且该 plane 未被本次提交占用，则把队首帧合入。
     if (!current->mm || current->mm == __atomic_load_n(&overlay_current.mm, __ATOMIC_ACQUIRE)) goto out;
     struct overlay_frame *frame = overlay_peek_frame();
     if (!frame) goto out;
@@ -742,6 +637,7 @@ static int overlay_coordinate_atomic(struct pt_regs *regs, bool nonblock)
     if (!crtc_state || !crtc_state->active || crtc_state->mode_changed || crtc_state->active_changed || drm_atomic_get_new_plane_state(state, configuration->plane) || (crtc_state->event && !crtc_state->event->base.fence)) goto put;
     status = drm_modeset_lock(&state->dev->mode_config.connection_mutex, state->acquire_ctx);
     if (!status) status = overlay_apply_frame(state, frame);
+    if (status == -ESTALE) overlay_set_owned(NULL, NULL);
     if (status == -EDEADLK)
     {
         regs->regs[0] = status;
@@ -762,6 +658,7 @@ static int overlay_coordinate_atomic(struct pt_regs *regs, bool nonblock)
         goto put;
     }
     status = overlay_commit_frame(state, frame, nonblock);
+    if (status == -ESTALE) overlay_set_owned(NULL, NULL);
     if (status) overlay_finish_frame(frame, status);
     else overlay_delay_pending();
     regs->regs[0] = status;
@@ -788,20 +685,136 @@ static int overlay_handle_ioctl(struct drm_device *device, void *data, struct dr
     int status = 0;
     struct overlay_request_context *context = data;
     struct drm_mode_atomic *request = &context->atomic;
+    struct overlay_request *binding = &context->binding;
     if (request->user_data != DRM_OVERLAY_COORDINATED || (request->flags && request->flags != DRM_MODE_ATOMIC_NONBLOCK))
     {
         status = overlay_drm_api.mode_atomic_ioctl(device, request, client);
-        if (status) return status;
-        if (request->user_data == DRM_OVERLAY_COORDINATED && !request->flags) overlay_set_owned(NULL, NULL);
+        if (!status && request->user_data == DRM_OVERLAY_COORDINATED && !request->flags) overlay_set_owned(NULL, NULL);
         return status;
     }
-    status = overlay_capture_request(&context->binding, request);
-    if (status) return status;
+    uint32_t counts[3] = {};
+    const bool detach = !request->flags;
+    if (request->count_objs != (detach ? 2 : 3) || request->reserved) return -EINVAL;
+    if (copy_from_user(binding->objects, (void __user *)request->objs_ptr, request->count_objs * sizeof(uint32_t)) || copy_from_user(counts, (void __user *)request->count_props_ptr, request->count_objs * sizeof(uint32_t))) return -EFAULT;
+    if (counts[0] != 1) return -EINVAL;
+    if (detach)
+    {
+        if (counts[1] != 2) return -EINVAL;
+        binding->objects[2] = 0;
+    }
+    else if (counts[1] < 11 || counts[1] > ARRAY_SIZE(binding->properties) - 2 || counts[2] != 1) return -EINVAL;
+    binding->count = counts[1] + (detach ? 1 : 2);
+    if (copy_from_user(binding->properties, (void __user *)request->props_ptr, binding->count * sizeof(uint32_t)) || copy_from_user(binding->values, (void __user *)request->prop_values_ptr, binding->count * sizeof(uint64_t))) return -EFAULT;
+    if (detach && (binding->values[1] || binding->values[2])) return -EINVAL;
+
+    // 稳定翻页：属性与当前配置一致时直接入队，由系统提交合入或后继补帧完成。
     if (request->flags == DRM_MODE_ATOMIC_NONBLOCK)
     {
-        status = overlay_fast_ioctl(device, context, client);
-        if (status != 1) return status;
+        struct overlay_configuration *configuration = NULL;
+        spin_lock(&overlay_queue.lock);
+        if (!overlay_queue.stopping) configuration = overlay_queue.configuration;
+        if (configuration) refcount_inc(&configuration->refs);
+        spin_unlock(&overlay_queue.lock);
+        if (!configuration) goto native;
+
+        bool match = configuration->plane->dev == device && context->file == configuration->file && client->atomic && binding->count == configuration->binding.count && binding->values[binding->count - 1] && !__builtin_memcmp(binding->objects, configuration->binding.objects, sizeof(binding->objects)) && !__builtin_memcmp(binding->properties, configuration->binding.properties, binding->count * sizeof(uint32_t));
+        for (uint32_t index = 0; match && index + 1 < binding->count; ++index)
+            if (index != 1 && index != 3 && binding->values[index] != configuration->binding.values[index]) match = false;
+        const uint64_t identifier = binding->values[1];
+        const int64_t acquire = (int64_t)binding->values[3];
+        if (match && (!identifier || identifier > UINT_MAX || acquire < -1 || acquire > INT_MAX)) match = false;
+        if (!match)
+        {
+            overlay_configuration_put(configuration);
+            goto native;
+        }
+        struct drm_framebuffer *framebuffer = drm_framebuffer_lookup(device, client, identifier);
+        if (!framebuffer)
+        {
+            overlay_configuration_put(configuration);
+            return -ENOENT;
+        }
+        struct drm_framebuffer *layout = configuration->layout;
+        if (framebuffer->width != layout->width || framebuffer->height != layout->height || framebuffer->format != layout->format || framebuffer->modifier != layout->modifier || framebuffer->flags != layout->flags || __builtin_memcmp(framebuffer->pitches, layout->pitches, sizeof(layout->pitches)) || __builtin_memcmp(framebuffer->offsets, layout->offsets, sizeof(layout->offsets)))
+        {
+            drm_framebuffer_put(framebuffer);
+            overlay_configuration_put(configuration);
+            goto native;
+        }
+
+        struct overlay_frame *frame = kzalloc(sizeof(*frame), GFP_KERNEL);
+        if (!frame)
+        {
+            drm_framebuffer_put(framebuffer);
+            overlay_configuration_put(configuration);
+            return -ENOMEM;
+        }
+        INIT_LIST_HEAD(&frame->link);
+        INIT_WORK(&frame->complete_work, overlay_complete_work);
+        refcount_set(&frame->refs, 1);
+        frame->configuration = configuration;
+        frame->framebuffer = framebuffer;
+        overlay_get_ref();
+        status = -EINVAL;
+        if (acquire >= 0)
+        {
+            frame->acquire = sync_file_get_fence(acquire);
+            if (!frame->acquire) goto put_frame;
+        }
+        int __user *output = (int __user *)binding->values[binding->count - 1];
+        status = -EFAULT;
+        if (put_user(-1, output)) goto put_frame;
+        status = -ENOMEM;
+        frame->event = kzalloc(sizeof(*frame->event), GFP_KERNEL);
+        if (!frame->event) goto put_frame;
+        frame->event->event.base.type = DRM_EVENT_FLIP_COMPLETE;
+        frame->event->event.base.length = sizeof(frame->event->event);
+        frame->event->event.vbl.crtc_id = configuration->crtc->base.id;
+        struct overlay_completion_fence *completion = kzalloc(sizeof(*completion), GFP_KERNEL);
+        if (!completion) goto put_frame;
+        if (!try_module_get(THIS_MODULE))
+        {
+            kfree(completion);
+            goto put_frame;
+        }
+        spin_lock_init(&completion->lock);
+        dma_fence_init(&completion->base, &overlay_fence_ops, &completion->lock, dma_fence_context_alloc(1), 1);
+        frame->event->base.fence = &completion->base;
+        struct sync_file *sync = sync_file_create(frame->event->base.fence);
+        if (!sync) goto put_frame;
+        int descriptor = get_unused_fd_flags(O_CLOEXEC);
+        if (descriptor < 0)
+        {
+            status = descriptor;
+            goto put_sync;
+        }
+        status = -EFAULT;
+        if (put_user(descriptor, output)) goto put_descriptor;
+        spin_lock(&overlay_queue.lock);
+        status = overlay_queue.stopping || configuration != overlay_queue.configuration ? -ESTALE : overlay_queue.count >= 4 ? -EBUSY : 0;
+        if (!status)
+        {
+            list_add_tail(&frame->link, &overlay_queue.frames);
+            ++overlay_queue.count;
+            overlay_arm_submission();
+        }
+        spin_unlock(&overlay_queue.lock);
+        if (!status)
+        {
+            fd_install(descriptor, sync->file);
+            return status;
+        }
+    put_descriptor:
+        put_unused_fd(descriptor);
+        if (put_user(-1, output)) status = -EFAULT;
+    put_sync:
+        fput(sync->file);
+    put_frame:
+        overlay_frame_put(frame);
+        return status;
     }
+
+native:
     spin_lock(&overlay_queue.lock);
     list_add(&context->link, &overlay_queue.contexts);
     spin_unlock(&overlay_queue.lock);
@@ -817,8 +830,8 @@ static int overlay_handle_ioctl(struct drm_device *device, void *data, struct dr
 static int overlay_ioctl_hook(struct pt_regs *regs)
 {
     int status = 0;
-    overlay_get_ref();
     int handled = 0;
+    overlay_get_ref();
     if ((uint32_t)regs->regs[1] != DRM_IOCTL_MODE_ATOMIC) goto out;
     struct mm_struct *mm = __atomic_load_n(&overlay_current.mm, __ATOMIC_ACQUIRE);
     if (!mm || current->mm != mm) goto out;
@@ -881,11 +894,8 @@ static void overlay_stop_locked(void)
         cpu_relax();
         cond_resched();
     }
-    if (overlay_submit.timer.function) hrtimer_cancel(&overlay_submit.timer);
-    if (overlay_submit.work.func) cancel_work_sync(&overlay_submit.work);
     if (overlay_submit_wq)
     {
-        // stopping 已置位且计时器/工作已取消，此后不会再有 queue_work 使用该队列。
         destroy_workqueue(overlay_submit_wq);
         overlay_submit_wq = NULL;
     }

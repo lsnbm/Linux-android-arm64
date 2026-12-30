@@ -1,0 +1,1623 @@
+[DRM] 自动执行全部 8 项测试，完成后恢复旋转设置并自动退出。
+DRM_TEST_SAVED accelerometer=0 rotation=0 fixed=default
+DRM_SUITE_CASE_BEGIN case=1 name=run
+DRM_TEST_BEGIN mode=run pid=5261 seconds=10 rounds=3
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=5 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=1326705152
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=1326705152
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=1326705152
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=2
+DRM_TEST_ATOMIC calls=1426 mean_us=52.4 p50_us=30 p95_us=139 max_us=3850
+DRM_TEST_PACING batches=1417 max_batch=3 gap_p50_us=6928 gap_p95_us=9865 gap_p99_us=14848 gap_max_us=29494 record_mean_us=277.9 submit_mean_us=220.4 present_mean_us=99.3 completion_mean_us=19718.7
+DRM_TEST_RESULT round=0 frames=1423 seconds=10.005635 fps=142.220 drawn=1426 loops=1500 max_draw_us=29493 status=0 detach=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=2 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=1438 mean_us=50.2 p50_us=32 p95_us=141 max_us=2313
+DRM_TEST_PACING batches=1433 max_batch=2 gap_p50_us=6977 gap_p95_us=8562 gap_p99_us=13512 gap_max_us=19547 record_mean_us=261.2 submit_mean_us=239.2 present_mean_us=86.4 completion_mean_us=19638.7
+DRM_TEST_RESULT round=1 frames=1435 seconds=10.000866 fps=143.488 drawn=1438 loops=1502 max_draw_us=15828 status=0 detach=0
+DRM_TEST_INIT round=2 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=1432 mean_us=52.0 p50_us=32 p95_us=124 max_us=5810
+DRM_TEST_PACING batches=1424 max_batch=2 gap_p50_us=6942 gap_p95_us=9070 gap_p99_us=14490 gap_max_us=29411 record_mean_us=265.6 submit_mean_us=230.0 present_mean_us=102.4 completion_mean_us=19689.7
+DRM_TEST_RESULT round=2 frames=1429 seconds=10.006343 fps=142.809 drawn=1432 loops=1504 max_draw_us=18459 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=1 status=0
+DRM_SUITE_CASE_BEGIN case=2 name=rotate-four
+DRM_TEST_BEGIN mode=rotate pid=5261 seconds=2 rounds=1
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=2 width=1080 height=2376
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=0 frames=287 seconds=2.003604 fps=143.242 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=314
+DRM_TEST_ROTATION_SEEN step=1 target=1 latency_ms=188 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=1 target=1 frames=288 seconds=2.003944 fps=143.717 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=633
+DRM_TEST_ROTATION_SEEN step=2 target=2 latency_ms=222 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=2 target=2 frames=288 seconds=2.002729 fps=143.804 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=948
+DRM_TEST_ROTATION_SEEN step=3 target=3 latency_ms=189 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=3 target=3 frames=284 seconds=2.003190 fps=141.774 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=1258
+DRM_TEST_ROTATION_SEEN step=4 target=0 latency_ms=187 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=4 target=0 frames=287 seconds=2.003987 fps=143.215 status=0
+DRM_TEST_ATOMIC calls=1548 mean_us=54.6 p50_us=28 p95_us=150 max_us=4422
+DRM_TEST_PACING batches=1541 max_batch=2 gap_p50_us=6971 gap_p95_us=9233 gap_p99_us=14304 gap_max_us=21832 record_mean_us=298.7 submit_mean_us=217.3 present_mean_us=92.1 completion_mean_us=19588.0
+DRM_TEST_RESULT round=0 frames=1545 seconds=10.807760 fps=142.953 drawn=1548 loops=1627 max_draw_us=20797 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=2 status=0
+DRM_SUITE_CASE_BEGIN case=3 name=rotate
+DRM_TEST_BEGIN mode=rotate pid=5261 seconds=2 rounds=3
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=3 width=1080 height=2376
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=0 frames=282 seconds=2.004165 fps=140.707 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=304
+DRM_TEST_ROTATION_SEEN step=1 target=1 latency_ms=159 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=1 target=1 frames=288 seconds=2.004114 fps=143.704 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=616
+DRM_TEST_ROTATION_SEEN step=2 target=2 latency_ms=167 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=2 target=2 frames=288 seconds=2.005271 fps=143.621 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=929
+DRM_TEST_ROTATION_SEEN step=3 target=3 latency_ms=171 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=3 target=3 frames=289 seconds=2.004951 fps=144.143 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=1241
+DRM_TEST_ROTATION_SEEN step=4 target=0 latency_ms=166 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=4 target=0 frames=286 seconds=2.004156 fps=142.703 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=1546
+DRM_TEST_ROTATION_SEEN step=5 target=2 latency_ms=160 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=5 target=2 frames=286 seconds=2.005883 fps=142.581 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=1854
+DRM_TEST_ROTATION_SEEN step=6 target=1 latency_ms=164 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=6 target=1 frames=289 seconds=2.003874 fps=144.221 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=2165
+DRM_TEST_ROTATION_SEEN step=7 target=3 latency_ms=153 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=7 target=3 frames=286 seconds=2.002889 fps=142.794 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=2478
+DRM_TEST_ROTATION_SEEN step=8 target=2 latency_ms=194 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=8 target=2 frames=287 seconds=2.004672 fps=143.166 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=2793
+DRM_TEST_ROTATION_SEEN step=9 target=0 latency_ms=194 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=9 target=0 frames=288 seconds=2.004394 fps=143.684 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=3108
+DRM_TEST_ROTATION_SEEN step=10 target=3 latency_ms=187 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=10 target=3 frames=286 seconds=2.003592 fps=142.744 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=3413
+DRM_TEST_ROTATION_SEEN step=11 target=1 latency_ms=144 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=11 target=1 frames=287 seconds=2.005234 fps=143.125 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=3723
+DRM_TEST_ROTATION_SEEN step=12 target=0 latency_ms=166 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=12 target=0 frames=286 seconds=2.004088 fps=142.708 status=0
+DRM_TEST_ATOMIC calls=4012 mean_us=41.8 p50_us=26 p95_us=114 max_us=2478
+DRM_TEST_PACING batches=4002 max_batch=2 gap_p50_us=6953 gap_p95_us=9524 gap_p99_us=14562 gap_max_us=33996 record_mean_us=323.2 submit_mean_us=217.2 present_mean_us=76.6 completion_mean_us=19616.5
+DRM_TEST_RESULT round=0 frames=4009 seconds=28.092225 fps=142.709 drawn=4012 loops=4228 max_draw_us=25674 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=3 width=1080 height=2376
+DRM_TEST_MODE elapsed_ms=4 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=0 frames=288 seconds=2.004760 fps=143.658 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=317
+DRM_TEST_ROTATION_SEEN step=1 target=1 latency_ms=201 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=1 target=1 frames=286 seconds=2.003572 fps=142.745 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=629
+DRM_TEST_ROTATION_SEEN step=2 target=2 latency_ms=188 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=2 target=2 frames=287 seconds=2.004010 fps=143.213 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=939
+DRM_TEST_ROTATION_SEEN step=3 target=3 latency_ms=166 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=3 target=3 frames=289 seconds=2.003283 fps=144.263 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=1251
+DRM_TEST_ROTATION_SEEN step=4 target=0 latency_ms=160 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=4 target=0 frames=288 seconds=2.004681 fps=143.664 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=1566
+DRM_TEST_ROTATION_SEEN step=5 target=2 latency_ms=187 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=5 target=2 frames=289 seconds=2.003576 fps=144.242 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=1879
+DRM_TEST_ROTATION_SEEN step=6 target=1 latency_ms=167 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=6 target=1 frames=287 seconds=2.004377 fps=143.187 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=2188
+DRM_TEST_ROTATION_SEEN step=7 target=3 latency_ms=152 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=7 target=3 frames=289 seconds=2.004988 fps=144.141 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=2499
+DRM_TEST_ROTATION_SEEN step=8 target=2 latency_ms=180 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=8 target=2 frames=287 seconds=2.004628 fps=143.169 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=2814
+DRM_TEST_ROTATION_SEEN step=9 target=0 latency_ms=194 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=9 target=0 frames=287 seconds=2.003994 fps=143.214 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=3128
+DRM_TEST_ROTATION_SEEN step=10 target=3 latency_ms=187 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=10 target=3 frames=289 seconds=2.004987 fps=144.141 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=3444
+DRM_TEST_ROTATION_SEEN step=11 target=1 latency_ms=194 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=11 target=1 frames=289 seconds=2.004280 fps=144.191 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=3759
+DRM_TEST_ROTATION_SEEN step=12 target=0 latency_ms=179 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=12 target=0 frames=289 seconds=2.004617 fps=144.167 status=0
+DRM_TEST_ATOMIC calls=4051 mean_us=47.0 p50_us=27 p95_us=135 max_us=5627
+DRM_TEST_PACING batches=4036 max_batch=3 gap_p50_us=6952 gap_p95_us=9010 gap_p99_us=14089 gap_max_us=32765 record_mean_us=308.2 submit_mean_us=221.0 present_mean_us=81.5 completion_mean_us=19536.5
+DRM_TEST_RESULT round=1 frames=4048 seconds=28.218298 fps=143.453 drawn=4051 loops=4231 max_draw_us=32764 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=2 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=3 width=1080 height=2376
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=332 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=2 step=0 target=0 frames=284 seconds=2.005531 fps=141.608 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=311
+DRM_TEST_ROTATION_SEEN step=1 target=1 latency_ms=187 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=2 step=1 target=1 frames=289 seconds=2.003955 fps=144.215 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=633
+DRM_TEST_ROTATION_SEEN step=2 target=2 latency_ms=233 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=2 step=2 target=2 frames=285 seconds=2.001242 fps=142.412 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=945
+DRM_TEST_ROTATION_SEEN step=3 target=3 latency_ms=187 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=2 step=3 target=3 frames=289 seconds=2.004327 fps=144.188 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=1259
+DRM_TEST_ROTATION_SEEN step=4 target=0 latency_ms=193 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=2 step=4 target=0 frames=288 seconds=2.004980 fps=143.642 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=1576
+DRM_TEST_ROTATION_SEEN step=5 target=2 latency_ms=202 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=2 step=5 target=2 frames=288 seconds=2.002369 fps=143.830 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=1892
+DRM_TEST_ROTATION_SEEN step=6 target=1 latency_ms=195 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=2 step=6 target=1 frames=289 seconds=2.003428 fps=144.253 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=2202
+DRM_TEST_ROTATION_SEEN step=7 target=3 latency_ms=153 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=2 step=7 target=3 frames=288 seconds=2.003675 fps=143.736 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=2518
+DRM_TEST_ROTATION_SEEN step=8 target=2 latency_ms=194 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=2 step=8 target=2 frames=288 seconds=2.004003 fps=143.712 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=2833
+DRM_TEST_ROTATION_SEEN step=9 target=0 latency_ms=187 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=2 step=9 target=0 frames=287 seconds=2.003697 fps=143.235 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=3145
+DRM_TEST_ROTATION_SEEN step=10 target=3 latency_ms=193 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=2 step=10 target=3 frames=290 seconds=2.004950 fps=144.642 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=3457
+DRM_TEST_ROTATION_SEEN step=11 target=1 latency_ms=152 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=2 step=11 target=1 frames=286 seconds=2.004170 fps=142.702 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=3770
+DRM_TEST_ROTATION_SEEN step=12 target=0 latency_ms=188 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=2 step=12 target=0 frames=288 seconds=2.004468 fps=143.679 status=0
+DRM_TEST_ATOMIC calls=4061 mean_us=46.5 p50_us=27 p95_us=137 max_us=4999
+DRM_TEST_PACING batches=4049 max_batch=2 gap_p50_us=6959 gap_p95_us=9199 gap_p99_us=14286 gap_max_us=21238 record_mean_us=312.6 submit_mean_us=218.2 present_mean_us=84.0 completion_mean_us=19553.1
+DRM_TEST_RESULT round=2 frames=4058 seconds=28.323664 fps=143.272 drawn=4061 loops=4258 max_draw_us=21235 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=3 status=0
+DRM_SUITE_CASE_BEGIN case=4 name=rotate-fast
+DRM_TEST_BEGIN mode=rotate-fast pid=5261 seconds=2 rounds=6
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=4 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=332 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=43
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=118
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=189
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=265
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=338
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=418
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=494
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=568
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=638
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=717
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=792
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=865
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=63 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=51 target=0 frames=287 seconds=2.005284 fps=143.122 status=0
+DRM_TEST_ATOMIC calls=1184 mean_us=78.5 p50_us=21 p95_us=199 max_us=12304
+DRM_TEST_PACING batches=1171 max_batch=3 gap_p50_us=6967 gap_p95_us=13517 gap_p99_us=20069 gap_max_us=28631 record_mean_us=316.1 submit_mean_us=207.6 present_mean_us=135.1 completion_mean_us=19665.4
+DRM_TEST_RESULT round=0 frames=1181 seconds=8.447306 fps=139.808 drawn=1184 loops=1290 max_draw_us=25322 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=2 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=337 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=39
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=125
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=201
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=274
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=349
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=428
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=501
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=574
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=646
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=733
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=818
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=892
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=62 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=51 target=0 frames=289 seconds=2.006258 fps=144.049 status=0
+DRM_TEST_ATOMIC calls=1202 mean_us=64.2 p50_us=23 p95_us=248 max_us=4627
+DRM_TEST_PACING batches=1193 max_batch=2 gap_p50_us=6979 gap_p95_us=12507 gap_p99_us=16212 gap_max_us=23194 record_mean_us=314.2 submit_mean_us=203.1 present_mean_us=139.8 completion_mean_us=19593.4
+DRM_TEST_RESULT round=1 frames=1199 seconds=8.487356 fps=141.269 drawn=1202 loops=1286 max_draw_us=21181 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=2 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=341 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=38
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=115
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=187
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=266
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=342
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=418
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=488
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=565
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=642
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=718
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=792
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=861
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=61 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=2 step=51 target=0 frames=287 seconds=2.001592 fps=143.386 status=0
+DRM_TEST_ATOMIC calls=1178 mean_us=62.5 p50_us=23 p95_us=168 max_us=10298
+DRM_TEST_PACING batches=1162 max_batch=3 gap_p50_us=6930 gap_p95_us=14415 gap_p99_us=19199 gap_max_us=33505 record_mean_us=392.6 submit_mean_us=222.3 present_mean_us=124.4 completion_mean_us=19533.8
+DRM_TEST_RESULT round=2 frames=1175 seconds=8.440122 fps=139.216 drawn=1178 loops=1306 max_draw_us=33103 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=3 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=5 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=341 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=44
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=122
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=197
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=270
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=344
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=412
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=489
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=570
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=639
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=713
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=791
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=861
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=76 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=3 step=51 target=0 frames=286 seconds=2.004435 fps=142.684 status=0
+DRM_TEST_ATOMIC calls=1175 mean_us=54.3 p50_us=23 p95_us=157 max_us=3818
+DRM_TEST_PACING batches=1161 max_batch=2 gap_p50_us=6974 gap_p95_us=14434 gap_p99_us=19100 gap_max_us=31065 record_mean_us=395.6 submit_mean_us=213.5 present_mean_us=162.9 completion_mean_us=19669.3
+DRM_TEST_RESULT round=3 frames=1172 seconds=8.494710 fps=137.968 drawn=1175 loops=1299 max_draw_us=30837 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=4 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=341 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=39
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=118
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=193
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=266
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=340
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=413
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=485
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=562
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=633
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=710
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=785
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=858
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=62 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=4 step=51 target=0 frames=287 seconds=2.003598 fps=143.242 status=0
+DRM_TEST_ATOMIC calls=1180 mean_us=50.0 p50_us=23 p95_us=145 max_us=5866
+DRM_TEST_PACING batches=1169 max_batch=2 gap_p50_us=6964 gap_p95_us=14024 gap_p99_us=17046 gap_max_us=31175 record_mean_us=371.7 submit_mean_us=242.0 present_mean_us=137.1 completion_mean_us=19593.7
+DRM_TEST_RESULT round=4 frames=1177 seconds=8.460905 fps=139.110 drawn=1181 loops=1307 max_draw_us=27924 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=5 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=38
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=117
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=185
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=261
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=332
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=403
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=483
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=556
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=628
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=704
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=785
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=860
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=55 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=5 step=51 target=0 frames=288 seconds=2.004305 fps=143.691 status=0
+DRM_TEST_ATOMIC calls=1173 mean_us=61.7 p50_us=22 p95_us=185 max_us=5232
+DRM_TEST_PACING batches=1157 max_batch=3 gap_p50_us=6967 gap_p95_us=14495 gap_p99_us=20005 gap_max_us=28005 record_mean_us=376.6 submit_mean_us=242.5 present_mean_us=123.4 completion_mean_us=19642.2
+DRM_TEST_RESULT round=5 frames=1170 seconds=8.445355 fps=138.538 drawn=1173 loops=1312 max_draw_us=24558 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=4 status=0
+DRM_SUITE_CASE_BEGIN case=5 name=startup
+DRM_TEST_BEGIN mode=rotate pid=5261 seconds=3 rounds=2
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=3 width=1080 height=2376
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=0 frames=425 seconds=3.002815 fps=141.534 status=0
+DRM_TEST_ATOMIC calls=428 mean_us=59.6 p50_us=32 p95_us=127 max_us=5258
+DRM_TEST_PACING batches=425 max_batch=1 gap_p50_us=6979 gap_p95_us=12228 gap_p99_us=14887 gap_max_us=16703 record_mean_us=275.1 submit_mean_us=237.3 present_mean_us=95.1 completion_mean_us=19765.6
+DRM_TEST_RESULT round=0 frames=425 seconds=3.006441 fps=141.363 drawn=428 loops=460 max_draw_us=16703 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=2 width=1080 height=2376
+DRM_TEST_MODE elapsed_ms=2 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=0 frames=430 seconds=3.004371 fps=143.125 status=0
+DRM_TEST_ATOMIC calls=433 mean_us=61.9 p50_us=31 p95_us=134 max_us=6582
+DRM_TEST_PACING batches=429 max_batch=2 gap_p50_us=6963 gap_p95_us=8227 gap_p99_us=13416 gap_max_us=21166 record_mean_us=263.5 submit_mean_us=245.2 present_mean_us=84.2 completion_mean_us=19607.4
+DRM_TEST_RESULT round=1 frames=430 seconds=3.007164 fps=142.992 drawn=433 loops=449 max_draw_us=21165 status=0 detach=0
+DRM_TEST_BEGIN mode=rotate pid=5261 seconds=3 rounds=2
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=4 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=14
+DRM_TEST_ROTATION_SEEN step=0 target=1 latency_ms=115 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=1 frames=427 seconds=3.004096 fps=142.139 status=0
+DRM_TEST_ATOMIC calls=444 mean_us=55.0 p50_us=27 p95_us=90 max_us=5935
+DRM_TEST_PACING batches=439 max_batch=2 gap_p50_us=6974 gap_p95_us=10423 gap_p99_us=14789 gap_max_us=20901 record_mean_us=296.6 submit_mean_us=223.4 present_mean_us=85.7 completion_mean_us=19687.2
+DRM_TEST_RESULT round=0 frames=441 seconds=3.119617 fps=141.364 drawn=444 loops=468 max_draw_us=20609 status=0 detach=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=1 latency_ms=3 width=2376 height=1080
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=1 frames=431 seconds=3.004707 fps=143.442 status=0
+DRM_TEST_ATOMIC calls=434 mean_us=48.0 p50_us=34 p95_us=128 max_us=470
+DRM_TEST_PACING batches=431 max_batch=1 gap_p50_us=6953 gap_p95_us=8325 gap_p99_us=13778 gap_max_us=15302 record_mean_us=287.5 submit_mean_us=235.9 present_mean_us=91.5 completion_mean_us=19604.1
+DRM_TEST_RESULT round=1 frames=431 seconds=3.007870 fps=143.291 drawn=434 loops=451 max_draw_us=14333 status=0 detach=0
+DRM_TEST_BEGIN mode=rotate pid=5261 seconds=3 rounds=2
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=8 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=6
+DRM_TEST_ROTATION_SEEN step=0 target=2 latency_ms=69 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=2 frames=427 seconds=3.001439 fps=142.265 status=0
+DRM_TEST_ATOMIC calls=436 mean_us=64.1 p50_us=30 p95_us=133 max_us=9031
+DRM_TEST_PACING batches=432 max_batch=2 gap_p50_us=6961 gap_p95_us=11955 gap_p99_us=14500 gap_max_us=16627 record_mean_us=309.1 submit_mean_us=228.0 present_mean_us=115.4 completion_mean_us=19724.8
+DRM_TEST_RESULT round=0 frames=433 seconds=3.071537 fps=140.972 drawn=436 loops=468 max_draw_us=16625 status=0 detach=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=2 latency_ms=2 width=1080 height=2376
+DRM_TEST_MODE elapsed_ms=2 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=2 frames=425 seconds=3.007308 fps=141.322 status=0
+DRM_TEST_ATOMIC calls=428 mean_us=57.9 p50_us=29 p95_us=115 max_us=5905
+DRM_TEST_PACING batches=422 max_batch=2 gap_p50_us=6923 gap_p95_us=11758 gap_p99_us=15277 gap_max_us=22569 record_mean_us=281.2 submit_mean_us=238.1 present_mean_us=83.4 completion_mean_us=19740.6
+DRM_TEST_RESULT round=1 frames=425 seconds=3.009633 fps=141.213 drawn=428 loops=459 max_draw_us=22568 status=0 detach=0
+DRM_TEST_BEGIN mode=rotate pid=5261 seconds=3 rounds=2
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=6 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=326 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=1326705152
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=1326705152
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=1326705152
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=8
+DRM_TEST_ROTATION_SEEN step=0 target=3 latency_ms=74 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=3 frames=431 seconds=3.002593 fps=143.543 status=0
+DRM_TEST_ATOMIC calls=442 mean_us=58.0 p50_us=27 p95_us=145 max_us=3531
+DRM_TEST_PACING batches=439 max_batch=1 gap_p50_us=6975 gap_p95_us=8596 gap_p99_us=13960 gap_max_us=15730 record_mean_us=310.6 submit_mean_us=224.3 present_mean_us=91.4 completion_mean_us=19662.2
+DRM_TEST_RESULT round=0 frames=439 seconds=3.077310 fps=142.657 drawn=442 loops=463 max_draw_us=15178 status=0 detach=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=3 latency_ms=3 width=2376 height=1080
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=332 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=3 frames=426 seconds=3.004176 fps=141.803 status=0
+DRM_TEST_ATOMIC calls=429 mean_us=56.8 p50_us=30 p95_us=121 max_us=6115
+DRM_TEST_PACING batches=425 max_batch=2 gap_p50_us=7002 gap_p95_us=8880 gap_p99_us=15260 gap_max_us=21261 record_mean_us=272.0 submit_mean_us=231.5 present_mean_us=88.5 completion_mean_us=19760.6
+DRM_TEST_RESULT round=1 frames=426 seconds=3.007664 fps=141.638 drawn=429 loops=451 max_draw_us=21260 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=5 status=0
+DRM_SUITE_CASE_BEGIN case=6 name=busy
+DRM_TEST_BEGIN mode=busy pid=5261 seconds=5 rounds=2
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=4 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_INJECTED_BUSY count=1 blocking_atomics=1
+DRM_TEST_ATOMIC calls=715 mean_us=48.0 p50_us=30 p95_us=115 max_us=4373
+DRM_TEST_PACING batches=709 max_batch=3 gap_p50_us=6966 gap_p95_us=9473 gap_p99_us=14355 gap_max_us=25845 record_mean_us=266.2 submit_mean_us=240.8 present_mean_us=100.4 completion_mean_us=19727.2
+DRM_TEST_RESULT round=0 frames=711 seconds=5.003766 fps=142.093 drawn=715 loops=754 max_draw_us=24140 status=0 detach=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=335 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2421263104
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_INJECTED_BUSY count=1 blocking_atomics=1
+DRM_TEST_ATOMIC calls=718 mean_us=61.3 p50_us=31 p95_us=152 max_us=8812
+DRM_TEST_PACING batches=714 max_batch=1 gap_p50_us=6963 gap_p95_us=8921 gap_p99_us=13770 gap_max_us=19887 record_mean_us=268.6 submit_mean_us=245.3 present_mean_us=77.8 completion_mean_us=19691.4
+DRM_TEST_RESULT round=1 frames=714 seconds=5.000296 fps=142.792 drawn=718 loops=752 max_draw_us=15213 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=6 status=0
+DRM_SUITE_CASE_BEGIN case=7 name=rotate-busy
+DRM_TEST_BEGIN mode=rotate-busy pid=5261 seconds=2 rounds=2
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=7 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=1326705152
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=1326705152
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=1326705152
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=4
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=72 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=0 frames=285 seconds=2.002730 fps=142.306 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=316
+DRM_TEST_ROTATION_SEEN step=1 target=1 latency_ms=194 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=1 target=1 frames=287 seconds=2.004299 fps=143.192 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=630
+DRM_TEST_ROTATION_SEEN step=2 target=2 latency_ms=195 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=2 target=2 frames=287 seconds=2.003820 fps=143.226 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=944
+DRM_TEST_ROTATION_SEEN step=3 target=3 latency_ms=188 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=3 target=3 frames=285 seconds=2.003365 fps=142.261 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=1257
+DRM_TEST_ROTATION_SEEN step=4 target=0 latency_ms=195 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=4 target=0 frames=287 seconds=2.002761 fps=143.302 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=1566
+DRM_TEST_ROTATION_SEEN step=5 target=2 latency_ms=153 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=5 target=2 frames=288 seconds=2.004434 fps=143.681 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=1877
+DRM_TEST_ROTATION_SEEN step=6 target=1 latency_ms=159 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=6 target=1 frames=287 seconds=2.004597 fps=143.171 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=2183
+DRM_TEST_ROTATION_SEEN step=7 target=3 latency_ms=146 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=7 target=3 frames=286 seconds=2.004030 fps=142.712 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=2502
+DRM_TEST_ROTATION_SEEN step=8 target=2 latency_ms=235 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=8 target=2 frames=288 seconds=2.003355 fps=143.759 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=2809
+DRM_TEST_ROTATION_SEEN step=9 target=0 latency_ms=161 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=9 target=0 frames=286 seconds=2.003835 fps=142.726 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=3118
+DRM_TEST_ROTATION_SEEN step=10 target=3 latency_ms=195 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=10 target=3 frames=289 seconds=2.003091 fps=144.277 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=3430
+DRM_TEST_ROTATION_SEEN step=11 target=1 latency_ms=160 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=11 target=1 frames=287 seconds=2.004350 fps=143.189 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=3738
+DRM_TEST_ROTATION_SEEN step=12 target=0 latency_ms=159 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=0 step=12 target=0 frames=284 seconds=2.005604 fps=141.603 status=0
+DRM_TEST_INJECTED_BUSY count=14 blocking_atomics=1
+DRM_TEST_ATOMIC calls=4039 mean_us=47.6 p50_us=25 p95_us=130 max_us=7509
+DRM_TEST_PACING batches=4012 max_batch=2 gap_p50_us=6963 gap_p95_us=10842 gap_p99_us=14554 gap_max_us=33310 record_mean_us=317.7 submit_mean_us=216.9 present_mean_us=87.2 completion_mean_us=19598.3
+DRM_TEST_RESULT round=0 frames=4022 seconds=28.269084 fps=142.276 drawn=4039 loops=4289 max_draw_us=32090 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=3 width=1080 height=2376
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=0 frames=285 seconds=2.005089 fps=142.138 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=311
+DRM_TEST_ROTATION_SEEN step=1 target=1 latency_ms=186 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=1 target=1 frames=289 seconds=2.004673 fps=144.163 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=621
+DRM_TEST_ROTATION_SEEN step=2 target=2 latency_ms=152 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=2 target=2 frames=288 seconds=2.003545 fps=143.745 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=936
+DRM_TEST_ROTATION_SEEN step=3 target=3 latency_ms=188 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=3 target=3 frames=288 seconds=2.004279 fps=143.693 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=1251
+DRM_TEST_ROTATION_SEEN step=4 target=0 latency_ms=187 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=4 target=0 frames=289 seconds=2.004336 fps=144.187 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=1566
+DRM_TEST_ROTATION_SEEN step=5 target=2 latency_ms=187 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=5 target=2 frames=289 seconds=2.003833 fps=144.224 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=1877
+DRM_TEST_ROTATION_SEEN step=6 target=1 latency_ms=187 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=6 target=1 frames=284 seconds=2.004922 fps=141.651 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=2184
+DRM_TEST_ROTATION_SEEN step=7 target=3 latency_ms=159 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=7 target=3 frames=288 seconds=2.006676 fps=143.521 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2376 frames=2503
+DRM_TEST_ROTATION_SEEN step=8 target=2 latency_ms=227 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=8 target=2 frames=287 seconds=2.003298 fps=143.264 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=2817
+DRM_TEST_ROTATION_SEEN step=9 target=0 latency_ms=216 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=9 target=0 frames=286 seconds=2.003809 fps=142.728 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2376 height=1080 frames=3125
+DRM_TEST_ROTATION_SEEN step=10 target=3 latency_ms=159 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=10 target=3 frames=287 seconds=2.003142 fps=143.275 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2376 height=1080 frames=3428
+DRM_TEST_ROTATION_SEEN step=11 target=1 latency_ms=140 width=2376 height=1080
+DRM_TEST_ROTATION_RESULT round=1 step=11 target=1 frames=286 seconds=2.003726 fps=142.734 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=3736
+DRM_TEST_ROTATION_SEEN step=12 target=0 latency_ms=160 width=1080 height=2376
+DRM_TEST_ROTATION_RESULT round=1 step=12 target=0 frames=288 seconds=2.004947 fps=143.645 status=0
+DRM_TEST_INJECTED_BUSY count=14 blocking_atomics=1
+DRM_TEST_ATOMIC calls=4041 mean_us=43.6 p50_us=26 p95_us=110 max_us=7762
+DRM_TEST_PACING batches=4013 max_batch=2 gap_p50_us=6947 gap_p95_us=9229 gap_p99_us=14510 gap_max_us=27690 record_mean_us=306.0 submit_mean_us=213.3 present_mean_us=76.8 completion_mean_us=19602.1
+DRM_TEST_RESULT round=1 frames=4024 seconds=28.215637 fps=142.616 drawn=4041 loops=4269 max_draw_us=23080 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=7 status=0
+DRM_SUITE_CASE_BEGIN case=8 name=lifecycle
+DRM_TEST_BEGIN mode=run pid=5261 seconds=5 rounds=12
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=718 mean_us=60.1 p50_us=32 p95_us=133 max_us=5713
+DRM_TEST_PACING batches=715 max_batch=1 gap_p50_us=6930 gap_p95_us=9030 gap_p99_us=13797 gap_max_us=17974 record_mean_us=249.0 submit_mean_us=254.1 present_mean_us=92.6 completion_mean_us=19703.3
+DRM_TEST_RESULT round=0 frames=715 seconds=5.006535 fps=142.813 drawn=718 loops=751 max_draw_us=17195 status=0 detach=0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=4 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=718 mean_us=59.6 p50_us=32 p95_us=137 max_us=5573
+DRM_TEST_PACING batches=713 max_batch=2 gap_p50_us=6944 gap_p95_us=8844 gap_p99_us=14097 gap_max_us=16708 record_mean_us=260.4 submit_mean_us=239.8 present_mean_us=110.8 completion_mean_us=19618.1
+DRM_TEST_RESULT round=1 frames=715 seconds=5.006689 fps=142.809 drawn=718 loops=754 max_draw_us=16707 status=0 detach=0
+DRM_TEST_INIT round=2 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=716 mean_us=58.9 p50_us=33 p95_us=129 max_us=5698
+DRM_TEST_PACING batches=712 max_batch=2 gap_p50_us=6939 gap_p95_us=8992 gap_p99_us=14090 gap_max_us=21957 record_mean_us=276.7 submit_mean_us=239.8 present_mean_us=106.3 completion_mean_us=19669.5
+DRM_TEST_RESULT round=2 frames=713 seconds=5.003920 fps=142.488 drawn=716 loops=753 max_draw_us=21956 status=0 detach=0
+DRM_TEST_INIT round=3 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=711 mean_us=56.6 p50_us=32 p95_us=134 max_us=5491
+DRM_TEST_PACING batches=707 max_batch=2 gap_p50_us=6951 gap_p95_us=11144 gap_p99_us=15176 gap_max_us=21242 record_mean_us=279.2 submit_mean_us=229.9 present_mean_us=127.1 completion_mean_us=19779.9
+DRM_TEST_RESULT round=3 frames=708 seconds=5.003794 fps=141.493 drawn=711 loops=757 max_draw_us=16665 status=0 detach=0
+DRM_TEST_INIT round=4 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=721 mean_us=62.2 p50_us=31 p95_us=140 max_us=6774
+DRM_TEST_PACING batches=717 max_batch=2 gap_p50_us=6969 gap_p95_us=8691 gap_p99_us=13446 gap_max_us=14542 record_mean_us=255.1 submit_mean_us=241.2 present_mean_us=87.4 completion_mean_us=19595.6
+DRM_TEST_RESULT round=4 frames=718 seconds=5.005951 fps=143.429 drawn=721 loops=753 max_draw_us=14411 status=0 detach=0
+DRM_TEST_INIT round=5 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=711 mean_us=55.3 p50_us=31 p95_us=120 max_us=6058
+DRM_TEST_PACING batches=708 max_batch=1 gap_p50_us=6951 gap_p95_us=12778 gap_p99_us=14672 gap_max_us=15753 record_mean_us=274.3 submit_mean_us=242.3 present_mean_us=115.0 completion_mean_us=19786.8
+DRM_TEST_RESULT round=5 frames=708 seconds=5.000457 fps=141.587 drawn=711 loops=757 max_draw_us=15289 status=0 detach=0
+DRM_TEST_INIT round=6 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=2 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=718 mean_us=61.9 p50_us=32 p95_us=155 max_us=6123
+DRM_TEST_PACING batches=715 max_batch=1 gap_p50_us=6973 gap_p95_us=9125 gap_p99_us=14381 gap_max_us=16764 record_mean_us=258.8 submit_mean_us=235.8 present_mean_us=81.1 completion_mean_us=19668.8
+DRM_TEST_RESULT round=6 frames=715 seconds=5.006809 fps=142.806 drawn=718 loops=755 max_draw_us=15825 status=0 detach=0
+DRM_TEST_INIT round=7 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=714 mean_us=51.7 p50_us=32 p95_us=124 max_us=2024
+DRM_TEST_PACING batches=707 max_batch=3 gap_p50_us=6982 gap_p95_us=9295 gap_p99_us=14830 gap_max_us=25482 record_mean_us=268.9 submit_mean_us=241.8 present_mean_us=77.1 completion_mean_us=19712.3
+DRM_TEST_RESULT round=7 frames=711 seconds=5.000432 fps=142.188 drawn=714 loops=756 max_draw_us=24021 status=0 detach=0
+DRM_TEST_INIT round=8 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=2 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=717 mean_us=61.9 p50_us=32 p95_us=143 max_us=5867
+DRM_TEST_PACING batches=711 max_batch=2 gap_p50_us=6983 gap_p95_us=9087 gap_p99_us=13928 gap_max_us=19846 record_mean_us=273.6 submit_mean_us=238.7 present_mean_us=98.5 completion_mean_us=19683.8
+DRM_TEST_RESULT round=8 frames=714 seconds=5.005992 fps=142.629 drawn=717 loops=750 max_draw_us=19709 status=0 detach=0
+DRM_TEST_INIT round=9 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=330 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=713 mean_us=62.9 p50_us=31 p95_us=129 max_us=7727
+DRM_TEST_PACING batches=710 max_batch=1 gap_p50_us=6971 gap_p95_us=8964 gap_p99_us=15017 gap_max_us=23956 record_mean_us=274.0 submit_mean_us=239.6 present_mean_us=108.7 completion_mean_us=19764.1
+DRM_TEST_RESULT round=9 frames=710 seconds=5.006723 fps=141.809 drawn=713 loops=748 max_draw_us=21450 status=0 detach=0
+DRM_TEST_INIT round=10 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=2 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=337 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=714 mean_us=60.6 p50_us=32 p95_us=122 max_us=8435
+DRM_TEST_PACING batches=710 max_batch=2 gap_p50_us=6933 gap_p95_us=9288 gap_p99_us=14301 gap_max_us=16065 record_mean_us=273.7 submit_mean_us=239.5 present_mean_us=106.6 completion_mean_us=19752.5
+DRM_TEST_RESULT round=10 frames=711 seconds=5.006462 fps=142.016 drawn=714 loops=750 max_draw_us=16065 status=0 detach=0
+DRM_TEST_INIT round=11 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2376 frames=0
+DRM_TEST_MODE elapsed_ms=3 id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980
+DRM_TEST_CRTC id=205 width=1264 height=2780 vrefresh=144 clock_khz=546980 htotal=1318 vtotal=2882
+DRM_TEST_PLANE id=97 fb=324 src_width=1080 src_height=2376 dst_width=1080 dst_height=2376
+DRM_TEST_PROPERTY object=205 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=205 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=205 name=input_fence_timeout value=10000
+DRM_TEST_PROPERTY object=205 name=output_fence value=18446744073709551615
+DRM_TEST_PROPERTY object=205 name=output_fence_offset value=0
+DRM_TEST_PROPERTY object=205 name=core_clk value=296827968
+DRM_TEST_PROPERTY object=205 name=core_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=core_ib value=0
+DRM_TEST_PROPERTY object=205 name=llcc_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=llcc_ib value=0
+DRM_TEST_PROPERTY object=205 name=dram_ab value=2950701568
+DRM_TEST_PROPERTY object=205 name=dram_ib value=0
+DRM_TEST_PROPERTY object=205 name=fence_error_handle_flag value=0
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE value=18446744073709551615
+DRM_TEST_PROPERTY object=69 name=RETIRE_FENCE_OFFSET value=1
+DRM_TEST_PROPERTY object=69 name=frame_trigger_mode value=2
+DRM_TEST_ATOMIC calls=718 mean_us=60.3 p50_us=33 p95_us=161 max_us=6759
+DRM_TEST_PACING batches=712 max_batch=2 gap_p50_us=6934 gap_p95_us=8641 gap_p99_us=14264 gap_max_us=20388 record_mean_us=254.3 submit_mean_us=235.3 present_mean_us=84.6 completion_mean_us=19695.3
+DRM_TEST_RESULT round=11 frames=715 seconds=5.005532 fps=142.842 drawn=718 loops=750 max_draw_us=19024 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=8 status=0
+DRM_TEST_RESTORED status=0 accelerometer=0 rotation=0 fixed=default
+DRM_SUITE_RESULT cases=8 failed=0 restore=0 status=0
+[DRM] 测试结束: status=0

@@ -22,9 +22,8 @@ namespace Io
         sync_file_info info{};
         if (ioctl(fence.get(), SYNC_IOC_FILE_INFO, &info) < 0) return -errno;
         if (!info.status) return -EINPROGRESS;
-        // 负状态也是终止完成；等待未结束或查询失败则不能据此回收帧。
         completed = true;
-        if (info.status < 0) return info.status;
+        if (info.status < 0) status = info.status;
         return status;
     }
-} // namespace Io
+}

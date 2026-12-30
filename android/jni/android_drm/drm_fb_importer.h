@@ -36,21 +36,19 @@ struct DrmFbIdHandle
     {
         if (!descriptor) return;
         if (id) DrmCall(descriptor->get(), DRM_IOCTL_MODE_RMFB, &id);
-        if (handle)
+        if (!handle) return;
+        // 自建 dumb buffer 与 PRIME 导入的 GEM handle 使用各自配对的释放接口。
+        if (dumb)
         {
-            // 自建 dumb buffer 与 PRIME 导入的 GEM handle 使用各自配对的释放接口。
-            if (dumb)
-            {
-                drm_mode_destroy_dumb released{};
-                released.handle = handle;
-                DrmCall(descriptor->get(), DRM_IOCTL_MODE_DESTROY_DUMB, &released);
-            }
-            else
-            {
-                drm_gem_close released{};
-                released.handle = handle;
-                DrmCall(descriptor->get(), DRM_IOCTL_GEM_CLOSE, &released);
-            }
+            drm_mode_destroy_dumb released{};
+            released.handle = handle;
+            DrmCall(descriptor->get(), DRM_IOCTL_MODE_DESTROY_DUMB, &released);
+        }
+        else
+        {
+            drm_gem_close released{};
+            released.handle = handle;
+            DrmCall(descriptor->get(), DRM_IOCTL_GEM_CLOSE, &released);
         }
     }
 };
@@ -119,6 +117,7 @@ public:
 
     int GetOrCreateFbId(int source, const DrmBufferInfo &info, std::shared_ptr<DrmFbIdHandle> &result)
     {
+        int status = 0;
         if (device_.GetFd() < 0 || source < 0 || !info.IsValid()) return -EINVAL;
         if (result) return -EALREADY;
         if (descriptor_ != device_.ShareFd())
@@ -133,16 +132,18 @@ public:
         if (created->dmaBuffer.get() < 0) return -errno;
         drm_prime_handle prime{};
         prime.fd = created->dmaBuffer.get();
-        int status = DrmCall(descriptor_->get(), DRM_IOCTL_PRIME_FD_TO_HANDLE, &prime);
+        status = DrmCall(descriptor_->get(), DRM_IOCTL_PRIME_FD_TO_HANDLE, &prime);
         if (status) return status;
         const auto found = cache_.find(prime.handle);
         if (found != cache_.end())
+        {
             if (auto existing = found->second.lock())
             {
                 if (existing->info != info) return -EINVAL;
                 result = std::move(existing);
-                return 0;
+                return status;
             }
+        }
         created->handle = prime.handle;
         drm_mode_fb_cmd2 registered{};
         registered.width = info.width;
@@ -155,11 +156,13 @@ public:
         if (status) return status;
         created->id = registered.fb_id;
         for (auto entry = cache_.begin(); entry != cache_.end();)
+        {
             if (entry->second.expired()) entry = cache_.erase(entry);
             else ++entry;
+        }
         cache_[prime.handle] = created;
         result = std::move(created);
-        return 0;
+        return status;
     }
 
     void Reset()

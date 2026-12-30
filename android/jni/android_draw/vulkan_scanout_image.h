@@ -9,6 +9,7 @@
 struct VulkanScanoutImage
 {
     VkDevice device = VK_NULL_HANDLE;
+
     VkImage image = VK_NULL_HANDLE;
     VkDeviceMemory image_memory = VK_NULL_HANDLE;
     // 导入路径用独立 buffer 扫描；image 只在 Vulkan 内部渲染和复制。
@@ -16,23 +17,18 @@ struct VulkanScanoutImage
     VkDeviceMemory scanout_memory = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
+
     VkSemaphore rendered_signal = VK_NULL_HANDLE;
     VkFence submitted = VK_NULL_HANDLE;
+    Io::Fd memory_fd;
+    Io::Fd ready;
+
     VkExtent2D extent{};
     VkSubresourceLayout layout{};
     uint64_t allocation_size = 0;
-    Io::Fd memory_fd;
-    Io::Fd ready;
     bool rendered = false;
-    VkResult(VKAPI_PTR *get_semaphore_fd)(VkDevice, const VkSemaphoreGetFdInfoKHR *, int *) = nullptr;
 
-    VulkanScanoutImage() = default;
-    VulkanScanoutImage(const VulkanScanoutImage &) = delete;
-    VulkanScanoutImage &operator=(const VulkanScanoutImage &) = delete;
-    ~VulkanScanoutImage()
-    {
-        Reset();
-    }
+    VkResult(VKAPI_PTR *get_semaphore_fd)(VkDevice, const VkSemaphoreGetFdInfoKHR *, int *) = nullptr;
 
     void Reset()
     {
@@ -63,6 +59,14 @@ struct VulkanScanoutImage
         allocation_size = 0;
         rendered = false;
         get_semaphore_fd = nullptr;
+    }
+
+    VulkanScanoutImage() = default;
+    VulkanScanoutImage(const VulkanScanoutImage &) = delete;
+    VulkanScanoutImage &operator=(const VulkanScanoutImage &) = delete;
+    ~VulkanScanoutImage()
+    {
+        Reset();
     }
 
     int AllocateMemory(VkPhysicalDevice physicalDevice, const VkMemoryRequirements &requirements, const void *next, VkDeviceMemory &memory)
@@ -141,8 +145,7 @@ struct VulkanScanoutImage
         exportedAllocation.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;
         exportedAllocation.pNext = &dedicated;
         exportedAllocation.handleTypes = handleType;
-        const void *allocationChain = &dedicated;
-        if (!scanout) allocationChain = &exportedAllocation;
+        const void *allocationChain = scanout ? static_cast<const void *>(&dedicated) : &exportedAllocation;
         status = AllocateMemory(physicalDevice, requirements, allocationChain, image_memory);
         if (status) return status;
         status = vkBindImageMemory(device, image, image_memory, 0);
@@ -321,13 +324,14 @@ struct VulkanScanoutImage
 
     int ExportReady()
     {
+        int status = 0;
         if (ready.get() >= 0) return -EBUSY;
         VkSemaphoreGetFdInfoKHR info{};
         info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR;
         info.semaphore = rendered_signal;
         info.handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
         int descriptor = -1;
-        const int status = get_semaphore_fd(device, &info, &descriptor);
+        status = get_semaphore_fd(device, &info, &descriptor);
         ready.reset(descriptor);
         return status;
     }
