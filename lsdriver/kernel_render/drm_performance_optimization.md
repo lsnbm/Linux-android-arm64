@@ -371,7 +371,7 @@ dmesg 出现 `drm_overlay: stage=ownership plane=97 owned=0 current_fb=0 current
 - 方向查询周期 250ms → 32ms；ESTALE 不再强制完整重配，先走轻量恢复。
 - `Configure()` 分级恢复：排空在途后，扫描尺寸未变、plane 仍归本会话且 `Query()`/`TEST_ONLY` 通过时，只丢弃待提交帧并保留 displayed 引用，不撤层、不重建。轻量恢复不调用 `sequence_.Detach()`。
 - plane 归属判定改为当前 fb 或最近接受的 fb 集合（`overlay_queue.recent[4]`）。
-- 系统换掉 plane 的 fb、撤层或改属性后，释放已失效的所属记录；队首帧的 `atomic_check` 因外部重配返回 EINVAL/ENOSPC 时按 ESTALE 处理，交回原生提交重新挂层，避免后续帧一直命中失效配置。
+- 系统换掉 plane 的 fb、撤层或改属性后只清除配置记录，保留 `recent`/`framebuffer` 引用；撤层以 plane 实际扫描的 fb 为准，配置已清但 plane 仍显示本会话帧时继续执行原生撤层。用户态 `Detach()` 收到 ESTALE 后再查一次 `GETPLANE`，plane 仍显示本会话帧时返回 `-EBUSY`，不释放扫描资源。队首帧的 `atomic_check` 因外部重配返回 EINVAL/ENOSPC 时按 ESTALE 处理，交回原生提交重新挂层，避免后续帧一直命中失效配置。
 - 补帧 work 迁到会话级 `WQ_HIGHPRI | WQ_UNBOUND` 队列，停止时销毁。
 - 非阻塞 `Complete` 改普通 lock；提交成功但无输出 fence 时回滚入队并报 `-EPROTO`。
 - 新增 `IsOwned()`、`PlaneOwnedLocked()` 与完成不匹配/序列拒绝诊断日志。
@@ -391,6 +391,15 @@ dmesg 出现 `drm_overlay: stage=ownership plane=97 owned=0 current_fb=0 current
 
 系统在 144/120Hz 间动态切换时，HWC 会撤下 LS 的 plane，旧实现会长期停留在 ESTALE（`current_fb=0`）。释放失效归属后可在下一帧重新挂层；上表为把刷新率上下限锁到 144Hz 后的套件结果，日志见 `arm64_tests/drm_overlay/last_device_test.log`。
 
-### 8.4 后续
+### 8.4 联发科结果（PGZ110，Android15 / Linux5.10，120Hz 面板）
 
-其他内核版本和联发科设备（Mali 复制路径、单事件槽）未复测。旋转换尺寸时仍有一次阻塞撤层，可改为先准备新资源，再以原生 NONBLOCK 提交切换 plane geometry。
+设备在刷新率切换时 HWC 会撤销或改配 plane，旧实现把“配置记录被清”当作“plane 不属于本会话”，拒绝原生撤层并提前释放仍在扫描的 framebuffer，触发 `ovl status error` / `frame underflow` / `DDP Error` 日志风暴，atomic 耗时涨到 6~12ms，帧率降到 24~27 FPS、旋转延迟 1.3~1.7s。
+
+修复后实测：
+- `run 2 1`：约 59~60 FPS。
+- `rotate-busy 1 1 01`：约 59~60 FPS，旋转两步 60.5~60.9 FPS，旋转生效延迟 69ms / 434ms，`DRM_TEST_INJECTED_BUSY count=3 blocking_atomics=1`。
+- `DDP Error / ovl status error / frame underflow / EINVAL / ESTALE` 均为 0。
+
+### 8.5 后续
+
+其他内核版本和联发科设备（Mali 复制路径、单事件槽）未跑完整套件。联发科设备上撤层返回后约 24ms 仍有 `mtk_iommu LARB0_PORT9 fault` 与 `emimpu_violation_irq`：显示硬件没有随撤层立即停止扫描旧帧，待后续处理。旋转换尺寸时仍有一次阻塞撤层，可改为先准备新资源，再以原生 NONBLOCK 提交切换 plane geometry。

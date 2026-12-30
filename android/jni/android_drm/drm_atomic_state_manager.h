@@ -255,7 +255,17 @@ public:
             return status;
         }
         status = CommitFrame(0, nullptr, -1);
-        if (status == -ESTALE) status = 0;
+        if (status == -ESTALE)
+        {
+            // 内核按当前 plane 实际 fb 判定后可返回 ESTALE 表示已被系统接管；
+            // 必须再查一次 plane，仍显示本会话帧时不能当作已撤层释放扫描内存。
+            drm_mode_get_plane current{};
+            current.plane_id = pipeline_.plane.info.plane_id;
+            const int queried = DrmCall(pipeline_.GetFd(), DRM_IOCTL_MODE_GETPLANE, &current);
+            if (queried) return queried;
+            if (PlaneOwnedLocked(current.fb_id, current.crtc_id)) return -EBUSY;
+            status = 0;
+        }
         if (status) return status;
         pending_.Reset();
         return status;

@@ -1,0 +1,1225 @@
+[DRM] 自动执行全部 8 项测试，完成后恢复旋转设置并自动退出。
+DRM_TEST_SAVED accelerometer=1 rotation=0 fixed=default
+DRM_SUITE_CASE_BEGIN case=1 name=run
+DRM_TEST_BEGIN mode=run pid=29180 seconds=10 rounds=3
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=21 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=124 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=8847
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=126950
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=2
+DRM_TEST_MODE elapsed_ms=531 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=4706 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=4967 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ATOMIC calls=609 mean_us=483.5 p50_us=339 p95_us=1012 max_us=16347
+DRM_TEST_PACING batches=608 max_batch=1 gap_p50_us=16642 gap_p95_us=19003 gap_p99_us=23211 gap_max_us=39773 record_mean_us=183.4 submit_mean_us=962.7 present_mean_us=521.7 completion_mean_us=15530.4
+DRM_TEST_RESULT round=0 frames=608 seconds=10.002755 fps=60.783 drawn=611 loops=1193 max_draw_us=35728 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_MODE elapsed_ms=11 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=146 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=8887
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=126993
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=275 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ATOMIC calls=606 mean_us=502.5 p50_us=400 p95_us=1220 max_us=8216
+DRM_TEST_PACING batches=605 max_batch=1 gap_p50_us=16686 gap_p95_us=18596 gap_p99_us=23604 gap_max_us=26483 record_mean_us=188.0 submit_mean_us=811.9 present_mean_us=539.3 completion_mean_us=15777.9
+DRM_TEST_RESULT round=1 frames=605 seconds=10.003552 fps=60.479 drawn=607 loops=1195 max_draw_us=18135 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=2 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_MODE elapsed_ms=8 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644 htotal=1253 vtotal=4970
+DRM_TEST_PLANE id=51 fb=142 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=0
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127018
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=3885 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=4147 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ATOMIC calls=606 mean_us=516.9 p50_us=381 p95_us=993 max_us=12039
+DRM_TEST_PACING batches=605 max_batch=1 gap_p50_us=16669 gap_p95_us=18565 gap_p99_us=21537 gap_max_us=26903 record_mean_us=156.9 submit_mean_us=729.3 present_mean_us=555.3 completion_mean_us=15890.1
+DRM_TEST_RESULT round=2 frames=605 seconds=10.006171 fps=60.463 drawn=607 loops=1196 max_draw_us=17321 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=1 status=0
+DRM_SUITE_CASE_BEGIN case=2 name=rotate-four
+DRM_TEST_BEGIN mode=rotate pid=29180 seconds=2 rounds=1
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=8 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=8 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644 htotal=1253 vtotal=4970
+DRM_TEST_PLANE id=51 fb=146 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=0
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127039
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=0 frames=122 seconds=2.008195 fps=60.751 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=228
+DRM_TEST_ROTATION_SEEN step=1 target=1 latency_ms=1753 width=2412 height=1080
+DRM_TEST_MODE elapsed_ms=5155 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=5415 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=5669 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATION_RESULT round=0 step=1 target=1 frames=121 seconds=2.000939 fps=60.472 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=5928 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=444
+DRM_TEST_ROTATION_SEEN step=2 target=2 latency_ms=1565 width=1080 height=2412
+DRM_TEST_ROTATION_RESULT round=0 step=2 target=2 frames=121 seconds=2.008110 fps=60.256 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=649
+DRM_TEST_ROTATION_SEEN step=3 target=3 latency_ms=1370 width=2412 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=3 target=3 frames=120 seconds=2.001048 fps=59.969 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=876
+DRM_TEST_ROTATION_SEEN step=4 target=0 latency_ms=1783 width=1080 height=2412
+DRM_TEST_ROTATION_RESULT round=0 step=4 target=0 frames=121 seconds=2.000739 fps=60.478 status=0
+DRM_TEST_ATOMIC calls=998 mean_us=822.7 p50_us=789 p95_us=1559 max_us=11084
+DRM_TEST_PACING batches=997 max_batch=1 gap_p50_us=16735 gap_p95_us=19525 gap_p99_us=26812 gap_max_us=43344 record_mean_us=318.3 submit_mean_us=1160.4 present_mean_us=887.7 completion_mean_us=15646.7
+DRM_TEST_RESULT round=0 frames=997 seconds=16.501309 fps=60.419 drawn=1003 loops=1952 max_draw_us=40960 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=2 status=0
+DRM_SUITE_CASE_BEGIN case=3 name=rotate
+DRM_TEST_BEGIN mode=rotate pid=29180 seconds=2 rounds=3
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=12 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=12 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644 htotal=1253 vtotal=4970
+DRM_TEST_PLANE id=49 fb=125 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=0
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127070
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=1389 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=1642 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=0 frames=92 seconds=2.006953 fps=45.841 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=162
+DRM_TEST_ROTATION_SEEN step=1 target=1 latency_ms=1149 width=2412 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=1 target=1 frames=124 seconds=2.000506 fps=61.984 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=307
+DRM_TEST_ROTATION_SEEN step=2 target=2 latency_ms=568 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=6005 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=6271 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=0 step=2 target=2 frames=118 seconds=2.005388 fps=58.841 status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=8081 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=457
+DRM_TEST_ROTATION_SEEN step=3 target=3 latency_ms=559 width=2412 height=1080
+DRM_TEST_MODE elapsed_ms=8336 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=0 step=3 target=3 frames=114 seconds=2.007985 fps=56.773 status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_MODE elapsed_ms=10693 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=10952 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=607
+DRM_TEST_ROTATION_SEEN step=4 target=0 latency_ms=745 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=11465 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=11978 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=0 step=4 target=0 frames=124 seconds=2.003107 fps=61.904 status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=798
+DRM_TEST_ROTATION_SEEN step=5 target=2 latency_ms=1088 width=1080 height=2412
+DRM_TEST_ROTATION_RESULT round=0 step=5 target=2 frames=123 seconds=2.003823 fps=61.383 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_MODE elapsed_ms=17183 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=17445 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=19092 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATION_FAIL step=6 target=1 actual=2
+DRM_TEST_ATOMIC calls=1045 mean_us=1297.8 p50_us=540 p95_us=2615 max_us=46358
+DRM_TEST_PACING batches=1044 max_batch=1 gap_p50_us=16701 gap_p95_us=23712 gap_p99_us=49606 gap_max_us=1047533 record_mean_us=294.2 submit_mean_us=924.5 present_mean_us=1365.8 completion_mean_us=17605.6
+DRM_TEST_RESULT round=0 frames=1044 seconds=19.213265 fps=54.337 drawn=1051 loops=2120 max_draw_us=1039309 status=-110 detach=0
+DRM_SUITE_CASE_RESULT case=3 status=-110
+DRM_SUITE_CASE_BEGIN case=4 name=rotate-fast
+DRM_TEST_BEGIN mode=rotate-fast pid=29180 seconds=2 rounds=6
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=7 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=49 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9051
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127206
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=512 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=76
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=1798 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=114
+DRM_TEST_MODE elapsed_ms=2057 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=162
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=247
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=5439 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=5694 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=389
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=7248 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=7519 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=446
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=496
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=633
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=693
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=715
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_MODE elapsed_ms=12986 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=756
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=696 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=13247 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=14538 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=14804 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=0 step=51 target=0 frames=114 seconds=2.004132 fps=56.882 status=0
+DRM_TEST_ATOMIC calls=871 mean_us=1337.4 p50_us=454 p95_us=6441 max_us=36973
+DRM_TEST_PACING batches=870 max_batch=1 gap_p50_us=16730 gap_p95_us=29555 gap_p99_us=44252 gap_max_us=65494 record_mean_us=284.9 submit_mean_us=874.2 present_mean_us=1438.7 completion_mean_us=16221.8
+DRM_TEST_RESULT round=0 frames=870 seconds=15.129172 fps=57.505 drawn=883 loops=1818 max_draw_us=46944 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_MODE elapsed_ms=28 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=132 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9135
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127330
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_MODE elapsed_ms=285 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=32
+DRM_TEST_MODE elapsed_ms=571 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=831 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=134
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_MODE elapsed_ms=3433 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=208
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=3694 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=4480 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=272
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=4744 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=331
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=390
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=549
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=617
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=10742 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=11001 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=823
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=889
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=955
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=1384 width=1080 height=2412
+DRM_TEST_ROTATION_RESULT round=1 step=51 target=0 frames=122 seconds=2.006943 fps=60.789 status=0
+DRM_TEST_ATOMIC calls=1078 mean_us=775.8 p50_us=560 p95_us=1908 max_us=20335
+DRM_TEST_PACING batches=1077 max_batch=1 gap_p50_us=16654 gap_p95_us=20017 gap_p99_us=33362 gap_max_us=51732 record_mean_us=297.7 submit_mean_us=1037.9 present_mean_us=850.2 completion_mean_us=15387.0
+DRM_TEST_RESULT round=1 frames=1077 seconds=17.768116 fps=60.614 drawn=1090 loops=2108 max_draw_us=47489 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=2 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_MODE elapsed_ms=18 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=128 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9186
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127407
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_MODE elapsed_ms=283 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=34
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=99
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=234
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=309
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_MODE elapsed_ms=6300 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=384
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=6560 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=9160 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=9411 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=602
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=701
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=784
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=845
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=912
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=1079
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=2966 width=1080 height=2412
+DRM_TEST_ROTATION_RESULT round=2 step=51 target=0 frames=122 seconds=2.006648 fps=60.798 status=0
+DRM_TEST_ATOMIC calls=1202 mean_us=786.8 p50_us=592 p95_us=1833 max_us=50277
+DRM_TEST_PACING batches=1201 max_batch=1 gap_p50_us=16708 gap_p95_us=19075 gap_p99_us=25551 gap_max_us=485590 record_mean_us=310.9 submit_mean_us=1003.9 present_mean_us=879.0 completion_mean_us=15859.3
+DRM_TEST_RESULT round=2 frames=1201 seconds=20.266430 fps=59.261 drawn=1214 loops=2359 max_draw_us=477342 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=3 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_MODE elapsed_ms=11 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=49 fb=145 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9239
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127490
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_MODE elapsed_ms=268 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=120
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_MODE elapsed_ms=2392 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=2644 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=188
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=279
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=335
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=485
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=551
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=10215 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_MODE elapsed_ms=10476 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=627
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=822
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=893
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=921
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=64 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=15994 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=16256 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=3 step=51 target=0 frames=122 seconds=2.001592 fps=60.951 status=0
+DRM_TEST_ATOMIC calls=1044 mean_us=1240.5 p50_us=616 p95_us=3525 max_us=36072
+DRM_TEST_PACING batches=1043 max_batch=1 gap_p50_us=16682 gap_p95_us=24671 gap_p99_us=42606 gap_max_us=94105 record_mean_us=282.6 submit_mean_us=1036.0 present_mean_us=1338.9 completion_mean_us=15982.3
+DRM_TEST_RESULT round=3 frames=1043 seconds=17.873478 fps=58.355 drawn=1055 loops=2115 max_draw_us=94103 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=4 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_MODE elapsed_ms=9 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644 htotal=1253 vtotal=4970
+DRM_TEST_PLANE id=49 fb=142 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=0
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127578
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=37
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=100
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_MODE elapsed_ms=2356 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=2612 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=175
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=275
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=349
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=9012 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=9279 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=627
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=10834 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=11091 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=709
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_MODE elapsed_ms=12904 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=773
+DRM_TEST_MODE elapsed_ms=13161 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=15247 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=15510 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=16287 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=974
+DRM_TEST_MODE elapsed_ms=16547 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=1056
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=1128
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=1524 width=1080 height=2412
+DRM_TEST_ROTATION_RESULT round=4 step=51 target=0 frames=121 seconds=2.005731 fps=60.327 status=0
+DRM_TEST_ATOMIC calls=1250 mean_us=637.7 p50_us=480 p95_us=1468 max_us=10391
+DRM_TEST_PACING batches=1249 max_batch=1 gap_p50_us=16651 gap_p95_us=19328 gap_p99_us=27630 gap_max_us=494036 record_mean_us=270.6 submit_mean_us=935.2 present_mean_us=698.9 completion_mean_us=16272.6
+DRM_TEST_RESULT round=4 frames=1249 seconds=20.998176 fps=59.481 drawn=1262 loops=2487 max_draw_us=484744 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=5 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_MODE elapsed_ms=8 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=127 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9355
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127668
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_MODE elapsed_ms=267 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=33
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=1293 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=1550 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=169
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=231
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=312
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=423
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=492
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_MODE elapsed_ms=8568 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=8829 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=561
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_MODE elapsed_ms=10131 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=10393 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=656
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_MODE elapsed_ms=11179 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=11440 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=713
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=777
+DRM_TEST_MODE elapsed_ms=14030 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=14292 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=938
+DRM_TEST_ROTATION_SEEN step=51 target=0 latency_ms=2867 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=17154 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=17416 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=5 step=51 target=0 frames=124 seconds=2.008888 fps=61.726 status=0
+DRM_TEST_ATOMIC calls=1063 mean_us=706.4 p50_us=462 p95_us=1960 max_us=13216
+DRM_TEST_PACING batches=1062 max_batch=1 gap_p50_us=16650 gap_p95_us=19396 gap_p99_us=25857 gap_max_us=65528 record_mean_us=256.2 submit_mean_us=945.4 present_mean_us=819.2 completion_mean_us=15401.7
+DRM_TEST_RESULT round=5 frames=1062 seconds=17.419602 fps=60.966 drawn=1075 loops=2084 max_draw_us=56838 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=4 status=0
+DRM_SUITE_CASE_BEGIN case=5 name=startup
+DRM_TEST_BEGIN mode=rotate pid=29180 seconds=3 rounds=2
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=11 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=11 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=49 fb=127 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9405
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127744
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=265 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=1035 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=1291 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=0 frames=188 seconds=3.003046 fps=62.603 status=0
+DRM_TEST_ATOMIC calls=189 mean_us=538.5 p50_us=434 p95_us=1409 max_us=2875
+DRM_TEST_PACING batches=188 max_batch=1 gap_p50_us=16586 gap_p95_us=19673 gap_p99_us=22353 gap_max_us=22361 record_mean_us=305.3 submit_mean_us=753.9 present_mean_us=638.4 completion_mean_us=15137.1
+DRM_TEST_RESULT round=0 frames=188 seconds=3.014306 fps=62.369 drawn=190 loops=364 max_draw_us=16096 status=0 detach=0
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=7 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=7 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644 htotal=1253 vtotal=4970
+DRM_TEST_PLANE id=49 fb=143 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=0
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127765
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=265 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=522 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=0 frames=185 seconds=3.006809 fps=61.527 status=0
+DRM_TEST_ATOMIC calls=186 mean_us=660.8 p50_us=436 p95_us=2734 max_us=6955
+DRM_TEST_PACING batches=185 max_batch=1 gap_p50_us=16694 gap_p95_us=18929 gap_p99_us=24261 gap_max_us=24500 record_mean_us=268.2 submit_mean_us=707.5 present_mean_us=714.3 completion_mean_us=15354.9
+DRM_TEST_RESULT round=1 frames=185 seconds=3.014428 fps=61.372 drawn=187 loops=355 max_draw_us=19520 status=0 detach=0
+DRM_TEST_BEGIN mode=rotate pid=29180 seconds=3 rounds=2
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=0
+DRM_TEST_MODE elapsed_ms=7 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644 htotal=1253 vtotal=4970
+DRM_TEST_PLANE id=49 fb=141 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=0
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127780
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=36
+DRM_TEST_ROTATION_SEEN step=0 target=1 latency_ms=589 width=2412 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=1 frames=175 seconds=3.005126 fps=58.234 status=0
+DRM_TEST_ATOMIC calls=212 mean_us=1089.9 p50_us=413 p95_us=6156 max_us=26664
+DRM_TEST_PACING batches=211 max_batch=1 gap_p50_us=16774 gap_p95_us=25022 gap_p99_us=35176 gap_max_us=51586 record_mean_us=330.7 submit_mean_us=705.0 present_mean_us=1132.1 completion_mean_us=16036.6
+DRM_TEST_RESULT round=0 frames=211 seconds=3.595007 fps=58.693 drawn=214 loops=437 max_draw_us=22516 status=0 detach=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=1 latency_ms=43 width=2412 height=1080
+DRM_TEST_MODE elapsed_ms=43 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=136 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9465
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127804
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=297 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=1 frames=187 seconds=3.003866 fps=62.253 status=0
+DRM_TEST_ATOMIC calls=188 mean_us=659.3 p50_us=441 p95_us=2108 max_us=8475
+DRM_TEST_PACING batches=187 max_batch=1 gap_p50_us=16527 gap_p95_us=20100 gap_p99_us=24106 gap_max_us=27517 record_mean_us=460.7 submit_mean_us=824.5 present_mean_us=715.7 completion_mean_us=15258.9
+DRM_TEST_RESULT round=1 frames=187 seconds=3.047062 fps=61.371 drawn=189 loops=369 max_draw_us=41459 status=0 detach=0
+DRM_TEST_BEGIN mode=rotate pid=29180 seconds=3 rounds=2
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=31 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=128 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9482
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127824
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=295 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=557 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=33
+DRM_TEST_ROTATION_SEEN step=0 target=2 latency_ms=581 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=813 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=2 frames=185 seconds=3.005531 fps=61.553 status=0
+DRM_TEST_ATOMIC calls=219 mean_us=628.1 p50_us=454 p95_us=2140 max_us=6838
+DRM_TEST_PACING batches=218 max_batch=1 gap_p50_us=16621 gap_p95_us=19034 gap_p99_us=23130 gap_max_us=36336 record_mean_us=356.9 submit_mean_us=762.1 present_mean_us=689.3 completion_mean_us=15836.8
+DRM_TEST_RESULT round=0 frames=218 seconds=3.586862 fps=60.777 drawn=221 loops=430 max_draw_us=36335 status=0 detach=0
+DRM_TEST_ROTATE target=2 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=2 latency_ms=8 width=1080 height=2412
+DRM_TEST_MODE elapsed_ms=8 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=125 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9485
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127839
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=265 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=2 frames=183 seconds=3.005005 fps=60.898 status=0
+DRM_TEST_ATOMIC calls=184 mean_us=741.8 p50_us=503 p95_us=2009 max_us=9391
+DRM_TEST_PACING batches=183 max_batch=1 gap_p50_us=16675 gap_p95_us=18941 gap_p99_us=23210 gap_max_us=25348 record_mean_us=390.8 submit_mean_us=1022.1 present_mean_us=801.1 completion_mean_us=15889.4
+DRM_TEST_RESULT round=1 frames=183 seconds=3.013954 fps=60.718 drawn=185 loops=363 max_draw_us=17154 status=0 detach=0
+DRM_TEST_BEGIN mode=rotate pid=29180 seconds=3 rounds=2
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=2 width=1080 height=2412 frames=0
+DRM_TEST_MODE elapsed_ms=7 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=142 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9496
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127851
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=265 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=35
+DRM_TEST_ROTATION_SEEN step=0 target=3 latency_ms=617 width=2412 height=1080
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=3 frames=184 seconds=3.008435 fps=61.161 status=0
+DRM_TEST_ATOMIC calls=220 mean_us=865.6 p50_us=670 p95_us=2780 max_us=7751
+DRM_TEST_PACING batches=219 max_batch=1 gap_p50_us=16711 gap_p95_us=20288 gap_p99_us=27562 gap_max_us=44871 record_mean_us=318.8 submit_mean_us=958.4 present_mean_us=942.4 completion_mean_us=15510.3
+DRM_TEST_RESULT round=0 frames=219 seconds=3.625611 fps=60.404 drawn=222 loops=429 max_draw_us=44870 status=0 detach=0
+DRM_TEST_ROTATE target=3 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=0
+DRM_TEST_ROTATION_SEEN step=0 target=3 latency_ms=12 width=2412 height=1080
+DRM_TEST_MODE elapsed_ms=12 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=123 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9511
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127870
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=270 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=785 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=1039 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=1565 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=1821 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_ROTATION_RESULT round=1 step=0 target=3 frames=185 seconds=3.000804 fps=61.650 status=0
+DRM_TEST_ATOMIC calls=186 mean_us=522.3 p50_us=279 p95_us=2587 max_us=4373
+DRM_TEST_PACING batches=185 max_batch=1 gap_p50_us=16716 gap_p95_us=18764 gap_p99_us=20503 gap_max_us=26623 record_mean_us=266.6 submit_mean_us=747.7 present_mean_us=609.8 completion_mean_us=15334.8
+DRM_TEST_RESULT round=1 frames=185 seconds=3.013261 fps=61.395 drawn=187 loops=369 max_draw_us=18154 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=5 status=0
+DRM_SUITE_CASE_BEGIN case=6 name=busy
+DRM_TEST_BEGIN mode=busy pid=29180 seconds=5 rounds=2
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=8 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=125 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9511
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127888
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=260 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=1042 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=1297 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_INJECTED_BUSY count=1 blocking_atomics=1
+DRM_TEST_ATOMIC calls=307 mean_us=534.3 p50_us=371 p95_us=1465 max_us=7828
+DRM_TEST_PACING batches=305 max_batch=1 gap_p50_us=16635 gap_p95_us=19427 gap_p99_us=22437 gap_max_us=25951 record_mean_us=221.7 submit_mean_us=735.5 present_mean_us=573.8 completion_mean_us=15456.4
+DRM_TEST_RESULT round=0 frames=305 seconds=5.005738 fps=60.930 drawn=308 loops=612 max_draw_us=16715 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=7 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=123 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9511
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127909
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=272 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=2888 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=3150 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_INJECTED_BUSY count=1 blocking_atomics=1
+DRM_TEST_ATOMIC calls=306 mean_us=592.2 p50_us=411 p95_us=1663 max_us=8223
+DRM_TEST_PACING batches=304 max_batch=1 gap_p50_us=16671 gap_p95_us=19290 gap_p99_us=24811 gap_max_us=27681 record_mean_us=199.1 submit_mean_us=718.6 present_mean_us=641.9 completion_mean_us=15655.8
+DRM_TEST_RESULT round=1 frames=304 seconds=5.006056 fps=60.726 drawn=307 loops=605 max_draw_us=19164 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=6 status=0
+DRM_SUITE_CASE_BEGIN case=7 name=rotate-busy
+DRM_TEST_BEGIN mode=rotate-busy pid=29180 seconds=2 rounds=2
+DRM_TEST_ROTATE target=0 command_status=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=3 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=10 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=125 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9511
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127925
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=273 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_GEOMETRY orientation=0 width=1080 height=2412 frames=28
+DRM_TEST_ROTATION_SEEN step=0 target=0 latency_ms=522 width=1080 height=2412
+DRM_TEST_ROTATION_RESULT round=0 step=0 target=0 frames=122 seconds=2.002171 fps=60.934 status=0
+DRM_TEST_ROTATE target=1 command_status=0
+DRM_TEST_ROTATION_FAIL step=1 target=1 actual=0
+DRM_TEST_INJECTED_BUSY count=3 blocking_atomics=1
+DRM_TEST_ATOMIC calls=337 mean_us=792.3 p50_us=598 p95_us=1747 max_us=8543
+DRM_TEST_PACING batches=333 max_batch=1 gap_p50_us=16647 gap_p95_us=18616 gap_p99_us=21022 gap_max_us=52646 record_mean_us=241.2 submit_mean_us=1003.5 present_mean_us=839.9 completion_mean_us=15711.2
+DRM_TEST_RESULT round=0 frames=333 seconds=5.531713 fps=60.198 drawn=339 loops=665 max_draw_us=43707 status=-110 detach=0
+DRM_SUITE_CASE_RESULT case=7 status=-110
+DRM_SUITE_CASE_BEGIN case=8 name=lifecycle
+DRM_TEST_BEGIN mode=run pid=29180 seconds=5 rounds=12
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=0 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=16 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=49 fb=124 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9537
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=127973
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=279 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=793 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_MODE elapsed_ms=1049 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=1565 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ATOMIC calls=183 mean_us=6251.0 p50_us=904 p95_us=31023 max_us=39116
+DRM_TEST_PACING batches=182 max_batch=1 gap_p50_us=21178 gap_p95_us=54873 gap_p99_us=62709 gap_max_us=64034 record_mean_us=335.6 submit_mean_us=777.5 present_mean_us=6691.7 completion_mean_us=25702.1
+DRM_TEST_RESULT round=0 frames=182 seconds=5.008279 fps=36.340 drawn=184 loops=500 max_draw_us=43083 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=1 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=16 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=128111
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ATOMIC calls=121 mean_us=12450.1 p50_us=6909 p95_us=39421 max_us=53896
+DRM_TEST_PACING batches=120 max_batch=1 gap_p50_us=41440 gap_p95_us=76329 gap_p99_us=81204 gap_max_us=88160 record_mean_us=542.1 submit_mean_us=1158.8 present_mean_us=13374.3 completion_mean_us=39128.6
+DRM_TEST_RESULT round=1 frames=120 seconds=5.002046 fps=23.990 drawn=122 loops=430 max_draw_us=50297 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=2 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=17 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=128276
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=1923 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=2192 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ATOMIC calls=128 mean_us=11410.6 p50_us=9952 p95_us=33261 max_us=42607
+DRM_TEST_PACING batches=127 max_batch=1 gap_p50_us=39035 gap_p95_us=58796 gap_p99_us=68524 gap_max_us=74745 record_mean_us=497.1 submit_mean_us=1018.3 present_mean_us=11956.6 completion_mean_us=36223.6
+DRM_TEST_RESULT round=2 frames=127 seconds=5.001190 fps=25.394 drawn=129 loops=436 max_draw_us=46393 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=3 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=11 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=128438
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ATOMIC calls=119 mean_us=11756.2 p50_us=7853 p95_us=39719 max_us=53225
+DRM_TEST_PACING batches=118 max_batch=1 gap_p50_us=41394 gap_p95_us=70158 gap_p99_us=87457 gap_max_us=99082 record_mean_us=608.0 submit_mean_us=1077.5 present_mean_us=12905.5 completion_mean_us=39667.6
+DRM_TEST_RESULT round=3 frames=118 seconds=5.010947 fps=23.548 drawn=120 loops=417 max_draw_us=77085 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=4 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=19 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=128601
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ATOMIC calls=122 mean_us=10234.9 p50_us=2335 p95_us=34393 max_us=55267
+DRM_TEST_PACING batches=121 max_batch=1 gap_p50_us=40895 gap_p95_us=67453 gap_p99_us=76885 gap_max_us=106634 record_mean_us=667.1 submit_mean_us=1307.2 present_mean_us=11137.8 completion_mean_us=38018.0
+DRM_TEST_RESULT round=4 frames=121 seconds=5.002858 fps=24.186 drawn=123 loops=409 max_draw_us=53543 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=5 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=23 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=128755
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ATOMIC calls=125 mean_us=10910.9 p50_us=3398 p95_us=36786 max_us=49584
+DRM_TEST_PACING batches=124 max_batch=1 gap_p50_us=41066 gap_p95_us=62031 gap_p99_us=73811 gap_max_us=76700 record_mean_us=772.1 submit_mean_us=947.2 present_mean_us=12071.8 completion_mean_us=37907.4
+DRM_TEST_RESULT round=5 frames=124 seconds=5.007346 fps=24.764 drawn=126 loops=432 max_draw_us=54496 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=6 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=10 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=128911
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ATOMIC calls=125 mean_us=10607.1 p50_us=3485 p95_us=36032 max_us=53142
+DRM_TEST_PACING batches=124 max_batch=1 gap_p50_us=38234 gap_p95_us=63451 gap_p99_us=72137 gap_max_us=117820 record_mean_us=524.7 submit_mean_us=860.5 present_mean_us=11541.7 completion_mean_us=37820.6
+DRM_TEST_RESULT round=6 frames=124 seconds=5.001842 fps=24.791 drawn=126 loops=427 max_draw_us=48372 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=7 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=26 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=129069
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ATOMIC calls=129 mean_us=10828.5 p50_us=6369 p95_us=33376 max_us=59696
+DRM_TEST_PACING batches=128 max_batch=1 gap_p50_us=38914 gap_p95_us=63749 gap_p99_us=79103 gap_max_us=81702 record_mean_us=603.3 submit_mean_us=1052.0 present_mean_us=11379.8 completion_mean_us=36096.7
+DRM_TEST_RESULT round=7 frames=128 seconds=5.000468 fps=25.598 drawn=130 loops=447 max_draw_us=51133 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=8 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=32 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=129231
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ATOMIC calls=124 mean_us=11429.2 p50_us=5434 p95_us=37549 max_us=53994
+DRM_TEST_PACING batches=123 max_batch=1 gap_p50_us=40532 gap_p95_us=64484 gap_p99_us=76856 gap_max_us=81801 record_mean_us=719.5 submit_mean_us=910.9 present_mean_us=12532.3 completion_mean_us=37137.5
+DRM_TEST_RESULT round=8 frames=123 seconds=5.017735 fps=24.513 drawn=125 loops=430 max_draw_us=61609 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=9 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=8 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=129391
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ATOMIC calls=122 mean_us=9860.5 p50_us=7517 p95_us=31991 max_us=46085
+DRM_TEST_PACING batches=121 max_batch=1 gap_p50_us=40376 gap_p95_us=64630 gap_p99_us=71956 gap_max_us=73701 record_mean_us=595.0 submit_mean_us=852.8 present_mean_us=10523.3 completion_mean_us=38431.1
+DRM_TEST_RESULT round=9 frames=121 seconds=5.015353 fps=24.126 drawn=123 loops=411 max_draw_us=56808 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=10 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=10 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=129543
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_ATOMIC calls=131 mean_us=9904.6 p50_us=5539 p95_us=36489 max_us=48450
+DRM_TEST_PACING batches=130 max_batch=1 gap_p50_us=37437 gap_p95_us=62373 gap_p99_us=84840 gap_max_us=95890 record_mean_us=449.6 submit_mean_us=907.7 present_mean_us=10399.2 completion_mean_us=35516.9
+DRM_TEST_RESULT round=10 frames=130 seconds=5.035772 fps=25.815 drawn=132 loops=450 max_draw_us=81424 status=0 detach=0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x1 status=-11 features=0x0 compatible_handles=0x0
+DRM_VK_EXTERNAL gpu="Mali-G610 MC6" format=44 tiling=1 handle_type=0x200 status=-11 features=0x0 compatible_handles=0x0
+DRM_TEST_INIT round=11 status=0
+DRM_TEST_GEOMETRY orientation=1 width=2412 height=1080 frames=0
+DRM_TEST_MODE elapsed_ms=15 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_CRTC id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494 htotal=1253 vtotal=3312
+DRM_TEST_PLANE id=51 fb=122 src_width=1080 src_height=2412 dst_width=1080 dst_height=2412
+DRM_TEST_PROPERTY object=71 name=ACTIVE value=1
+DRM_TEST_PROPERTY object=71 name=OUT_FENCE_PTR value=0
+DRM_TEST_PROPERTY object=71 name=LAYERING_IDX value=9551
+DRM_TEST_PROPERTY object=71 name=PRESENT_FENCE value=129698
+DRM_TEST_PROPERTY object=71 name=SF_PRESENT_FENCE value=0
+DRM_TEST_PROPERTY object=71 name=DOZE_ACTIVE value=0
+DRM_TEST_PROPERTY object=71 name=USER_SCEN value=0
+DRM_TEST_PROPERTY object=71 name=SKIP_CONFIG value=0
+DRM_TEST_MODE elapsed_ms=854 id=71 width=1080 height=2412 vrefresh=60 clock_khz=373644
+DRM_TEST_MODE elapsed_ms=1121 id=71 width=1080 height=2412 vrefresh=90 clock_khz=373494
+DRM_TEST_ATOMIC calls=127 mean_us=10452.1 p50_us=1777 p95_us=42330 max_us=60505
+DRM_TEST_PACING batches=126 max_batch=1 gap_p50_us=38443 gap_p95_us=66989 gap_p99_us=83205 gap_max_us=85859 record_mean_us=660.4 submit_mean_us=952.4 present_mean_us=11081.6 completion_mean_us=35989.9
+DRM_TEST_RESULT round=11 frames=126 seconds=5.000830 fps=25.196 drawn=128 loops=422 max_draw_us=72446 status=0 detach=0
+DRM_SUITE_CASE_RESULT case=8 status=0
+DRM_TEST_RESTORED status=0 accelerometer=1 rotation=0 fixed=default
+DRM_SUITE_RESULT cases=8 failed=2 restore=0 status=-110
+[DRM] 测试结束: status=-110

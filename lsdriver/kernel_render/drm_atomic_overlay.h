@@ -344,6 +344,29 @@ static bool overlay_plane_owned_locked(const struct overlay_configuration *confi
     return false;
 }
 
+// 判断 plane 当前是否仍显示本会话提交过的帧（调用方须持有 overlay_queue.lock）。
+// 配置记录可能因归属失效被提前清除，撤层与释放仍以 plane 实际扫描的 fb 为准。
+static bool overlay_plane_shows_ours_locked(struct drm_plane *plane)
+{
+    struct drm_framebuffer *fb = plane->state->fb;
+    if (!fb) return false;
+    if (fb == overlay_queue.framebuffer) return true;
+    for (uint32_t index = 0; index < ARRAY_SIZE(overlay_queue.recent); ++index)
+        if (overlay_queue.recent[index] == fb) return true;
+    return false;
+}
+
+// 只丢弃配置指针，保留 recent/current framebuffer 引用供撤层判定，避免提前释放扫描内存。
+static void overlay_clear_configuration(void)
+{
+    struct overlay_configuration *previous;
+    spin_lock(&overlay_queue.lock);
+    previous = overlay_queue.configuration;
+    overlay_queue.configuration = NULL;
+    spin_unlock(&overlay_queue.lock);
+    overlay_configuration_put(previous);
+}
+
 // 发布/替换当前配置与所属 framebuffer，并维护最近接受的 fb 集合。
 // 非空 fb 时旧 framebuffer 转入 recent 环形缓冲；NULL（撤层/停止）时清空 recent 与当前 fb。
 // 释放统一放到锁外执行。
@@ -521,8 +544,8 @@ retry:
     if (!status) status = overlay_apply_frame(state, frame);
     if (!status && !taken) taken = overlay_take_frame(frame);
     if (!status && taken) status = overlay_commit_frame(state, frame, true);
-    // 归属或 plane 属性已被系统改动：释放所属记录，下一帧回原生提交重新挂层。
-    if (status == -ESTALE) overlay_set_owned(NULL, NULL);
+    // 归属或 plane 属性已被系统改动：丢弃配置让下一帧回原生提交重新挂层，保留 fb 引用供撤层判定。
+    if (status == -ESTALE) overlay_clear_configuration();
     // atomic_check 也可能申请更多 modeset 锁；退避后必须重新取得并校验整份状态。
     if (status == -EDEADLK)
     {
@@ -578,13 +601,18 @@ static int overlay_coordinate_atomic(struct pt_regs *regs, bool nonblock)
                 spin_lock(&overlay_queue.lock);
                 const struct overlay_configuration *owned = overlay_queue.configuration;
                 bool attached = owned && owned->file == context->file && owned->plane == plane && overlay_plane_owned_locked(owned, plane);
+                bool ours = overlay_plane_shows_ours_locked(plane);
                 spin_unlock(&overlay_queue.lock);
-                if (!attached)
+                // 配置记录可能已被清理，但 plane 实际仍扫描本会话的帧时必须继续执行原生撤层，
+                // 否则用户态释放 framebuffer 后显示硬件会访问已释放内存。
+                if (!attached && !ours)
                 {
-                    overlay_set_owned(NULL, NULL);
+                    ls_log_always_tag("drm_overlay", "stage=detach_reject owned=%d plane=%u plane_fb=%u plane_crtc=%u owned_plane=%u owned_fb=%u expected_crtc=%u\n", owned != NULL, plane->base.id, plane->state->fb ? plane->state->fb->base.id : 0, plane->state->crtc ? plane->state->crtc->base.id : 0, owned ? owned->plane->base.id : 0, overlay_queue.framebuffer ? overlay_queue.framebuffer->base.id : 0, owned ? owned->crtc->base.id : 0);
+                    overlay_clear_configuration();
                     status = -ESTALE;
                     break;
                 }
+                if (!attached) ls_log_always_tag("drm_overlay", "stage=detach_force plane=%u plane_fb=%u owned=%d\n", plane->base.id, plane->state->fb ? plane->state->fb->base.id : 0, owned != NULL);
             }
             status = overlay_update_clock(state, plane);
             if (status || !plane_state->fb || !plane_state->crtc) break;
@@ -637,7 +665,8 @@ static int overlay_coordinate_atomic(struct pt_regs *regs, bool nonblock)
     if (!crtc_state || !crtc_state->active || crtc_state->mode_changed || crtc_state->active_changed || drm_atomic_get_new_plane_state(state, configuration->plane) || (crtc_state->event && !crtc_state->event->base.fence)) goto put;
     status = drm_modeset_lock(&state->dev->mode_config.connection_mutex, state->acquire_ctx);
     if (!status) status = overlay_apply_frame(state, frame);
-    if (status == -ESTALE) overlay_set_owned(NULL, NULL);
+    // 归属或属性已变：只丢弃配置记录，保留 framebuffer 引用供后续撤层判定。
+    if (status == -ESTALE) overlay_clear_configuration();
     if (status == -EDEADLK)
     {
         regs->regs[0] = status;
@@ -658,7 +687,8 @@ static int overlay_coordinate_atomic(struct pt_regs *regs, bool nonblock)
         goto put;
     }
     status = overlay_commit_frame(state, frame, nonblock);
-    if (status == -ESTALE) overlay_set_owned(NULL, NULL);
+    // 提交校验按归属失效处理后同样只清配置，fb 引用留给原生撤层释放。
+    if (status == -ESTALE) overlay_clear_configuration();
     if (status) overlay_finish_frame(frame, status);
     else overlay_delay_pending();
     regs->regs[0] = status;
@@ -823,6 +853,7 @@ native:
     list_del(&context->link);
     spin_unlock(&overlay_queue.lock);
     if (!status) overlay_set_owned(context->configuration, context->configuration ? context->configuration->layout : NULL);
+    if (request->flags == 0) ls_log_always_tag("drm_overlay", "stage=detach_native status=%d config=%d\n", status, context->configuration != NULL);
     overlay_configuration_put(context->configuration);
     return status;
 }
