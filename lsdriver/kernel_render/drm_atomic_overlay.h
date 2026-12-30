@@ -35,6 +35,16 @@ HWC（Hardware Composer）指硬件合成器及其厂商实现；
 提交仍取 connector 锁、复核归属并执行原生校验，输出 fence 只跟随真实完成。
 EDEADLK 清空 state 后重建；停止先摘入口、取消排队帧，再等待在途完成并释放引用。
 显示锁序、时钟投票和测试数据见同目录 drm_performance_optimization.md。
+
+可能有疑问：按理来说我kernel hook只为了给LS进程开放DRM权限，转发调用
+为何我内核处理代码要写这么多这么复杂,全部交给用户态处理不行吗?
+
+代码多的原因是: 内核还承担了 LS 与 HWC 的提交协调。
+    两者操作同一个 CRTC，开放权限解决了“LS 能提交”，
+    但提交之间仍会争用锁、等待前一帧完成，HWC 也可能重新配置 plane。
+为了改善这些问题，内核增加了合并提交、定时补帧、真实完成 fence 转发和显示时钟预算补偿。
+这些机制又需要队列、锁、引用计数以及退出时的排空清理，所以量和复杂度提升非常多
+
 */
 
 #include <linux/mutex.h>
@@ -57,6 +67,7 @@ EDEADLK 清空 state 后重建；停止先摘入口、取消排队帧，再等�
 #include <drm/drm_mode.h>
 #include <drm/drm_vblank.h>
 #include "../inline_hook_frame.h"
+#include "../klog/lsdriver_log.h"
 
 #define DRM_OVERLAY_COORDINATED 0x4c5344524d434f31ULL
 
@@ -115,7 +126,7 @@ struct overlay_completion_fence
 
 static struct
 {
-    struct mm_struct *mm; // 持有 LS 地址空间身份，不按进程名匹配。
+    struct mm_struct *mm; // 持有 LS 地址空间身份，mm匹配。
     struct pid *pid;      // 持有会话 TGID，退出清理时核对所属进程。
     int refs;             // 只保护本功能在途访问，不代替 DRM 对象引用。
 } overlay_current;
@@ -347,7 +358,11 @@ static int overlay_apply_frame(struct drm_atomic_state *state, struct overlay_fr
     spin_lock(&overlay_queue.lock);
     bool owned = overlay_queue.configuration == configuration && plane->state->fb == overlay_queue.framebuffer;
     spin_unlock(&overlay_queue.lock);
-    if (!owned || plane->state->crtc != configuration->crtc) return -ESTALE;
+    if (!owned || plane->state->crtc != configuration->crtc)
+    {
+        ls_log_always_tag("drm_overlay", "stage=ownership plane=%u owned=%u current_fb=%u current_crtc=%u expected_crtc=%u\n", plane->base.id, owned, plane->state->fb ? plane->state->fb->base.id : 0, plane->state->crtc ? plane->state->crtc->base.id : 0, configuration->crtc->base.id);
+        return -ESTALE;
+    }
     const struct overlay_request *request = &configuration->binding;
     for (uint32_t index = 2; index + 1 < request->count; ++index)
     {
@@ -359,10 +374,19 @@ static int overlay_apply_frame(struct drm_atomic_state *state, struct overlay_fr
             property = plane->base.properties->properties[property_index];
             break;
         }
-        if (!property || property->flags & DRM_MODE_PROP_BLOB) return -ESTALE;
-        uint64_t value;
+        // 空 BLOB 不持有对象引用，可按当前值校验；非空 BLOB 仍交回原生路径。
+        if (!property || ((property->flags & DRM_MODE_PROP_BLOB) && request->values[index]))
+        {
+            ls_log_always_tag("drm_overlay", "stage=property_binding plane=%u property=%u value=%llu\n", plane->base.id, request->properties[index], request->values[index]);
+            return -ESTALE;
+        }
+        uint64_t value = 0;
         status = overlay_drm_api.atomic_get_property(&plane->base, property, &value);
-        if (status || value != request->values[index]) return -ESTALE;
+        if (status || value != request->values[index])
+        {
+            ls_log_always_tag("drm_overlay", "stage=property_changed plane=%u property=%u name=%s expected=%llu actual=%llu status=%d\n", plane->base.id, property->base.id, property->name, request->values[index], value, status);
+            return -ESTALE;
+        }
     }
     drm_atomic_set_fb_for_plane(plane_state, frame->framebuffer);
     dma_fence_put(plane_state->fence);
@@ -378,7 +402,11 @@ static int overlay_commit_frame(struct drm_atomic_state *state, struct overlay_f
     status = overlay_update_clock(state, configuration->plane);
     if (status) return status;
     status = overlay_drm_api.atomic_check_only(state);
-    if (status) return status;
+    if (status)
+    {
+        if (status != -EDEADLK) ls_log_always_tag("drm_overlay", "stage=atomic_check plane=%u fb=%u status=%d\n", configuration->plane->base.id, frame->framebuffer->base.id, status);
+        return status;
+    }
     if (!crtc_state || !crtc_state->active || crtc_state->mode_changed || crtc_state->active_changed) return -ESTALE;
     overlay_update_period(&crtc_state->adjusted_mode);
     bool transferred = !crtc_state->event;
@@ -424,21 +452,21 @@ static void overlay_submit_pending(struct work_struct *work)
     drm_modeset_acquire_init(&context, 0);
     state->acquire_ctx = &context;
     state->allow_modeset = false;
+    bool taken = false;
 retry:
     status = drm_modeset_lock(&state->dev->mode_config.connection_mutex, &context);
-    if (!status && __atomic_load_n(&overlay_submit.inflight, __ATOMIC_ACQUIRE)) goto unlock;
+    if (!status && !taken && __atomic_load_n(&overlay_submit.inflight, __ATOMIC_ACQUIRE)) goto unlock;
     if (!status) status = overlay_apply_frame(state, frame);
+    if (!status && !taken) taken = overlay_take_frame(frame);
+    if (!status && taken) status = overlay_commit_frame(state, frame, true);
+    // atomic_check 也可能申请更多 modeset 锁；退避后必须重新取得并校验整份状态。
     if (status == -EDEADLK)
     {
         drm_atomic_state_clear(state);
         status = drm_modeset_backoff(&context);
         if (!status) goto retry;
     }
-    if (overlay_take_frame(frame))
-    {
-        if (!status) status = overlay_commit_frame(state, frame, true);
-        if (status) overlay_finish_frame(frame, status);
-    }
+    if (status && (taken || overlay_take_frame(frame))) overlay_finish_frame(frame, status);
 unlock:
     drm_atomic_state_put(state);
     drm_modeset_drop_locks(&context);
@@ -451,12 +479,20 @@ put:
 static int overlay_capture_request(struct overlay_request *snapshot, const struct drm_mode_atomic *request)
 {
     int status = 0;
-    uint32_t counts[3];
-    if (request->flags != DRM_MODE_ATOMIC_NONBLOCK || request->count_objs != 3 || request->reserved) return -EINVAL;
-    if (copy_from_user(snapshot->objects, (void __user *)request->objs_ptr, sizeof(snapshot->objects)) || copy_from_user(counts, (void __user *)request->count_props_ptr, sizeof(counts))) return -EFAULT;
-    if (counts[0] != 1 || counts[1] < 11 || counts[1] > ARRAY_SIZE(snapshot->properties) - 2 || counts[2] != 1) return -EINVAL;
-    snapshot->count = counts[1] + 2;
+    uint32_t counts[3] = {};
+    bool detach = !request->flags;
+    if ((!detach && request->flags != DRM_MODE_ATOMIC_NONBLOCK) || request->count_objs != (detach ? 2 : 3) || request->reserved) return -EINVAL;
+    if (copy_from_user(snapshot->objects, (void __user *)request->objs_ptr, request->count_objs * sizeof(uint32_t)) || copy_from_user(counts, (void __user *)request->count_props_ptr, request->count_objs * sizeof(uint32_t))) return -EFAULT;
+    if (counts[0] != 1) return -EINVAL;
+    if (detach)
+    {
+        if (counts[1] != 2) return -EINVAL;
+        snapshot->objects[2] = 0;
+    }
+    else if (counts[1] < 11 || counts[1] > ARRAY_SIZE(snapshot->properties) - 2 || counts[2] != 1) return -EINVAL;
+    snapshot->count = counts[1] + (detach ? 1 : 2);
     if (copy_from_user(snapshot->properties, (void __user *)request->props_ptr, snapshot->count * sizeof(uint32_t)) || copy_from_user(snapshot->values, (void __user *)request->prop_values_ptr, snapshot->count * sizeof(uint64_t))) return -EFAULT;
+    if (detach && (snapshot->values[1] || snapshot->values[2])) return -EINVAL;
     return status;
 }
 
@@ -578,6 +614,15 @@ static int overlay_prepare_native(struct drm_atomic_state *state, struct overlay
     {
         const struct overlay_request *request = &context->binding;
         if (plane->base.id != request->objects[1]) continue;
+        if (!context->atomic.flags)
+        {
+            if (plane_state->fb || plane_state->crtc) return -EINVAL;
+            spin_lock(&overlay_queue.lock);
+            const struct overlay_configuration *owned = overlay_queue.configuration;
+            bool attached = owned && owned->file == context->file && owned->plane == plane && plane->state->fb == overlay_queue.framebuffer && plane->state->crtc == owned->crtc;
+            spin_unlock(&overlay_queue.lock);
+            if (!attached) return -ESTALE;
+        }
         status = overlay_update_clock(state, plane);
         if (status || !plane_state->fb || !plane_state->crtc) return status;
         struct drm_mode_config *mode = &state->dev->mode_config;
@@ -619,7 +664,7 @@ static int overlay_coordinate_atomic(struct pt_regs *regs, bool nonblock)
         break;
     }
     spin_unlock(&overlay_queue.lock);
-    if (context && nonblock)
+    if (context)
     {
         status = overlay_prepare_native(state, context);
         if (!status) goto out;
@@ -691,7 +736,7 @@ static int overlay_handle_ioctl(struct drm_device *device, void *data, struct dr
     int status = 0;
     struct overlay_request_context *context = data;
     struct drm_mode_atomic *request = &context->atomic;
-    if (request->user_data != DRM_OVERLAY_COORDINATED || request->flags != DRM_MODE_ATOMIC_NONBLOCK)
+    if (request->user_data != DRM_OVERLAY_COORDINATED || (request->flags && request->flags != DRM_MODE_ATOMIC_NONBLOCK))
     {
         status = overlay_drm_api.mode_atomic_ioctl(device, request, client);
         if (status) return status;
@@ -700,8 +745,11 @@ static int overlay_handle_ioctl(struct drm_device *device, void *data, struct dr
     }
     status = overlay_capture_request(&context->binding, request);
     if (status) return status;
-    status = overlay_fast_ioctl(device, context, client);
-    if (status != 1) return status;
+    if (request->flags == DRM_MODE_ATOMIC_NONBLOCK)
+    {
+        status = overlay_fast_ioctl(device, context, client);
+        if (status != 1) return status;
+    }
     spin_lock(&overlay_queue.lock);
     list_add(&context->link, &overlay_queue.contexts);
     spin_unlock(&overlay_queue.lock);

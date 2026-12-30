@@ -51,13 +51,15 @@ class DrmDisplayPipeline
                     const auto *fence = properties.Find("OUT_FENCE_PTR");
                     if (!fence) return -EOPNOTSUPP;
                     out_fence_property = fence->info.prop_id;
+                    // 此属性组合标识联发科单 page-flip 事件槽，限制未完成提交以免事件被覆盖。
+                    single_pending_commit = properties.Find("PRESENT_FENCE") && properties.Find("LAYERING_IDX");
                     return 0;
                 }
         }
         return -ENODEV;
     }
 
-    int SelectPlane(uint32_t crtcIndex, uint32_t width, uint32_t height, uint32_t previous)
+    int SelectPlane(uint32_t crtcIndex, uint32_t width, uint32_t height, uint32_t previous, const std::vector<uint32_t> &excluded)
     {
         std::array<uint32_t, 256> identifiers{};
         drm_mode_get_plane_res resources{};
@@ -78,6 +80,7 @@ class DrmDisplayPipeline
             for (size_t offset = 0; offset < planes.size(); ++offset)
             {
                 auto &candidate = planes[(first + offset) % planes.size()];
+                if (std::find(excluded.begin(), excluded.end(), candidate.info.plane_id) != excluded.end()) continue;
                 if (!candidate.IsAvailable(crtcIndex, preferredType)) continue;
                 status = candidate.Configure(GetFd(), crtc.crtc_id, width, height);
                 if (status)
@@ -97,6 +100,7 @@ public:
     uint32_t connector = 0;
     uint32_t connector_crtc_property = 0;
     uint32_t out_fence_property = 0;
+    bool single_pending_commit = false;
     DrmPlane plane;
 
     explicit DrmDisplayPipeline(DrmDevice &owner) : device(owner)
@@ -107,7 +111,7 @@ public:
         return device.GetFd();
     }
 
-    int Configure(uint32_t &width, uint32_t &height)
+    int Configure(uint32_t &width, uint32_t &height, const std::vector<uint32_t> &excluded = {})
     {
         int status = 0;
         if (GetFd() < 0) return -ENODEV;
@@ -119,7 +123,7 @@ public:
         if (status) return status;
         width = std::min(width, static_cast<uint32_t>(crtc.mode.hdisplay));
         height = std::min(height, static_cast<uint32_t>(crtc.mode.vdisplay));
-        status = SelectPlane(crtcIndex, width, height, previous);
+        status = SelectPlane(crtcIndex, width, height, previous, excluded);
         return status;
     }
 
@@ -139,6 +143,7 @@ public:
     {
         crtc = {};
         connector = connector_crtc_property = out_fence_property = 0;
+        single_pending_commit = false;
         plane = {};
     }
 };

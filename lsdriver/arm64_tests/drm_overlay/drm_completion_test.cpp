@@ -6,9 +6,13 @@
 static struct
 {
     int commit_error = 0;
+    int interruptions = 0;
+    int commit_calls = 0;
     int ready = 1;
     int query_error = 0;
     int fence_status = 1;
+    uint32_t plane_framebuffer = 0;
+    int plane_query_error = 0;
 } fixture;
 
 extern "C" int __wrap_poll(pollfd *events, nfds_t count, int timeout)
@@ -24,6 +28,21 @@ extern "C" int __wrap_poll(pollfd *events, nfds_t count, int timeout)
 
 extern "C" int __wrap_ioctl(int descriptor, unsigned long request, ...)
 {
+    if (request == DRM_IOCTL_MODE_GETPLANE)
+    {
+        if (fixture.plane_query_error)
+        {
+            errno = fixture.plane_query_error;
+            return -1;
+        }
+        va_list arguments;
+        va_start(arguments, request);
+        auto *plane = va_arg(arguments, drm_mode_get_plane *);
+        va_end(arguments);
+        plane->crtc_id = 205;
+        plane->fb_id = fixture.plane_framebuffer;
+        return 0;
+    }
     if (descriptor < 0 || request != SYNC_IOC_FILE_INFO || fixture.query_error)
     {
         errno = fixture.query_error ? fixture.query_error : EINVAL;
@@ -40,13 +59,22 @@ extern "C" int __wrap_ioctl(int descriptor, unsigned long request, ...)
 static int TestCommit(int descriptor, drm_mode_atomic *request)
 {
     int status = 0;
+    ++fixture.commit_calls;
+    if (fixture.interruptions)
+    {
+        --fixture.interruptions;
+        errno = EINTR;
+        return -1;
+    }
     if (fixture.commit_error)
     {
         errno = fixture.commit_error;
         return -1;
     }
-    if (!(request->flags & DRM_MODE_ATOMIC_NONBLOCK)) return status;
     auto *values = reinterpret_cast<uint64_t *>(request->prop_values_ptr);
+    if (request->flags & DRM_MODE_ATOMIC_TEST_ONLY) return status;
+    fixture.plane_framebuffer = static_cast<uint32_t>(values[1]);
+    if (!(request->flags & DRM_MODE_ATOMIC_NONBLOCK)) return status;
     const auto *counts = reinterpret_cast<const uint32_t *>(request->count_props_ptr);
     auto *output = reinterpret_cast<int *>(values[counts[0] + counts[1]]);
     *output = open("/dev/null", O_RDONLY | O_CLOEXEC);
@@ -93,10 +121,13 @@ static int TestCompletion(int timeout, int failure)
     // ioctl 拒绝的帧不能入队，同一 framebuffer 随后仍可正常提交。
     fixture.commit_error = EINVAL;
     CHECK(atomic.ExecuteAtomicCommit(active) == -EINVAL);
+    CHECK(fixture.commit_calls == 1);
     CHECK(atomic.Complete(timeout, framebuffer, elapsed) == -ENODATA);
     CHECK(!atomic.Detach());
     fixture.commit_error = 0;
+    fixture.interruptions = 2;
     CHECK(!atomic.ExecuteAtomicCommit(active) && sequence.Submit(0, 4));
+    CHECK(fixture.commit_calls == 4 && !fixture.interruptions);
     CHECK(!atomic.Complete(timeout, framebuffer, elapsed) && framebuffer == 100);
     sequence.Complete(0, 4, true);
     CHECK(!atomic.ExecuteAtomicCommit(failed) && sequence.Submit(1, 4));
@@ -131,7 +162,10 @@ static int TestCompletion(int timeout, int failure)
     CHECK(active_reference.expired() && !next_reference.expired());
     CHECK(sequence.presented == 2 && sequence.displayed == 2 && !sequence.pending_count);
     CHECK(atomic.Complete(timeout, framebuffer, elapsed) == -ENODATA && !framebuffer);
+    const int before_detach = fixture.commit_calls;
+    fixture.interruptions = 1;
     CHECK(!atomic.Detach());
+    CHECK(fixture.commit_calls == before_detach + 2 && !fixture.interruptions);
     CHECK(next_reference.expired());
     return status;
 }
@@ -140,6 +174,36 @@ int main()
 {
     int status = 0;
     gDrmAtomicTestCommit = TestCommit;
+    for (int released : {0, 1})
+    {
+        fixture = {};
+        DrmDevice device;
+        DrmDisplayPipeline pipeline{device};
+        pipeline.connector = 69;
+        pipeline.connector_crtc_property = 11;
+        pipeline.out_fence_property = 13;
+        pipeline.crtc.crtc_id = 205;
+        pipeline.plane.info.plane_id = 132;
+        pipeline.plane.identifiers.resize(11);
+        pipeline.plane.values.resize(11);
+        DrmAtomicStateManager atomic{pipeline};
+        auto framebuffer = std::make_shared<DrmFbIdHandle>();
+        framebuffer->id = 100;
+        CHECK(!atomic.Test(framebuffer->id) && !fixture.plane_framebuffer);
+        uint32_t completed = 0;
+        int64_t elapsed = 0;
+        CHECK(atomic.Complete(0, completed, elapsed) == -ENODATA);
+        CHECK(!atomic.ExecuteAtomicCommit(framebuffer));
+        CHECK(!atomic.Complete(0, completed, elapsed));
+        const int beforeDetach = fixture.commit_calls;
+        fixture.plane_query_error = EIO;
+        CHECK(atomic.Detach() == -EIO && fixture.commit_calls == beforeDetach);
+        fixture.plane_query_error = 0;
+        fixture.plane_framebuffer = released ? 999 : 0;
+        CHECK(!atomic.Detach() && fixture.commit_calls == beforeDetach);
+        CHECK(fixture.plane_framebuffer == static_cast<uint32_t>(released ? 999 : 0));
+    }
+    std::puts("DRM_PLANE_OWNERSHIP_PASS cases=2 hardware=not_tested");
     for (int scalerVersion : {0, 1, 2})
     {
         fixture = {};

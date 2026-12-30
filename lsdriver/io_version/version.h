@@ -1,6 +1,6 @@
 #ifndef LSDRIVER_VERSION_H
 #define LSDRIVER_VERSION_H
 
-#define LSDRIVER_VERSION "3.10.2"
+#define LSDRIVER_VERSION "3.10.4"
 
 #endif

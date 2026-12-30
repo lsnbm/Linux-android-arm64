@@ -242,11 +242,12 @@ int main(int argc, char **argv)
         std::perror("后台化失败");
         return status;
     }
+    ConfigureProcessSurvivalPriority();
 
     if (mode == 8)
     {
         if (drmTestOptions.scenario) std::println(stdout, "[DRM] 自动测试: {}，秒数={}，轮数={}；完成后自动退出。", drmTestOptions.scenario->name, drmTestOptions.seconds, drmTestOptions.rounds);
-        else std::println(stdout, "[DRM] 自动执行全部九项测试（约 7 分钟），完成后恢复旋转设置并自动退出。");
+        else std::println(stdout, "[DRM] 自动执行全部 {} 项测试，完成后恢复旋转设置并自动退出。", std::size(DrmAutomation::Scenarios));
     }
 
     LS_LOGI_TAG_FMT("Main", "启动模式: {}", mode);

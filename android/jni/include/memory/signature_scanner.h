@@ -1,6 +1,6 @@
 #pragma once
-#include "common/containers/byte_pattern.h"
-#include "../base/memory_utils.h"
+#include "containers/byte_pattern.h"
+#include "../business_base/memory_utils.h"
 #include "io/owned_fd.h"
 #include "io/owned_file.h"
 #include <cinttypes>

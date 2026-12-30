@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -39,6 +40,8 @@ private:
     VkDevice device_ = VK_NULL_HANDLE;
     VkQueue queue_ = VK_NULL_HANDLE;
     uint32_t queue_family_ = VK_QUEUE_FAMILY_IGNORED;
+    VkExternalMemoryHandleTypeFlagBits memory_handle_type_ = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+    bool copy_scanout_ = false;
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
 
@@ -75,26 +78,53 @@ private:
         {
             if (frame.command) vkFreeCommandBuffers(device_, command_pool_, 1, &frame.command);
             frame.command = VK_NULL_HANDLE;
-            frame.framebuffer.reset();
             frame.target.Reset();
-            status = frame.target.Create(physical_device_, device_, render_pass_, extent.width, extent.height);
+            frame.framebuffer.reset();
+            if (copy_scanout_)
+            {
+                status = importer_.CreateDumb(extent.width, extent.height, frame.framebuffer);
+                if (status) return status;
+            }
+            status = frame.target.Create(physical_device_, device_, render_pass_, extent.width, extent.height, memory_handle_type_, frame.framebuffer.get());
             if (status)
             {
                 std::fprintf(stderr, "DRM_INIT_FAILURE stage=scanout_image status=%d width=%u height=%u\n", status, extent.width, extent.height);
                 return status;
             }
-            const DrmBufferInfo buffer{extent.width, extent.height, frame.target.layout.rowPitch, frame.target.layout.offset, frame.target.allocation_size};
-            status = importer_.GetOrCreateFbId(frame.target.memory_fd.get(), buffer, frame.framebuffer);
-            if (status)
+            if (!copy_scanout_)
             {
-                std::fprintf(stderr, "DRM_INIT_FAILURE stage=framebuffer_import domain=errno status=%d pitch=%llu offset=%llu size=%llu\n", status, static_cast<unsigned long long>(buffer.pitch), static_cast<unsigned long long>(buffer.offset), static_cast<unsigned long long>(buffer.size));
-                return status;
+                const DrmBufferInfo buffer{extent.width, extent.height, frame.target.layout.rowPitch, frame.target.layout.offset, frame.target.allocation_size};
+                status = importer_.GetOrCreateFbId(frame.target.memory_fd.get(), buffer, frame.framebuffer);
+                if (status)
+                {
+                    std::fprintf(stderr, "DRM_INIT_FAILURE stage=framebuffer_import domain=errno status=%d pitch=%llu offset=%llu size=%llu\n", status, static_cast<unsigned long long>(buffer.pitch), static_cast<unsigned long long>(buffer.offset), static_cast<unsigned long long>(buffer.size));
+                    return status;
+                }
             }
             status = vkAllocateCommandBuffers(device_, &allocation, &frame.command);
             if (status) return status;
         }
         sequence_.ResetBuffers();
         return status;
+    }
+
+    int ValidatePlane(RenderExtent extent)
+    {
+        std::vector<uint32_t> excluded;
+        for (;;)
+        {
+            int status = display_.Query();
+            if (status) return status;
+            status = atomic_.Test(frames_[0].framebuffer->id);
+            if (!status) return status;
+            if (status != -EINVAL && status != -ENOSPC && status != -E2BIG && status != -ERANGE) return status;
+            excluded.push_back(display_.plane.info.plane_id);
+            if (excluded.size() >= 256) return status;
+            RenderExtent candidate = extent;
+            status = display_.Configure(candidate.width, candidate.height, excluded);
+            if (status) return status;
+            if (candidate != extent) return -ESTALE;
+        }
     }
 
 public:
@@ -142,6 +172,7 @@ public:
         if (status) return status;
         VkResult(VKAPI_PTR * getImageProperties)(VkPhysicalDevice, const VkPhysicalDeviceImageFormatInfo2 *, VkImageFormatProperties2 *) = reinterpret_cast<decltype(getImageProperties)>(vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceImageFormatProperties2"));
         void(VKAPI_PTR * getSemaphoreProperties)(VkPhysicalDevice, const VkPhysicalDeviceExternalSemaphoreInfo *, VkExternalSemaphoreProperties *) = reinterpret_cast<decltype(getSemaphoreProperties)>(vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceExternalSemaphoreProperties"));
+        auto getBufferProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceExternalBufferProperties>(vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceExternalBufferProperties"));
         if (!getImageProperties || !getSemaphoreProperties) return -ENOSYS;
         // VkResult 与 errno 的数值可能重叠，远端排查须保留能力项和原始查询结果。
         for (const auto candidate : devices)
@@ -156,14 +187,13 @@ public:
             VkFormatProperties format{};
             vkGetPhysicalDeviceFormatProperties(candidate, VK_FORMAT_B8G8R8A8_UNORM, &format);
             constexpr VkFormatFeatureFlags required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;
-            if ((format.linearTilingFeatures & required) != required)
+            if ((format.linearTilingFeatures & required) != required && (format.optimalTilingFeatures & required) != required)
             {
                 std::fprintf(stderr, "DRM_VK_REJECT gpu=\"%s\" vendor=0x%x driver=0x%x reason=bgra_linear_attachment linear_features=0x%x optimal_features=0x%x required=0x%x\n", properties.deviceName, properties.vendorID, properties.driverVersion, format.linearTilingFeatures, format.optimalTilingFeatures, required);
                 continue;
             }
             VkPhysicalDeviceExternalImageFormatInfo external{};
             external.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO;
-            external.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
             VkPhysicalDeviceImageFormatInfo2 image{};
             image.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2;
             image.pNext = &external;
@@ -176,10 +206,52 @@ public:
             VkImageFormatProperties2 imageProperties{};
             imageProperties.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2;
             imageProperties.pNext = &exported;
-            status = getImageProperties(candidate, &image, &imageProperties);
-            if (status || !(exported.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT))
+            uint32_t extensionCount = 0;
+            status = vkEnumerateDeviceExtensionProperties(candidate, nullptr, &extensionCount, nullptr);
+            if (status) return status;
+            std::vector<VkExtensionProperties> availableExtensions(extensionCount);
+            status = vkEnumerateDeviceExtensionProperties(candidate, nullptr, &extensionCount, availableExtensions.data());
+            if (status) return status;
+            bool dmaBuf = false;
+            for (const auto &extension : availableExtensions)
+                if (!std::strcmp(extension.extensionName, VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME)) dmaBuf = true;
+            bool exportable = false;
+            // 分别查询外部句柄能力；图像创建、分配和导出必须使用同一类型。
+            for (const auto handle : {VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT})
             {
-                std::fprintf(stderr, "DRM_VK_REJECT gpu=\"%s\" reason=bgra_linear_opaque_fd status=%d external_features=0x%x compatible_handles=0x%x\n", properties.deviceName, status, exported.externalMemoryProperties.externalMemoryFeatures, exported.externalMemoryProperties.compatibleHandleTypes);
+                if ((format.linearTilingFeatures & required) != required) break;
+                if (handle == VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT && !dmaBuf) continue;
+                external.handleType = handle;
+                exported.externalMemoryProperties = {};
+                status = getImageProperties(candidate, &image, &imageProperties);
+                exportable = !status && (exported.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT) && (exported.externalMemoryProperties.compatibleHandleTypes & handle);
+                if (exportable) break;
+                std::fprintf(stderr, "DRM_VK_EXTERNAL gpu=\"%s\" format=%d tiling=%d handle_type=0x%x status=%d features=0x%x compatible_handles=0x%x\n", properties.deviceName, image.format, image.tiling, handle, status, exported.externalMemoryProperties.externalMemoryFeatures, exported.externalMemoryProperties.compatibleHandleTypes);
+            }
+            bool copyScanout = false;
+            // 图像无法导出时，须同时支持 dma-buf buffer 导入和 optimal 图像渲染/复制。
+            if (!exportable && dmaBuf && getBufferProperties && (format.optimalTilingFeatures & (required | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT)) == (required | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT))
+            {
+                VkPhysicalDeviceExternalBufferInfo bufferInfo{};
+                bufferInfo.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO;
+                bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+                bufferInfo.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+                VkExternalBufferProperties bufferProperties{};
+                bufferProperties.sType = VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES;
+                getBufferProperties(candidate, &bufferInfo, &bufferProperties);
+                if ((bufferProperties.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) && (bufferProperties.externalMemoryProperties.compatibleHandleTypes & bufferInfo.handleType))
+                {
+                    image.pNext = nullptr;
+                    image.tiling = VK_IMAGE_TILING_OPTIMAL;
+                    image.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+                    imageProperties.pNext = nullptr;
+                    status = getImageProperties(candidate, &image, &imageProperties);
+                    copyScanout = !status;
+                }
+                if (!copyScanout) std::fprintf(stderr, "DRM_VK_REJECT gpu=\"%s\" reason=scanout_buffer_import status=%d features=0x%x optimal_features=0x%x\n", properties.deviceName, status, bufferProperties.externalMemoryProperties.externalMemoryFeatures, format.optimalTilingFeatures);
+            }
+            if (!exportable && !copyScanout)
+            {
                 continue;
             }
             VkPhysicalDeviceExternalSemaphoreInfo semaphore{};
@@ -201,6 +273,8 @@ public:
             {
                 if (!families[index].queueCount || !(families[index].queueFlags & VK_QUEUE_GRAPHICS_BIT)) continue;
                 queue_family_ = index;
+                memory_handle_type_ = copyScanout ? VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT : external.handleType;
+                copy_scanout_ = copyScanout;
                 physical_device_ = candidate;
                 break;
             }
@@ -222,8 +296,8 @@ public:
         deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
         deviceInfo.queueCreateInfoCount = 1;
         deviceInfo.pQueueCreateInfos = &queueInfo;
-        const char *extensions[] = {VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME, VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME, VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME};
-        deviceInfo.enabledExtensionCount = std::size(extensions);
+        const char *extensions[] = {VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME, VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME, VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME, VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME};
+        deviceInfo.enabledExtensionCount = memory_handle_type_ == VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT ? 4 : 3;
         deviceInfo.ppEnabledExtensionNames = extensions;
         status = vkCreateDevice(physical_device_, &deviceInfo, nullptr, &device_);
         if (status)
@@ -271,6 +345,7 @@ public:
         }
         // 保留低分辨率合成路径，超采样尺寸限制到 CRTC；绘制数据负责缩放与旋转。
         status = CreateFrames(extent);
+        if (!status) status = ValidatePlane(extent);
         return status;
     }
 
@@ -305,6 +380,7 @@ private:
     int CollectPresented(int timeout, bool drain = false)
     {
         int status = 0;
+        int firstError = 0;
         while (sequence_.pending_count)
         {
             const int index = sequence_.pending[0];
@@ -316,10 +392,14 @@ private:
             if (framebuffer != frame.framebuffer->id) return -EPROTO;
             if (!status) last_timing_ = frame.timing;
             sequence_.Complete(static_cast<size_t>(index), frames_.size(), !status);
-            if (status) return status;
+            if (status)
+            {
+                if (!drain) return status;
+                if (!firstError) firstError = status;
+            }
             if (!drain) timeout = 0;
         }
-        return status;
+        return firstError;
     }
 
 public:
@@ -361,6 +441,8 @@ public:
     {
         std::lock_guard lock{submission_.lock};
         if (submission_.frame >= 0 || queued_frame_ < 0) return;
+        // MediaTek 的 CRTC 只保存一个 page-flip 事件，后续提交须等待真实完成。
+        if (display_.single_pending_commit && sequence_.pending_count) return;
         submission_.frame = queued_frame_;
         submission_.status = -EINPROGRESS;
         queued_frame_ = -1;
@@ -407,7 +489,8 @@ public:
             }
             if (submission_.frame < 0 && !sequence_.pending_count && waitWhenIdle) submission_.changed.wait_for(lock, timeout);
         }
-        const bool wait = submission_.frame < 0 && (waitWhenIdle || (queued_frame_ < 0 && !IsWritable()));
+        // 单事件槽已有在途帧时，即使下一帧已绘制，也应阻塞等待完成而非忙轮询。
+        const bool wait = submission_.frame < 0 && (waitWhenIdle || (display_.single_pending_commit && sequence_.pending_count) || (queued_frame_ < 0 && !IsWritable()));
         status = CollectPresented(wait ? static_cast<int>(timeout.count()) : 0);
         if (status == -EINPROGRESS) status = 0;
         return status;
@@ -424,17 +507,18 @@ public:
             if (status != -ESTALE && status != -EPIPE) return status;
         }
         status = CollectPresented(3000, true);
-        if (status) return status == -EINPROGRESS ? -ETIMEDOUT : status;
+        if (status && (sequence_.pending_count || status != -ESTALE)) return status == -EINPROGRESS ? -ETIMEDOUT : status;
         status = atomic_.Detach();
         if (status) return status;
         status = display_.Configure(extent.width, extent.height);
         if (status) return status;
         DiscardQueued();
         sequence_.Detach();
-        if (extent == GetExtent()) return status;
+        if (extent == GetExtent()) return ValidatePlane(extent);
         status = vkDeviceWaitIdle(device_);
         if (status) return status;
         status = CreateFrames(extent);
+        if (!status) status = ValidatePlane(extent);
         return status;
     }
 
@@ -517,6 +601,9 @@ public:
         status = CollectSubmission(std::chrono::milliseconds(0));
         const int presented = CollectPresented(3000, true);
         if (!status && presented) status = presented == -EINPROGRESS ? -ETIMEDOUT : presented;
+        if (presented == -EINPROGRESS && device_)
+            for (const auto &frame : frames_)
+                if (frame.target.submitted) std::fprintf(stderr, "DRM_GPU_FENCE fb=%u status=%d\n", frame.framebuffer ? frame.framebuffer->id : 0, vkGetFenceStatus(device_, frame.target.submitted));
         if (device_)
         {
             const int waited = vkDeviceWaitIdle(device_);

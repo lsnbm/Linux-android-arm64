@@ -1,6 +1,6 @@
 #pragma once
 
-#include "io/owned_fd.h"
+#include "android_drm/drm_fb_importer.h"
 #include <vulkan/vulkan.h>
 #include <cerrno>
 #include <cstdint>
@@ -11,6 +11,9 @@ struct VulkanScanoutImage
     VkDevice device = VK_NULL_HANDLE;
     VkImage image = VK_NULL_HANDLE;
     VkDeviceMemory image_memory = VK_NULL_HANDLE;
+    // 导入路径用独立 buffer 扫描；image 只在 Vulkan 内部渲染和复制。
+    VkBuffer scanout_buffer = VK_NULL_HANDLE;
+    VkDeviceMemory scanout_memory = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
     VkSemaphore rendered_signal = VK_NULL_HANDLE;
@@ -43,10 +46,14 @@ struct VulkanScanoutImage
             vkDestroyImageView(device, view, nullptr);
             vkDestroyImage(device, image, nullptr);
             vkFreeMemory(device, image_memory, nullptr);
+            vkDestroyBuffer(device, scanout_buffer, nullptr);
+            vkFreeMemory(device, scanout_memory, nullptr);
         }
         device = VK_NULL_HANDLE;
         image = VK_NULL_HANDLE;
         image_memory = VK_NULL_HANDLE;
+        scanout_buffer = VK_NULL_HANDLE;
+        scanout_memory = VK_NULL_HANDLE;
         view = VK_NULL_HANDLE;
         framebuffer = VK_NULL_HANDLE;
         rendered_signal = VK_NULL_HANDLE;
@@ -58,7 +65,7 @@ struct VulkanScanoutImage
         get_semaphore_fd = nullptr;
     }
 
-    int AllocateImage(VkPhysicalDevice physicalDevice, const VkMemoryRequirements &requirements)
+    int AllocateMemory(VkPhysicalDevice physicalDevice, const VkMemoryRequirements &requirements, const void *next, VkDeviceMemory &memory)
     {
         int status = 0;
         VkPhysicalDeviceMemoryProperties available{};
@@ -78,24 +85,17 @@ struct VulkanScanoutImage
             std::fprintf(stderr, "DRM_INIT_FAILURE stage=memory_type domain=vulkan status=%d memory_type_bits=0x%x memory_type_count=%u\n", VK_ERROR_FEATURE_NOT_PRESENT, requirements.memoryTypeBits, available.memoryTypeCount);
             return VK_ERROR_FEATURE_NOT_PRESENT;
         }
-        VkMemoryDedicatedAllocateInfo dedicated{};
-        dedicated.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
-        dedicated.image = image;
-        VkExportMemoryAllocateInfo exported{};
-        exported.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;
-        exported.pNext = &dedicated;
-        exported.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
         VkMemoryAllocateInfo allocation{};
         allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        allocation.pNext = &exported;
+        allocation.pNext = next;
         allocation.allocationSize = requirements.size;
         allocation.memoryTypeIndex = selected;
-        status = vkAllocateMemory(device, &allocation, nullptr, &image_memory);
+        status = vkAllocateMemory(device, &allocation, nullptr, &memory);
         if (status) std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkAllocateMemory domain=vulkan status=%d memory_type=%u size=%llu\n", status, selected, static_cast<unsigned long long>(requirements.size));
         return status;
     }
 
-    int Create(VkPhysicalDevice physicalDevice, VkDevice owner, VkRenderPass pass, uint32_t width, uint32_t height)
+    int Create(VkPhysicalDevice physicalDevice, VkDevice owner, VkRenderPass pass, uint32_t width, uint32_t height, VkExternalMemoryHandleTypeFlagBits handleType, const DrmFbIdHandle *scanout = nullptr)
     {
         int status = 0;
         if (device) return -EALREADY;
@@ -111,20 +111,20 @@ struct VulkanScanoutImage
         } rollback{this};
         VkResult(VKAPI_PTR * getMemoryFd)(VkDevice, const VkMemoryGetFdInfoKHR *, int *) = reinterpret_cast<decltype(getMemoryFd)>(vkGetDeviceProcAddr(device, "vkGetMemoryFdKHR"));
         get_semaphore_fd = reinterpret_cast<decltype(get_semaphore_fd)>(vkGetDeviceProcAddr(device, "vkGetSemaphoreFdKHR"));
-        if (!getMemoryFd || !get_semaphore_fd) return -ENOSYS;
+        if ((!scanout && !getMemoryFd) || !get_semaphore_fd) return -ENOSYS;
         VkExternalMemoryImageCreateInfo external{};
         external.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO;
-        external.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+        external.handleTypes = scanout ? 0 : handleType;
         VkImageCreateInfo imageInfo{};
         imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-        imageInfo.pNext = &external;
+        imageInfo.pNext = scanout ? nullptr : &external;
         imageInfo.imageType = VK_IMAGE_TYPE_2D;
         imageInfo.format = VK_FORMAT_B8G8R8A8_UNORM;
         imageInfo.extent = {width, height, 1};
         imageInfo.mipLevels = imageInfo.arrayLayers = 1;
         imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-        imageInfo.tiling = VK_IMAGE_TILING_LINEAR;
-        imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        imageInfo.tiling = scanout ? VK_IMAGE_TILING_OPTIMAL : VK_IMAGE_TILING_LINEAR;
+        imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (scanout ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0);
         imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         status = vkCreateImage(device, &imageInfo, nullptr, &image);
         if (status)
@@ -134,7 +134,16 @@ struct VulkanScanoutImage
         }
         VkMemoryRequirements requirements{};
         vkGetImageMemoryRequirements(device, image, &requirements);
-        status = AllocateImage(physicalDevice, requirements);
+        VkMemoryDedicatedAllocateInfo dedicated{};
+        dedicated.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
+        dedicated.image = image;
+        VkExportMemoryAllocateInfo exportedAllocation{};
+        exportedAllocation.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;
+        exportedAllocation.pNext = &dedicated;
+        exportedAllocation.handleTypes = handleType;
+        const void *allocationChain = &dedicated;
+        if (!scanout) allocationChain = &exportedAllocation;
+        status = AllocateMemory(physicalDevice, requirements, allocationChain, image_memory);
         if (status) return status;
         status = vkBindImageMemory(device, image, image_memory, 0);
         if (status)
@@ -142,21 +151,73 @@ struct VulkanScanoutImage
             std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkBindImageMemory domain=vulkan status=%d\n", status);
             return status;
         }
-        const VkImageSubresource subresource{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
-        vkGetImageSubresourceLayout(device, image, &subresource, &layout);
-        VkMemoryGetFdInfoKHR exported{};
-        exported.sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR;
-        exported.memory = image_memory;
-        exported.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
-        int exportedDescriptor = -1;
-        status = getMemoryFd(device, &exported, &exportedDescriptor);
-        memory_fd.reset(exportedDescriptor);
-        if (status)
+        if (scanout)
         {
-            std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkGetMemoryFdKHR domain=vulkan status=%d handle_type=0x%x\n", status, exported.handleType);
-            return status;
+            // Mali 仅支持 dma-buf 导入时，使用 DRM 分配的线性布局作为复制目标。
+            auto getMemoryFdProperties = reinterpret_cast<PFN_vkGetMemoryFdPropertiesKHR>(vkGetDeviceProcAddr(device, "vkGetMemoryFdPropertiesKHR"));
+            if (!getMemoryFdProperties) return -ENOSYS;
+            if (!scanout->info.IsValid() || scanout->info.pitch % 4 || scanout->info.width != width || scanout->info.height != height) return -EINVAL;
+            VkExternalMemoryBufferCreateInfo externalBuffer{};
+            externalBuffer.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO;
+            externalBuffer.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+            VkBufferCreateInfo bufferInfo{};
+            bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+            bufferInfo.pNext = &externalBuffer;
+            bufferInfo.size = scanout->info.size;
+            bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+            bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+            status = vkCreateBuffer(device, &bufferInfo, nullptr, &scanout_buffer);
+            if (status) return status;
+            vkGetBufferMemoryRequirements(device, scanout_buffer, &requirements);
+            if (requirements.size > scanout->info.size) return -EOVERFLOW;
+            memory_fd.reset(fcntl(scanout->dmaBuffer.get(), F_DUPFD_CLOEXEC, 0));
+            if (memory_fd.get() < 0) return -errno;
+            VkMemoryFdPropertiesKHR memoryProperties{};
+            memoryProperties.sType = VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR;
+            status = getMemoryFdProperties(device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, memory_fd.get(), &memoryProperties);
+            if (status)
+            {
+                std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkGetMemoryFdPropertiesKHR domain=vulkan status=%d\n", status);
+                return status;
+            }
+            // 导入内存必须同时满足 VkBuffer 要求和该 dma-buf 实际支持的内存类型。
+            requirements.memoryTypeBits &= memoryProperties.memoryTypeBits;
+            requirements.size = scanout->info.size;
+            dedicated.image = VK_NULL_HANDLE;
+            dedicated.buffer = scanout_buffer;
+            VkImportMemoryFdInfoKHR imported{};
+            imported.sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR;
+            imported.pNext = &dedicated;
+            imported.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+            imported.fd = memory_fd.get();
+            status = AllocateMemory(physicalDevice, requirements, &imported, scanout_memory);
+            if (status) return status;
+            // 成功导入后 fd 归 Vulkan 所有，失败时仍由本对象关闭。
+            memory_fd.release();
+            status = vkBindBufferMemory(device, scanout_buffer, scanout_memory, 0);
+            if (status) return status;
+            layout.offset = scanout->info.offset;
+            layout.rowPitch = scanout->info.pitch;
+            allocation_size = scanout->info.size;
         }
-        allocation_size = requirements.size;
+        else
+        {
+            const VkImageSubresource subresource{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
+            vkGetImageSubresourceLayout(device, image, &subresource, &layout);
+            VkMemoryGetFdInfoKHR exported{};
+            exported.sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR;
+            exported.memory = image_memory;
+            exported.handleType = handleType;
+            int exportedDescriptor = -1;
+            status = getMemoryFd(device, &exported, &exportedDescriptor);
+            memory_fd.reset(exportedDescriptor);
+            if (status)
+            {
+                std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkGetMemoryFdKHR domain=vulkan status=%d handle_type=0x%x\n", status, exported.handleType);
+                return status;
+            }
+            allocation_size = requirements.size;
+        }
         VkImageViewCreateInfo viewInfo{};
         viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
         viewInfo.image = image;
@@ -195,20 +256,57 @@ struct VulkanScanoutImage
 
     void AcquireForRender(VkCommandBuffer command, uint32_t queueFamily) const
     {
+        // 复制路径的图像始终归 GPU；直接扫描路径才从显示队列取回图像所有权。
         VkImageMemoryBarrier acquire{};
         acquire.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        acquire.srcAccessMask = scanout_buffer && rendered ? VK_ACCESS_TRANSFER_READ_BIT : 0;
         acquire.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        acquire.oldLayout = rendered ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED;
+        acquire.oldLayout = !rendered ? VK_IMAGE_LAYOUT_UNDEFINED : scanout_buffer ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
         acquire.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        acquire.srcQueueFamilyIndex = rendered ? VK_QUEUE_FAMILY_FOREIGN_EXT : VK_QUEUE_FAMILY_IGNORED;
-        acquire.dstQueueFamilyIndex = rendered ? queueFamily : VK_QUEUE_FAMILY_IGNORED;
+        acquire.srcQueueFamilyIndex = rendered && !scanout_buffer ? VK_QUEUE_FAMILY_FOREIGN_EXT : VK_QUEUE_FAMILY_IGNORED;
+        acquire.dstQueueFamilyIndex = rendered && !scanout_buffer ? queueFamily : VK_QUEUE_FAMILY_IGNORED;
         acquire.image = image;
         acquire.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0, nullptr, 1, &acquire);
+        vkCmdPipelineBarrier(command, scanout_buffer && rendered ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0, nullptr, 1, &acquire);
     }
 
     void ReleaseToScanout(VkCommandBuffer command, uint32_t queueFamily) const
     {
+        if (scanout_buffer)
+        {
+            // 上层已等到上一帧显示完成；取回扫描 buffer 后才能覆盖其像素。
+            VkBufferMemoryBarrier bufferBarrier{};
+            bufferBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+            bufferBarrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            bufferBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
+            bufferBarrier.dstQueueFamilyIndex = queueFamily;
+            bufferBarrier.buffer = scanout_buffer;
+            bufferBarrier.size = VK_WHOLE_SIZE;
+            VkImageMemoryBarrier imageBarrier{};
+            imageBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            imageBarrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            imageBarrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            imageBarrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            imageBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            imageBarrier.srcQueueFamilyIndex = imageBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            imageBarrier.image = image;
+            imageBarrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &bufferBarrier, 1, &imageBarrier);
+            VkBufferImageCopy copy{};
+            copy.bufferOffset = layout.offset;
+            copy.bufferRowLength = static_cast<uint32_t>(layout.rowPitch / 4);
+            copy.bufferImageHeight = extent.height;
+            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.imageExtent = {extent.width, extent.height, 1};
+            vkCmdCopyImageToBuffer(command, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scanout_buffer, 1, &copy);
+            // 复制写入完成后交还显示端；同次提交的 SYNC_FD 覆盖渲染与复制。
+            bufferBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            bufferBarrier.dstAccessMask = 0;
+            bufferBarrier.srcQueueFamilyIndex = queueFamily;
+            bufferBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
+            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 1, &bufferBarrier, 0, nullptr);
+            return;
+        }
         VkImageMemoryBarrier release{};
         release.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         release.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;

@@ -39,6 +39,7 @@ static struct
     int kernel_error;
     int native_calls;
     int native_error;
+    int check_error;
     int resolve_calls;
     int install_calls;
     int remove_calls;
@@ -105,12 +106,19 @@ static bool test_ioctl_flags(unsigned int number, unsigned int *flags)
 
 static int test_get_property(struct drm_mode_object *object, struct drm_property *property, uint64_t *value)
 {
+    if (object->properties)
+        for (int index = 0; index < object->properties->count; ++index)
+            if (object->properties->properties[index] == property)
+            {
+                *value = object->properties->values[index];
+                return 0;
+            }
     return -EINVAL;
 }
 
 static int test_atomic_check(struct drm_atomic_state *state)
 {
-    return 0;
+    return fixture.check_error;
 }
 
 static unsigned long test_resolve(const char *symbol)
@@ -561,7 +569,8 @@ static const struct drm_mode_config_funcs test_mode_funcs = {
 static int test_commit_event_ownership(void)
 {
     int status = 0;
-    for (int scenario = 0; scenario < 4; ++scenario)
+    static struct drm_plane plane = {.dev = &fixture.device, .base = {.id = 132}};
+    for (int scenario = 0; scenario < 8; ++scenario)
     {
         test_reset();
         REQUIRE(!start_drm_overlay(current, current->mm));
@@ -569,6 +578,7 @@ static int test_commit_event_ownership(void)
         REQUIRE(!IS_ERR(file));
         struct overlay_frame *frame = test_frame_create(file);
         REQUIRE(frame);
+        frame->configuration->plane = &plane;
         struct dma_fence *completion = dma_fence_get(frame->event->base.fence);
         struct drm_crtc_state crtc_state = {.crtc = &test_crtc, .active = true};
         struct __drm_crtcs_state crtcs[1] = {{.ptr = &test_crtc, .state = &crtc_state, .new_state = &crtc_state}};
@@ -576,7 +586,8 @@ static int test_commit_event_ownership(void)
         fixture.device.mode_config.num_crtc = 1;
         fixture.device.mode_config.funcs = &test_mode_funcs;
         bool system_event = scenario & 1;
-        test_commit_error = scenario >= 2 ? -EIO : 0;
+        test_commit_error = scenario >= 2 && scenario < 4 ? -EIO : 0;
+        fixture.check_error = scenario >= 6 ? -EDEADLK : scenario >= 4 ? -EINVAL : 0;
         test_committed_event = NULL;
         struct drm_pending_vblank_event *original = NULL;
         if (system_event)
@@ -589,7 +600,7 @@ static int test_commit_event_ownership(void)
         }
         refcount_inc(&frame->refs);
         status = overlay_commit_frame(&state, frame, true);
-        REQUIRE(status == test_commit_error);
+        REQUIRE(status == (fixture.check_error ? fixture.check_error : test_commit_error));
         REQUIRE(!dma_fence_get_status(completion));
         if (!status)
         {
@@ -603,7 +614,7 @@ static int test_commit_event_ownership(void)
             REQUIRE(crtc_state.event == original && !frame->source && frame->event);
             if (original) drm_event_cancel_free(&fixture.device, &original->base);
             overlay_finish_frame(frame, status);
-            REQUIRE(dma_fence_get_status(completion) == -EIO);
+            REQUIRE(dma_fence_get_status(completion) == status);
         }
         overlay_frame_put(frame);
         overlay_set_owned(NULL, NULL);
@@ -723,6 +734,15 @@ static int test_request_snapshot(void)
     request.reserved = 0;
     request.prop_values_ptr = 0;
     valid = valid && overlay_capture_request(&context, &request) == -EFAULT;
+    request.prop_values_ptr = address + offsetof(typeof(input), values);
+    request.flags = 0;
+    request.count_objs = 2;
+    input.counts[1] = 2;
+    REQUIRE(!copy_to_user((void __user *)address, &input, sizeof(input)));
+    valid = valid && !overlay_capture_request(&context, &request) && context.count == 3 && !context.objects[2];
+    input.values[1] = 101;
+    REQUIRE(!copy_to_user((void __user *)address, &input, sizeof(input)));
+    valid = valid && overlay_capture_request(&context, &request) == -EINVAL;
     vm_munmap(address, PAGE_SIZE);
     REQUIRE(valid);
     return status;
@@ -738,6 +758,8 @@ static int test_fast_queue(void)
     REQUIRE(!IS_ERR_VALUE(address));
     static struct drm_plane plane;
     static struct drm_property properties[4];
+    static struct drm_property plane_properties[10];
+    static struct drm_object_properties plane_object_properties;
     memset(&test_framebuffer, 0, sizeof(test_framebuffer));
     kref_init(&test_framebuffer.base.refcount);
     test_framebuffer.base.free_cb = test_framebuffer_final_put;
@@ -756,7 +778,7 @@ static int test_fast_queue(void)
     fixture.device.mode_config.prop_in_fence_fd = &properties[2];
     fixture.device.mode_config.prop_out_fence_ptr = &properties[3];
     fixture.client.atomic = true;
-    struct overlay_request_context request = {.file = file, .binding = {.objects = {69, 132, 205}, .count = 13}};
+    struct overlay_request_context request = {.file = file, .atomic = {.flags = DRM_MODE_ATOMIC_NONBLOCK}, .binding = {.objects = {69, 132, 205}, .count = 13}};
     request.binding.properties[0] = 11;
     request.binding.properties[12] = 13;
     for (uint32_t index = 1; index < 12; ++index) request.binding.properties[index] = index <= 3 ? 9 + index : 50 + index;
@@ -766,6 +788,17 @@ static int test_fast_queue(void)
     request.binding.values[3] = (uint64_t)-1;
     request.binding.values[12] = address;
     struct drm_plane_state plane_state = {.plane = &plane, .crtc = &test_crtc, .fb = &test_framebuffer};
+    plane.state = &plane_state;
+    plane.base.properties = &plane_object_properties;
+    plane_object_properties.count = ARRAY_SIZE(plane_properties);
+    for (size_t index = 0; index < ARRAY_SIZE(plane_properties); ++index)
+    {
+        plane_properties[index].base.id = request.binding.properties[index + 2];
+        plane_properties[index].flags = DRM_MODE_PROP_RANGE;
+        plane_object_properties.properties[index] = &plane_properties[index];
+        plane_object_properties.values[index] = request.binding.values[index + 2];
+    }
+    plane_properties[9].flags = DRM_MODE_PROP_BLOB;
     struct __drm_planes_state planes[] = {{.ptr = &plane, .state = &plane_state, .new_state = &plane_state}};
     struct __drm_crtcs_state crtcs[] = {{}};
     struct drm_atomic_state state = {.dev = &fixture.device, .planes = planes, .crtcs = crtcs};
@@ -776,12 +809,33 @@ static int test_fast_queue(void)
     overlay_configuration_put(request.configuration);
     request.configuration = NULL;
     REQUIRE(overlay_queue.configuration && file_count(file) == 2 && kref_read(&test_framebuffer.base.refcount) == 3);
+    struct drm_plane_state detached = {.plane = &plane};
+    planes[0].state = planes[0].new_state = &detached;
+    request.atomic.flags = 0;
+    REQUIRE(!overlay_prepare_native(&state, &request));
+    plane_state.fb = NULL;
+    REQUIRE(overlay_prepare_native(&state, &request) == -ESTALE);
+    plane_state.fb = &test_framebuffer;
+    struct file *owner = request.file;
+    request.file = &fixture.file;
+    REQUIRE(overlay_prepare_native(&state, &request) == -ESTALE);
+    request.file = owner;
+    planes[0].state = planes[0].new_state = &plane_state;
+    request.atomic.flags = DRM_MODE_ATOMIC_TEST_ONLY;
+    request.atomic.user_data = DRM_OVERLAY_COORDINATED;
+    struct overlay_configuration *before_test = overlay_queue.configuration;
+    REQUIRE(!overlay_handle_ioctl(&fixture.device, &request, &fixture.client));
+    REQUIRE(overlay_queue.configuration == before_test && overlay_queue.framebuffer == &test_framebuffer);
+    request.atomic.flags = DRM_MODE_ATOMIC_NONBLOCK;
     overlay_submit.period_ns = 6944444;
     overlay_submit.completed_ns = 100000000;
     REQUIRE(overlay_submit_deadline(100500000) == 100868055);
     REQUIRE(overlay_submit_deadline(101000000) == 101000000);
     overlay_submit.completed_ns = ktime_get_ns();
     test_suppress_submission = true;
+    struct drm_modeset_acquire_ctx acquire;
+    drm_modeset_acquire_init(&acquire, 0);
+    state.acquire_ctx = &acquire;
     for (int result = 0; result < 2; ++result)
     {
         REQUIRE(!overlay_fast_ioctl(&fixture.device, &request, &fixture.client));
@@ -791,12 +845,22 @@ static int test_fast_queue(void)
         REQUIRE(fence && !dma_fence_get_status(fence));
         struct overlay_frame *frame = overlay_peek_frame();
         REQUIRE(frame && overlay_take_frame(frame));
+        REQUIRE(!overlay_apply_frame(&state, frame));
+        frame->configuration->binding.values[11] = 1;
+        REQUIRE(overlay_apply_frame(&state, frame) == -ESTALE);
+        frame->configuration->binding.values[11] = 0;
+        plane_object_properties.values[9] = 1;
+        REQUIRE(overlay_apply_frame(&state, frame) == -ESTALE);
+        plane_object_properties.values[9] = 0;
         overlay_finish_frame(frame, result ? -EIO : 0);
         overlay_frame_put(frame);
         REQUIRE(dma_fence_get_status(fence) == (result ? -EIO : 1));
         dma_fence_put(fence);
         REQUIRE(!close_fd(descriptor));
     }
+    drm_modeset_drop_locks(&acquire);
+    drm_modeset_acquire_fini(&acquire);
+    state.acquire_ctx = NULL;
     request.binding.values[4] = 1;
     REQUIRE(overlay_fast_ioctl(&fixture.device, &request, &fixture.client) == 1);
     request.binding.values[4] = 0;

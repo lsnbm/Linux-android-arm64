@@ -103,6 +103,72 @@ class ShellExecutor
     }
 
 public:
+    static json Help()
+    {
+        return {
+            {"ok", true}, {"service", "LS_KTool"}, {"mode", 5}, {"transport", "http"}, {"endpoint", "/api/rpc"},
+            {"description", "Remote shell RPC. This mode does not load or use the kernel driver."},
+            {"request", {{"method", "POST"}, {"content_type", "application/json"}, {"required", {"operation"}}, {"body", {{"operation", "string"}, {"params", "object"}}}}},
+            {"operations", {
+                {"shell.execute", {
+                    {"description", "Execute one independent command with /system/bin/sh -c."},
+                    {"required", {"command"}},
+                    {"params", {
+                        {"command", {{"type", "string"}, {"min_length", 1}, {"max_length", 65536}, {"description", "Shell script without NUL; pipes and redirects are supported."}}},
+                        {"cwd", {{"type", "string"}, {"default", ""}, {"max_length", 4096}, {"description", "Empty uses the service working directory."}}},
+                        {"timeout_ms", {{"type", "integer"}, {"default", 30000}, {"minimum", 1}, {"maximum", 180000}}},
+                        {"max_output_bytes", {{"type", "integer"}, {"default", 65536}, {"minimum", 1}, {"maximum", 1048576}}}
+                    }},
+                    {"example", {{"operation", "shell.execute"}, {"params", {{"command", "id; uname -a"}, {"cwd", "/data/local/tmp"}, {"timeout_ms", 30000}}}}}
+                }},
+                {"bridge.ping", {{"description", "Check connectivity."}, {"params", json::object()}, {"example", {{"operation", "bridge.ping"}}}}}
+            }},
+            {"file_transfer", {
+                {"description", "Upload, download, or relay files with the shell.execute request templates below. For device-to-device transfers, read Base64 from the source response data.stdout and POST it to the destination. Swap endpoints for the reverse direction."},
+                {"operation", "shell.execute"},
+                {"encoding", "base64"},
+                {"headers", {{"Content-Type", "application/json"}, {"X-Pinggy-No-Screen", "1"}}},
+                {"chunk_size_bytes", 32768},
+                {"max_base64_chunk_bytes", 43692},
+                {"limits", {{"shell_command_bytes", 65536}, {"shell_output_bytes", 1048576}, {"http_body_bytes", 16777216}}},
+                {"placeholders", {
+                    {"SOURCE_FILE", "Absolute path of an existing source file; keep its contents unchanged during transfer."},
+                    {"DEST_FILE", "Absolute destination path in an existing writable directory; the templates do not overwrite an existing destination."},
+                    {"PART_FILE", "Unique absolute staging path beside DEST_FILE, for example DEST_FILE.TRANSFER_ID.part. Reuse it only for this transfer."},
+                    {"SIZE_BYTES", "Nonnegative decimal byte count from source metadata."},
+                    {"SHA256", "64 hexadecimal characters from source metadata."},
+                    {"CHUNK_INDEX", "Zero-based decimal block index, from 0 to ceil(SIZE_BYTES / 32768) - 1."},
+                    {"CHUNK_BYTES", "min(32768, SIZE_BYTES - CHUNK_INDEX * 32768)."},
+                    {"BASE64_CHUNK", "Standard Base64 for exactly CHUNK_BYTES bytes, with no whitespace; at most 43692 characters."}
+                }},
+                {"workflow", json::array({
+                    {{"step", "read_metadata"}, {"endpoint", "source"}, {"response", "data.stdout contains size=N on the first line and sha256sum output on the second line."},
+                     {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(set -e; stat -c 'size=%s' 'SOURCE_FILE'; sha256sum 'SOURCE_FILE')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}},
+                    {{"step", "prepare_destination"}, {"endpoint", "destination"}, {"description", "Run once for a new transfer. Refuses to truncate an existing staging file."},
+                     {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(set -e; umask 077; test ! -e 'DEST_FILE'; set -C; : > 'PART_FILE')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}},
+                    {{"step", "read_chunk"}, {"endpoint", "source"}, {"response", "data.stdout is Base64. Decode locally and require exactly CHUNK_BYTES bytes before forwarding."},
+                     {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(dd if='SOURCE_FILE' bs=32768 skip=CHUNK_INDEX count=1 2>/dev/null | base64 | tr -d '\n')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}},
+                    {{"step", "write_chunk"}, {"endpoint", "destination"}, {"description", "Repeat read_chunk/write_chunk for each index. Repeating this write overwrites the same block without appending duplicates."},
+                     {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(set -e; umask 077; test -f 'PART_FILE'; printf '%s' 'BASE64_CHUNK' | base64 -d > 'PART_FILE.chunk'; test "$(stat -c '%s' 'PART_FILE.chunk')" -eq CHUNK_BYTES; dd if='PART_FILE.chunk' of='PART_FILE' bs=32768 seek=CHUNK_INDEX count=1 conv=notrunc 2>/dev/null; rm 'PART_FILE.chunk')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}},
+                    {{"step", "verify_and_commit"}, {"endpoint", "destination"}, {"description", "After all blocks are confirmed, verify the complete file and rename it to its destination."},
+                     {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(set -e; test "$(stat -c '%s' 'PART_FILE')" = 'SIZE_BYTES'; test "$(sha256sum 'PART_FILE' | cut -d ' ' -f1)" = 'SHA256'; test ! -e 'DEST_FILE'; mv -n 'PART_FILE' 'DEST_FILE'; test ! -e 'PART_FILE')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}}
+                })},
+                {"rules", json::array({
+                    "POST each request object to the indicated endpoint's /api/rpc. X-Pinggy-No-Screen: 1 avoids the Pinggy browser interstitial; require a JSON response.",
+                    "Replace placeholders before sending. Quote paths with POSIX shell escaping, including embedded single quotes, then serialize the request with a JSON library. JSON escaping alone does not quote shell paths.",
+                    "A block is 32768 raw bytes and at most 43692 Base64 characters; Base64 adds about one third to the size. Keep the entire command below 65536 bytes.",
+                    "Process blocks sequentially for each PART_FILE. Never run concurrent writes or commit while a write is still running; PART_FILE.chunk is shared scratch space.",
+                    "Require ok=true, data.exit_code=0, data.timed_out=false and data.truncated=false for every shell request. Set the HTTP timeout longer than timeout_ms; increase both for large-file hashing, up to 180000 ms for the shell.",
+                    "Keep transfer ID, source size/hash, staging path and acknowledged block indices in client state. To resume, recheck source metadata, skip preparation and resend any unconfirmed block. Staging size alone does not prove completed blocks; without saved state, restart with a new staging path.",
+                    "After a lost response, confirm the previous request has stopped before retrying. For uncertain preparation inspect the staging file; for uncertain commit inspect the destination size/hash before repeating the operation.",
+                    "For an empty file run metadata, preparation and verification with no chunk requests. Leave the staging file on verification failure so the destination is never published with incomplete content.",
+                    "For upload from this client, compute metadata/Base64 locally and use the destination steps. For download, use the source steps and decode/write/verify locally. A separate file-transfer RPC operation is not required."
+                })}
+            }},
+            {"behavior", {"GET only returns help. POST executes the request and waits for the result.", "Each request is independent; cwd and environment changes do not persist.", "Commands inherit service permissions. stdin is /dev/null and no PTY is allocated.", "At most 4 commands run concurrently. Timeout or shell exit terminates the process group; detached children may survive.", "HTTP 200 does not imply success; check ok, data.exit_code, data.timed_out and data.truncated. Set the HTTP timeout longer than timeout_ms."}}
+        };
+    }
+
     static json Execute(const json &params)
     {
         if (!params.is_object() || !params.contains("command") || !params["command"].is_string()) return fail("command must be a string");

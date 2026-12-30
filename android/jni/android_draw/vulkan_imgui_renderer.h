@@ -198,6 +198,8 @@ public:
             error_ = status;
             if (!IsDisplayUnavailable(status)) return status;
         }
+        // GKI 的 EBUSY 表示提交背压，解除后无需等显示状态轮询再恢复绘制。
+        else if (error_ == -EBUSY || error_ == -EAGAIN) error_ = 0;
         ImGuiContextScope scope{imgui_context_};
         const auto queried = std::chrono::steady_clock::now();
         if (backend_.IsAvailable() && queried - last_display_query_ >= std::chrono::milliseconds(250))

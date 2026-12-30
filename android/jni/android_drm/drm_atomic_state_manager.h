@@ -47,7 +47,7 @@ class DrmAtomicStateManager
         }
     } pending_;
 
-    int CommitFrame(uint32_t framebuffer, Io::Fd *completion, int acquire)
+    int CommitFrame(uint32_t framebuffer, Io::Fd *completion, int acquire, bool testOnly = false)
     {
         int status = 0;
         const auto &plane = pipeline_.plane;
@@ -74,14 +74,19 @@ class DrmAtomicStateManager
             values[planeCount + 1] = reinterpret_cast<uint64_t>(&fence);
         }
         drm_mode_atomic request{};
-        request.flags = completion ? DRM_MODE_ATOMIC_NONBLOCK : 0;
+        request.flags = testOnly ? DRM_MODE_ATOMIC_TEST_ONLY : completion ? DRM_MODE_ATOMIC_NONBLOCK : 0;
         request.user_data = 0x4c5344524d434f31ULL;
         request.count_objs = completion ? objects.size() : 2;
         request.objs_ptr = reinterpret_cast<uint64_t>(objects.data());
         request.count_props_ptr = reinterpret_cast<uint64_t>(counts.data());
         request.props_ptr = reinterpret_cast<uint64_t>(properties.data());
         request.prop_values_ptr = reinterpret_cast<uint64_t>(values.data());
-        status = (gDrmAtomicTestCommit ? gDrmAtomicTestCommit(pipeline_.GetFd(), &request) : ioctl(pipeline_.GetFd(), DRM_IOCTL_MODE_ATOMIC, &request)) < 0 ? -errno : 0;
+        // 与 DrmCall 一致：GKI 在提交生效前被信号中断时允许重新提交同一请求。
+        do
+        {
+            status = gDrmAtomicTestCommit ? gDrmAtomicTestCommit(pipeline_.GetFd(), &request) : ioctl(pipeline_.GetFd(), DRM_IOCTL_MODE_ATOMIC, &request);
+        } while (status < 0 && errno == EINTR);
+        status = status < 0 ? -errno : 0;
         Io::Fd returnedFence{fence};
         if (status && status != -EBUSY && status != -EAGAIN)
         {
@@ -107,6 +112,12 @@ class DrmAtomicStateManager
 public:
     explicit DrmAtomicStateManager(DrmDisplayPipeline &pipeline) : pipeline_(pipeline)
     {
+    }
+
+    int Test(uint32_t framebuffer)
+    {
+        std::lock_guard commitLock{commit_lock_};
+        return framebuffer ? CommitFrame(framebuffer, nullptr, -1, true) : -EINVAL;
     }
 
     int ExecuteAtomicCommit(const std::shared_ptr<DrmFbIdHandle> &framebuffer, int acquire = -1)
@@ -153,6 +164,32 @@ public:
             if (waiting.get() < 0) return -errno;
             lock.unlock();
             status = Io::FenceStatus(waiting, timeout, completed);
+            // 长等待超时只采集真实 fence 状态；后继帧完成不能替代当前队首的完成事件。
+            if (status == -EINPROGRESS && timeout >= 1000)
+            {
+                sync_file_info info{};
+                if (ioctl(waiting.get(), SYNC_IOC_FILE_INFO, &info) == 0)
+                {
+                    std::fprintf(stderr, "DRM_FENCE_TIMEOUT name=%.*s status=%d fences=%u\n", static_cast<int>(sizeof(info.name)), info.name, info.status, info.num_fences);
+                    if (info.num_fences && info.num_fences <= 32)
+                    {
+                        std::array<sync_fence_info, 32> fences{};
+                        info.sync_fence_info = reinterpret_cast<uint64_t>(fences.data());
+                        if (ioctl(waiting.get(), SYNC_IOC_FILE_INFO, &info) == 0)
+                            for (uint32_t index = 0; index < info.num_fences && index < fences.size(); ++index)
+                                std::fprintf(stderr, "DRM_FENCE_PENDING driver=%.*s object=%.*s status=%d timestamp=%llu\n", static_cast<int>(sizeof(fences[index].driver_name)), fences[index].driver_name, static_cast<int>(sizeof(fences[index].obj_name)), fences[index].obj_name, fences[index].status, static_cast<unsigned long long>(fences[index].timestamp_ns));
+                    }
+                }
+                lock.lock();
+                for (size_t offset = 0; offset < pending_.count; ++offset)
+                {
+                    const auto &frame = pending_.frames[(pending_.head + offset) % pending_.frames.size()];
+                    sync_file_info queued{};
+                    const int queried = ioctl(frame.completion.get(), SYNC_IOC_FILE_INFO, &queued);
+                    std::fprintf(stderr, "DRM_FENCE_QUEUE index=%zu fb=%u query=%d status=%d name=%.*s\n", offset, frame.framebuffer->id, queried < 0 ? -errno : 0, queued.status, static_cast<int>(sizeof(queued.name)), queued.name);
+                }
+                lock.unlock();
+            }
             if (!completed) return status;
             lock.lock();
             if (generation != pending_.generation || !pending_.count) return -ECANCELED;
@@ -181,7 +218,21 @@ public:
         std::lock_guard commitLock{commit_lock_};
         std::lock_guard lock{pending_.lock};
         if (!pending_.submitted) return status;
+        drm_mode_get_plane current{};
+        current.plane_id = pipeline_.plane.info.plane_id;
+        status = DrmCall(pipeline_.GetFd(), DRM_IOCTL_MODE_GETPLANE, &current);
+        if (status) return status;
+        bool owned = pending_.active && current.fb_id == pending_.active->id;
+        for (const auto &frame : pending_.frames)
+            if (frame.framebuffer && current.fb_id == frame.framebuffer->id) owned = true;
+        // 系统已接管或关闭的 plane 不再属于本会话，不能撤掉它的新 framebuffer。
+        if (!owned || current.crtc_id != pipeline_.crtc.crtc_id)
+        {
+            pending_.Reset();
+            return status;
+        }
         status = CommitFrame(0, nullptr, -1);
+        if (status == -ESTALE) status = 0;
         if (status) return status;
         pending_.Reset();
         return status;

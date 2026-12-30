@@ -16,7 +16,6 @@ namespace DrmAutomation
     inline constexpr std::string_view RapidRotations = "0123021320310012302132031001230213203100123021320310";
     inline struct
     {
-        bool coordinated = true;
         bool inject_busy = false;
         bool inject_rotation_busy = false;
         std::atomic<bool> rotation_busy_pending = false;
@@ -24,6 +23,8 @@ namespace DrmAutomation
         uint64_t calls = 0;
         uint64_t blocking = 0;
         std::vector<int64_t> times;
+        drm_mode_modeinfo mode{};
+        std::chrono::steady_clock::time_point mode_query;
     } commit_test;
     inline struct
     {
@@ -44,7 +45,7 @@ namespace DrmAutomation
     inline int TestAtomicCommit(int descriptor, drm_mode_atomic *request)
     {
         int status = 0;
-        if (!commit_test.coordinated) request->user_data = 0;
+        if (request->flags & DRM_MODE_ATOMIC_TEST_ONLY) return ioctl(descriptor, DRM_IOCTL_MODE_ATOMIC, request);
         if (!(request->flags & DRM_MODE_ATOMIC_NONBLOCK))
         {
             ++commit_test.blocking;
@@ -52,6 +53,20 @@ namespace DrmAutomation
             return status;
         }
         ++commit_test.calls;
+        const auto queried = std::chrono::steady_clock::now();
+        if (request->count_objs == 3 && queried >= commit_test.mode_query)
+        {
+            const auto *objects = reinterpret_cast<const uint32_t *>(request->objs_ptr);
+            drm_mode_crtc crtc{};
+            crtc.crtc_id = objects[2];
+            const int observed = DrmCall(descriptor, DRM_IOCTL_MODE_GETCRTC, &crtc);
+            if (!observed)
+            {
+                if (std::memcmp(&commit_test.mode, &crtc.mode, sizeof(crtc.mode))) std::printf("DRM_TEST_MODE elapsed_ms=%lld id=%u width=%u height=%u vrefresh=%u clock_khz=%u\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(queried - progress.started).count()), crtc.crtc_id, crtc.mode.hdisplay, crtc.mode.vdisplay, crtc.mode.vrefresh, crtc.mode.clock);
+                commit_test.mode = crtc.mode;
+            }
+            commit_test.mode_query = queried + std::chrono::milliseconds(250);
+        }
         if (commit_test.calls == 1 && request->count_objs == 3)
         {
             const auto *objects = reinterpret_cast<const uint32_t *>(request->objs_ptr);
@@ -76,7 +91,7 @@ namespace DrmAutomation
                 for (const auto &property : properties.entries)
                 {
                     const std::string_view name = property.info.name;
-                    if (name.starts_with("core_") || name.starts_with("llcc_") || name.starts_with("dram_") || name.find("trigger") != std::string_view::npos || name.find("expected") != std::string_view::npos || name.find("fence") != std::string_view::npos) std::printf("DRM_TEST_PROPERTY object=%u name=%s value=%llu\n", object.first, property.info.name, static_cast<unsigned long long>(property.value));
+                    if (name.starts_with("core_") || name.starts_with("llcc_") || name.starts_with("dram_") || name.find("trigger") != std::string_view::npos || name.find("expected") != std::string_view::npos || name.find("fence") != std::string_view::npos || name.find("FENCE") != std::string_view::npos || name == "ACTIVE" || name == "SKIP_CONFIG" || name == "LAYERING_IDX" || name == "USER_SCEN" || name == "DISP_MODE" || name == "DOZE_ACTIVE") std::printf("DRM_TEST_PROPERTY object=%u name=%s value=%llu\n", object.first, property.info.name, static_cast<unsigned long long>(property.value));
                 }
             }
         }
@@ -206,7 +221,7 @@ namespace DrmAutomation
         ImGui::SetNextWindowBgAlpha(0.87f);
         ImGui::Begin("DRM Automation", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
         ImGui::TextUnformatted("DRM AUTOMATION");
-        ImGui::Text("%.*s | round %d / %d | %s", static_cast<int>(progress.mode.size()), progress.mode.data(), progress.round + 1, progress.rounds, commit_test.coordinated ? "coordinated" : "baseline");
+        ImGui::Text("%.*s | round %d / %d", static_cast<int>(progress.mode.size()), progress.mode.data(), progress.round + 1, progress.rounds);
         ImGui::Text("Direction %d deg | target %d deg", progress.geometry.orientation * 90, progress.target_orientation < 0 ? progress.geometry.orientation * 90 : progress.target_orientation * 90);
         ImGui::Text("%u x %u | completed %.1f FPS", progress.geometry.width, progress.geometry.height, progress.fps);
         ImGui::Text("Frames %llu | step %zu / %zu", static_cast<unsigned long long>(progress.completed), progress.step + 1, progress.steps);
@@ -232,7 +247,7 @@ namespace DrmAutomation
         int status = 0;
         const bool rapid = mode == "rotate-fast";
         const bool rotating = mode == "rotate" || mode == "rotate-busy" || rapid;
-        if ((!rotating && mode != "run" && mode != "baseline" && mode != "compare" && mode != "busy") || seconds < 1 || seconds > 120 || rounds < 1 || rounds > 12) return -EINVAL;
+        if ((!rotating && mode != "run" && mode != "busy") || seconds < 1 || seconds > 120 || rounds < 1 || rounds > 12) return -EINVAL;
         if (rotating && (rotations.empty() || rotations.size() > 64 || rotations.find_first_not_of("0123") != std::string_view::npos)) return -EINVAL;
         if (gDrmAtomicTestCommit || gTouchInput || ImGui::GetCurrentContext()) return -EBUSY;
         SessionScope session;
@@ -248,13 +263,14 @@ namespace DrmAutomation
             progress.round = round;
             progress.step = 0;
             progress.target_orientation = rotating ? rotations[0] - '0' : -1;
-            commit_test.coordinated = mode != "baseline" && (mode != "compare" || round % 2 != 0);
             commit_test.inject_busy = mode == "busy" || mode == "rotate-busy";
             commit_test.inject_rotation_busy = mode == "rotate-busy";
             commit_test.rotation_busy_pending.store(false);
             commit_test.busy_injections = commit_test.calls = commit_test.blocking = 0;
             commit_test.times.clear();
             commit_test.times.reserve(20000);
+            commit_test.mode = {};
+            commit_test.mode_query = {};
             status = rotating ? SetRotation(rotations[0]) : 0;
             if (status) return status;
             struct InputScope
@@ -268,7 +284,7 @@ namespace DrmAutomation
             VulkanImGuiRenderer renderer;
             status = renderer.Init(Setup);
             progress.geometry = renderer.GetDisplayInfo();
-            std::printf("DRM_TEST_INIT round=%d coordinated=%d status=%d\n", round, commit_test.coordinated, status);
+            std::printf("DRM_TEST_INIT round=%d status=%d\n", round, status);
             progress.started = std::chrono::steady_clock::now();
             const auto expected_extent = progress.geometry.GetExtent();
             DisplayGeometry reported_geometry{};
@@ -280,6 +296,12 @@ namespace DrmAutomation
             std::future<int> rotation_command;
             uint64_t loops = 0;
             int64_t max_draw_us = 0;
+            uint64_t completion_batches = 0;
+            uint64_t max_batch = 0;
+            VulkanDrmBackend::SubmissionTiming total_timing;
+            std::vector<int64_t> completion_gaps;
+            completion_gaps.reserve(20000);
+            auto last_completion = progress.started;
             while (!status && (rotating ? rotation_index < rotations.size() : std::chrono::steady_clock::now() - progress.started < std::chrono::seconds(seconds)))
             {
                 const auto started = std::chrono::steady_clock::now();
@@ -288,6 +310,18 @@ namespace DrmAutomation
                 max_draw_us = std::max<int64_t>(max_draw_us, std::chrono::duration_cast<std::chrono::microseconds>(now - started).count());
                 ++loops;
                 const uint64_t frames = renderer.GetPresentedFrames();
+                if (frames > progress.completed)
+                {
+                    if (completion_batches) completion_gaps.push_back(std::chrono::duration_cast<std::chrono::microseconds>(now - last_completion).count());
+                    last_completion = now;
+                    ++completion_batches;
+                    max_batch = std::max(max_batch, frames - progress.completed);
+                    const auto timing = renderer.GetSubmissionTiming();
+                    total_timing.record_us += timing.record_us;
+                    total_timing.submit_us += timing.submit_us;
+                    total_timing.present_us += timing.present_us;
+                    total_timing.completion_us += timing.completion_us;
+                }
                 progress.completed = frames;
                 progress.fps = frames / std::max(0.001, std::chrono::duration<double>(now - progress.started).count());
                 const auto geometry = renderer.GetDisplayInfo();
@@ -371,7 +405,13 @@ namespace DrmAutomation
             int64_t total_atomic_us = 0;
             for (const auto duration : commit_test.times) total_atomic_us += duration;
             if (!commit_test.times.empty()) std::printf("DRM_TEST_ATOMIC calls=%llu mean_us=%.1f p50_us=%lld p95_us=%lld max_us=%lld\n", static_cast<unsigned long long>(commit_test.calls), static_cast<double>(total_atomic_us) / commit_test.times.size(), static_cast<long long>(commit_test.times[commit_test.times.size() / 2]), static_cast<long long>(commit_test.times[commit_test.times.size() * 95 / 100]), static_cast<long long>(commit_test.times.back()));
-            std::printf("DRM_TEST_RESULT round=%d coordinated=%d frames=%llu seconds=%.6f fps=%.3f drawn=%llu loops=%llu max_draw_us=%lld status=%d detach=%d\n", round, commit_test.coordinated, static_cast<unsigned long long>(frames), elapsed, frames / std::max(0.001, elapsed), static_cast<unsigned long long>(progress.drawn), static_cast<unsigned long long>(loops), static_cast<long long>(max_draw_us), status, detached);
+            if (!completion_gaps.empty())
+            {
+                std::sort(completion_gaps.begin(), completion_gaps.end());
+                // 此处记录用户态观察到的回收批次间隔，不冒充面板实际扫描间隔。
+                std::printf("DRM_TEST_PACING batches=%llu max_batch=%llu gap_p50_us=%lld gap_p95_us=%lld gap_p99_us=%lld gap_max_us=%lld record_mean_us=%.1f submit_mean_us=%.1f present_mean_us=%.1f completion_mean_us=%.1f\n", static_cast<unsigned long long>(completion_batches), static_cast<unsigned long long>(max_batch), static_cast<long long>(completion_gaps[completion_gaps.size() / 2]), static_cast<long long>(completion_gaps[completion_gaps.size() * 95 / 100]), static_cast<long long>(completion_gaps[completion_gaps.size() * 99 / 100]), static_cast<long long>(completion_gaps.back()), static_cast<double>(total_timing.record_us) / completion_batches, static_cast<double>(total_timing.submit_us) / completion_batches, static_cast<double>(total_timing.present_us) / completion_batches, static_cast<double>(total_timing.completion_us) / completion_batches);
+            }
+            std::printf("DRM_TEST_RESULT round=%d frames=%llu seconds=%.6f fps=%.3f drawn=%llu loops=%llu max_draw_us=%lld status=%d detach=%d\n", round, static_cast<unsigned long long>(frames), elapsed, frames / std::max(0.001, elapsed), static_cast<unsigned long long>(progress.drawn), static_cast<unsigned long long>(loops), static_cast<long long>(max_draw_us), status, detached);
             if (status) return status;
             if (detached) return detached;
             if (!frames || (rotating && rotation_index != rotations.size())) return -ETIMEDOUT;
@@ -389,7 +429,7 @@ namespace DrmAutomation
     };
 
     inline constexpr Scenario Scenarios[] = {
-        {"run", "run", 10, 3, {}}, {"compare", "compare", 10, 6, {}}, {"rotate-four", "rotate", 2, 1, "01230"}, {"rotate", "rotate", 2, 3, RotationMatrix}, {"rotate-fast", "rotate-fast", 2, 6, RapidRotations}, {"startup", "startup", 3, 2, "0123"}, {"busy", "busy", 5, 2, {}}, {"rotate-busy", "rotate-busy", 2, 2, RotationMatrix}, {"lifecycle", "run", 5, 12, {}}, {"baseline", "baseline", 10, 1, {}},
+        {"run", "run", 10, 3, {}}, {"rotate-four", "rotate", 2, 1, "01230"}, {"rotate", "rotate", 2, 3, RotationMatrix}, {"rotate-fast", "rotate-fast", 2, 6, RapidRotations}, {"startup", "startup", 3, 2, "0123"}, {"busy", "busy", 5, 2, {}}, {"rotate-busy", "rotate-busy", 2, 2, RotationMatrix}, {"lifecycle", "run", 5, 12, {}},
     };
 
     struct Options
@@ -403,7 +443,7 @@ namespace DrmAutomation
     inline void PrintUsage(const char *program)
     {
         std::printf("Usage: %s --drm-test [all|scenario [seconds [rounds [rotations]]]]\n", program);
-        std::printf("Scenarios: run, compare, rotate-four, rotate, rotate-fast, startup, busy, rotate-busy, lifecycle, baseline\n");
+        std::printf("Scenarios: run, rotate-four, rotate, rotate-fast, startup, busy, rotate-busy, lifecycle\n");
         std::printf("Seconds: 1..120; rounds: 1..12; rotations: 1..64 digits from 0..3. No arguments or all runs the full suite.\n");
     }
 
@@ -451,7 +491,7 @@ namespace DrmAutomation
         if (status) return status;
         int first_error = 0;
         int failed = 0;
-        const size_t count = options.scenario ? 1 : std::size(Scenarios) - 1;
+        const size_t count = options.scenario ? 1 : std::size(Scenarios);
         for (size_t index = 0; index < count; ++index)
         {
             const auto &scenario = options.scenario ? *options.scenario : Scenarios[index];
