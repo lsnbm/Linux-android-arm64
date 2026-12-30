@@ -13,6 +13,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -77,10 +78,18 @@ private:
             frame.framebuffer.reset();
             frame.target.Reset();
             status = frame.target.Create(physical_device_, device_, render_pass_, extent.width, extent.height);
-            if (status) return status;
+            if (status)
+            {
+                std::fprintf(stderr, "DRM_INIT_FAILURE stage=scanout_image status=%d width=%u height=%u\n", status, extent.width, extent.height);
+                return status;
+            }
             const DrmBufferInfo buffer{extent.width, extent.height, frame.target.layout.rowPitch, frame.target.layout.offset, frame.target.allocation_size};
             status = importer_.GetOrCreateFbId(frame.target.memory_fd.get(), buffer, frame.framebuffer);
-            if (status) return status;
+            if (status)
+            {
+                std::fprintf(stderr, "DRM_INIT_FAILURE stage=framebuffer_import domain=errno status=%d pitch=%llu offset=%llu size=%llu\n", status, static_cast<unsigned long long>(buffer.pitch), static_cast<unsigned long long>(buffer.offset), static_cast<unsigned long long>(buffer.size));
+                return status;
+            }
             status = vkAllocateCommandBuffers(device_, &allocation, &frame.command);
             if (status) return status;
         }
@@ -93,11 +102,23 @@ public:
     {
         int status = 0;
         status = drm_.Open();
-        if (status) return status;
+        if (status)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=drm_open domain=errno status=%d\n", status);
+            return status;
+        }
         status = display_.Configure(extent.width, extent.height);
-        if (status) return status;
+        if (status)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=drm_configure domain=errno status=%d\n", status);
+            return status;
+        }
         status = display_.Query();
-        if (status) return status;
+        if (status)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=drm_query domain=errno status=%d\n", status);
+            return status;
+        }
         VkApplicationInfo application{};
         application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         application.pApplicationName = "LS_KTool";
@@ -108,6 +129,7 @@ public:
         status = vkCreateInstance(&instanceInfo, nullptr, &instance_);
         if (status)
         {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkCreateInstance domain=vulkan status=%d\n", status);
             instance_ = VK_NULL_HANDLE;
             return status;
         }
@@ -121,15 +143,24 @@ public:
         VkResult(VKAPI_PTR * getImageProperties)(VkPhysicalDevice, const VkPhysicalDeviceImageFormatInfo2 *, VkImageFormatProperties2 *) = reinterpret_cast<decltype(getImageProperties)>(vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceImageFormatProperties2"));
         void(VKAPI_PTR * getSemaphoreProperties)(VkPhysicalDevice, const VkPhysicalDeviceExternalSemaphoreInfo *, VkExternalSemaphoreProperties *) = reinterpret_cast<decltype(getSemaphoreProperties)>(vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceExternalSemaphoreProperties"));
         if (!getImageProperties || !getSemaphoreProperties) return -ENOSYS;
+        // VkResult 与 errno 的数值可能重叠，远端排查须保留能力项和原始查询结果。
         for (const auto candidate : devices)
         {
             VkPhysicalDeviceProperties properties{};
             vkGetPhysicalDeviceProperties(candidate, &properties);
-            if (properties.apiVersion < VK_API_VERSION_1_1) continue;
+            if (properties.apiVersion < VK_API_VERSION_1_1)
+            {
+                std::fprintf(stderr, "DRM_VK_REJECT gpu=\"%s\" reason=api_version api=%u.%u.%u required=1.1\n", properties.deviceName, VK_VERSION_MAJOR(properties.apiVersion), VK_VERSION_MINOR(properties.apiVersion), VK_VERSION_PATCH(properties.apiVersion));
+                continue;
+            }
             VkFormatProperties format{};
             vkGetPhysicalDeviceFormatProperties(candidate, VK_FORMAT_B8G8R8A8_UNORM, &format);
             constexpr VkFormatFeatureFlags required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;
-            if ((format.linearTilingFeatures & required) != required) continue;
+            if ((format.linearTilingFeatures & required) != required)
+            {
+                std::fprintf(stderr, "DRM_VK_REJECT gpu=\"%s\" vendor=0x%x driver=0x%x reason=bgra_linear_attachment linear_features=0x%x optimal_features=0x%x required=0x%x\n", properties.deviceName, properties.vendorID, properties.driverVersion, format.linearTilingFeatures, format.optimalTilingFeatures, required);
+                continue;
+            }
             VkPhysicalDeviceExternalImageFormatInfo external{};
             external.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO;
             external.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
@@ -145,14 +176,23 @@ public:
             VkImageFormatProperties2 imageProperties{};
             imageProperties.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2;
             imageProperties.pNext = &exported;
-            if (getImageProperties(candidate, &image, &imageProperties) != VK_SUCCESS || !(exported.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT)) continue;
+            status = getImageProperties(candidate, &image, &imageProperties);
+            if (status || !(exported.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT))
+            {
+                std::fprintf(stderr, "DRM_VK_REJECT gpu=\"%s\" reason=bgra_linear_opaque_fd status=%d external_features=0x%x compatible_handles=0x%x\n", properties.deviceName, status, exported.externalMemoryProperties.externalMemoryFeatures, exported.externalMemoryProperties.compatibleHandleTypes);
+                continue;
+            }
             VkPhysicalDeviceExternalSemaphoreInfo semaphore{};
             semaphore.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_SEMAPHORE_INFO;
             semaphore.handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
             VkExternalSemaphoreProperties semaphoreProperties{};
             semaphoreProperties.sType = VK_STRUCTURE_TYPE_EXTERNAL_SEMAPHORE_PROPERTIES;
             getSemaphoreProperties(candidate, &semaphore, &semaphoreProperties);
-            if (!(semaphoreProperties.externalSemaphoreFeatures & VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT)) continue;
+            if (!(semaphoreProperties.externalSemaphoreFeatures & VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT))
+            {
+                std::fprintf(stderr, "DRM_VK_REJECT gpu=\"%s\" reason=sync_fd_export features=0x%x compatible_handles=0x%x\n", properties.deviceName, semaphoreProperties.externalSemaphoreFeatures, semaphoreProperties.compatibleHandleTypes);
+                continue;
+            }
             uint32_t count = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(candidate, &count, nullptr);
             std::vector<VkQueueFamilyProperties> families(count);
@@ -165,8 +205,13 @@ public:
                 break;
             }
             if (physical_device_) break;
+            std::fprintf(stderr, "DRM_VK_REJECT gpu=\"%s\" reason=graphics_queue queue_families=%u\n", properties.deviceName, count);
         }
-        if (!physical_device_) return VK_ERROR_FEATURE_NOT_PRESENT;
+        if (!physical_device_)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=device_selection domain=vulkan status=%d name=VK_ERROR_FEATURE_NOT_PRESENT\n", VK_ERROR_FEATURE_NOT_PRESENT);
+            return VK_ERROR_FEATURE_NOT_PRESENT;
+        }
         const float priority = 1.0f;
         VkDeviceQueueCreateInfo queueInfo{};
         queueInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
@@ -183,6 +228,7 @@ public:
         status = vkCreateDevice(physical_device_, &deviceInfo, nullptr, &device_);
         if (status)
         {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkCreateDevice domain=vulkan status=%d\n", status);
             device_ = VK_NULL_HANDLE;
             return status;
         }
@@ -223,11 +269,12 @@ public:
             command_pool_ = VK_NULL_HANDLE;
             return status;
         }
+        // 保留低分辨率合成路径，超采样尺寸限制到 CRTC；绘制数据负责缩放与旋转。
         status = CreateFrames(extent);
         return status;
     }
 
-    private:
+private:
     // 单提交线程；atomic 接收后即交回，显示完成由主线程按 fence 顺序确认。
     static void PresentLoop(std::stop_token stop, VulkanDrmBackend *backend)
     {
@@ -264,10 +311,12 @@ public:
             auto &frame = frames_[index];
             uint32_t framebuffer = 0;
             status = atomic_.Complete(timeout, framebuffer, frame.timing.completion_us);
-            if (status) return status;
+            // 非零 framebuffer 表示 atomic 已消费该帧，错误完成也必须同步移出渲染队列。
+            if (status && !framebuffer) return status;
             if (framebuffer != frame.framebuffer->id) return -EPROTO;
-            last_timing_ = frame.timing;
-            sequence_.Complete(static_cast<size_t>(index), frames_.size(), true);
+            if (!status) last_timing_ = frame.timing;
+            sequence_.Complete(static_cast<size_t>(index), frames_.size(), !status);
+            if (status) return status;
             if (!drain) timeout = 0;
         }
         return status;
@@ -368,8 +417,8 @@ public:
     {
         int status = 0;
         if (!IsAvailable()) return -EBUSY;
-        const bool resized = extent != GetExtent();
-        if (!force && !resized)
+        const RenderExtent limited{std::min(extent.width, static_cast<uint32_t>(display_.crtc.mode.hdisplay)), std::min(extent.height, static_cast<uint32_t>(display_.crtc.mode.vdisplay))};
+        if (!force && limited == GetExtent())
         {
             status = display_.Query();
             if (status != -ESTALE && status != -EPIPE) return status;
@@ -382,7 +431,7 @@ public:
         if (status) return status;
         DiscardQueued();
         sequence_.Detach();
-        if (!resized) return status;
+        if (extent == GetExtent()) return status;
         status = vkDeviceWaitIdle(device_);
         if (status) return status;
         status = CreateFrames(extent);

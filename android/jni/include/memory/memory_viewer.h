@@ -3,7 +3,7 @@
 #include <future>
 #include <numeric>
 #include <span>
-#include "../base/memory_utils.h"
+#include "../business_base/memory_utils.h"
 #include "../architecture/disassembler.h"
 #include "../../thread-pool/include/BS_thread_pool.hpp"
 
@@ -141,11 +141,7 @@ public:
         try
         {
             if (!worker_) worker_.emplace(1);
-            disasmFuture_ = worker_->submit_task(
-                [base = base_, bytes = buffer_, disasmSize]
-                {
-                    return Disasm::gDisassembler->Disassemble(base, bytes.data(), disasmSize, Disasm::Disassembler::DEFAULT_MAX_INSTRUCTIONS, true);
-                });
+            disasmFuture_ = worker_->submit_task([base = base_, bytes = buffer_, disasmSize] { return Disasm::gDisassembler->Disassemble(base, bytes.data(), disasmSize, Disasm::Disassembler::DEFAULT_MAX_INSTRUCTIONS, true); });
         }
         catch (const std::bad_alloc &)
         {

@@ -22,7 +22,9 @@ public:
         BufferPool &pool_;
         uint8_t *data_;
 
-        Lease(BufferPool &pool, uint8_t *data) : pool_(pool), data_(data) {}
+        Lease(BufferPool &pool, uint8_t *data) : pool_(pool), data_(data)
+        {
+        }
 
     public:
         Lease(const Lease &) = delete;
@@ -37,7 +39,10 @@ public:
             pool_.ready_.notify_one();
         }
 
-        uint8_t *data() const noexcept { return data_; }
+        uint8_t *data() const noexcept
+        {
+            return data_;
+        }
     };
 
     BufferPool(size_t count, size_t bufferSize)

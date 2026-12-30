@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../logger/logger.h"
-#include "common/math/geometry2d.h"
+#include "math/geometry2d.h"
 #include "imgui/imgui.h"
 #include <algorithm>
 #include <cerrno>

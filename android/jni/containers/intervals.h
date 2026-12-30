@@ -14,10 +14,8 @@ namespace Intervals
         for (const auto &interval : intervals)
         {
             if (interval.first >= interval.second) continue;
-            if (count == 0 || interval.first > intervals[count - 1].second)
-                intervals[count++] = interval;
-            else
-                intervals[count - 1].second = std::max(intervals[count - 1].second, interval.second);
+            if (count == 0 || interval.first > intervals[count - 1].second) intervals[count++] = interval;
+            else intervals[count - 1].second = std::max(intervals[count - 1].second, interval.second);
         }
         intervals.resize(count);
     }
@@ -27,4 +25,4 @@ namespace Intervals
         const auto interval = std::ranges::upper_bound(intervals, value, {}, &std::pair<T, T>::second);
         return interval != intervals.end() && value >= interval->first;
     }
-}
+} // namespace Intervals

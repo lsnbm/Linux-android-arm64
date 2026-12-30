@@ -107,15 +107,19 @@ public:
         return device.GetFd();
     }
 
-    int Configure(uint32_t width, uint32_t height)
+    int Configure(uint32_t &width, uint32_t &height)
     {
+        int status = 0;
         if (GetFd() < 0) return -ENODEV;
         if (!width || !height) return -EINVAL;
         const auto previous = plane.info.plane_id;
         Reset();
         uint32_t crtcIndex = 0;
-        int status = FindDisplay(crtcIndex);
-        if (!status) status = SelectPlane(crtcIndex, width, height, previous);
+        status = FindDisplay(crtcIndex);
+        if (status) return status;
+        width = std::min(width, static_cast<uint32_t>(crtc.mode.hdisplay));
+        height = std::min(height, static_cast<uint32_t>(crtc.mode.vdisplay));
+        status = SelectPlane(crtcIndex, width, height, previous);
         return status;
     }
 

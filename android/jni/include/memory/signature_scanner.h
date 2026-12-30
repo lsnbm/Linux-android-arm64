@@ -1,8 +1,8 @@
 #pragma once
 #include "common/containers/byte_pattern.h"
 #include "../base/memory_utils.h"
-#include "../base/owned_fd.h"
-#include "../base/owned_file.h"
+#include "io/owned_fd.h"
+#include "io/owned_file.h"
 #include <cinttypes>
 #include <fstream>
 #include <ostream>

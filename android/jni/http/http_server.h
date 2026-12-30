@@ -19,9 +19,9 @@
 #include <ranges>
 #include <sys/socket.h>
 #include <unistd.h>
-#include "../../thread-pool/include/BS_thread_pool.hpp"
-#include "../../logger/logger.h"
-#include "../base/owned_fd.h"
+#include "thread-pool/include/BS_thread_pool.hpp"
+#include "logger/logger.h"
+#include "io/owned_fd.h"
 #include "http_request.h"
 #include "http_response.h"
 
@@ -45,9 +45,7 @@ class HttpServer
                                                  "{}"
                                                  "{}"
                                                  "\r\n{}",
-                                                 reply.status, reply.reason,
-                                                 reply.status == 204 ? std::string{} : std::format("Content-Length: {}\r\n", reply.body.size()),
-                                                 commonHeaders, reply.extraHeaders, reply.status == 204 ? std::string_view{} : std::string_view(reply.body));
+                                                 reply.status, reply.reason, reply.status == 204 ? std::string{} : std::format("Content-Length: {}\r\n", reply.body.size()), commonHeaders, reply.extraHeaders, reply.status == 204 ? std::string_view{} : std::string_view(reply.body));
         std::size_t sentTotal = 0;
         while (sentTotal < response.size())
         {
@@ -76,7 +74,10 @@ public:
     HttpServer() = default;
     HttpServer(const HttpServer &) = delete;
     HttpServer &operator=(const HttpServer &) = delete;
-    ~HttpServer() { shutdown(); }
+    ~HttpServer()
+    {
+        shutdown();
+    }
 
     int init(std::uint16_t port)
     {
@@ -85,7 +86,10 @@ public:
         struct Rollback
         {
             HttpServer *server;
-            ~Rollback() { if (server) server->shutdown(); }
+            ~Rollback()
+            {
+                if (server) server->shutdown();
+            }
         } rollback{this};
         try
         {
@@ -148,17 +152,25 @@ public:
                     const std::string address = addressBuffer;
                     if (std::ranges::find(printedAddresses, address) != printedAddresses.end()) continue;
                     printedAddresses.push_back(address);
-                    std::println(stderr, "[RPC] 局域网 [{}]: http://{}:{}/api/rpc", interfaceName, address, port);
-                    std::println(stderr, "[MCP] 局域网 [{}]: http://{}:{}/mcp", interfaceName, address, port);
+                    std::println(stderr, "[HTTP] 局域网 [{}]: http://{}:{}", interfaceName, address, port);
                 }
                 if (printedAddresses.empty()) std::println(stderr, "[HTTP] 未检测到局域网 IPv4 地址，HTTP 服务仍监听 http://0.0.0.0:{}", port);
             } while (false);
 
             rollback.server = nullptr;
         }
-        catch (const std::bad_alloc &) { return status = -ENOMEM; }
-        catch (const std::system_error &error) { return status = -error.code().value(); }
-        catch (...) { return status = -EIO; }
+        catch (const std::bad_alloc &)
+        {
+            return status = -ENOMEM;
+        }
+        catch (const std::system_error &error)
+        {
+            return status = -error.code().value();
+        }
+        catch (...)
+        {
+            return status = -EIO;
+        }
         return status;
     }
 
@@ -169,7 +181,10 @@ public:
         struct StopOnReturn
         {
             HttpServer &server;
-            ~StopOnReturn() { server.shutdown(); }
+            ~StopOnReturn()
+            {
+                server.shutdown();
+            }
         } stop{*this};
         try
         {
@@ -189,42 +204,57 @@ public:
 
                 // 每个连接只处理一个请求，限制空闲客户端长期占用工作线程。
                 constexpr timeval timeout{15, 0};
-                if (clients->get_tasks_queued() >= kListenBacklog ||
-                    setsockopt(client.get(), SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) != 0) continue;
-                clients->detach_task([handler, commonHeaders, client = std::move(client), clientAddr] {
-                    try
+                if (clients->get_tasks_queued() >= kListenBacklog || setsockopt(client.get(), SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) != 0) continue;
+                clients->detach_task(
+                    [handler, commonHeaders, client = std::move(client), clientAddr]
                     {
-                        char clientIp[INET_ADDRSTRLEN]{};
-                        if (inet_ntop(AF_INET, &clientAddr.sin_addr, clientIp, sizeof(clientIp)) == nullptr)
+                        try
                         {
-                            std::strncpy(clientIp, "未知地址", sizeof(clientIp) - 1);
-                            clientIp[sizeof(clientIp) - 1] = '\0';
-                        }
+                            char clientIp[INET_ADDRSTRLEN]{};
+                            if (inet_ntop(AF_INET, &clientAddr.sin_addr, clientIp, sizeof(clientIp)) == nullptr)
+                            {
+                                std::strncpy(clientIp, "未知地址", sizeof(clientIp) - 1);
+                                clientIp[sizeof(clientIp) - 1] = '\0';
+                            }
 
-                        const auto clientPort = ntohs(clientAddr.sin_port);
-                        Http::Request request;
-                        const int requestStatus = Http::Receive(client.get(), request);
-                        if (requestStatus != 0)
+                            const auto clientPort = ntohs(clientAddr.sin_port);
+                            Http::Request request;
+                            const int requestStatus = Http::Receive(client.get(), request);
+                            if (requestStatus != 0)
+                            {
+                                if (requestStatus == 413) sendHttpResponse(client.get(), {413, "Payload Too Large", R"({"ok":false,"error":"请求体过大"})"}, commonHeaders);
+                                else if (requestStatus == 431) sendHttpResponse(client.get(), {431, "Request Header Fields Too Large", R"({"ok":false,"error":"请求头过大"})"}, commonHeaders);
+                                else if (requestStatus == 400) sendHttpResponse(client.get(), {400, "Bad Request", R"({"ok":false,"error":"HTTP 请求格式无效"})"}, commonHeaders);
+                                return;
+                            }
+
+                            LS_LOGD_TAG_FMT("HTTP", "收到请求: {}:{} {} {}", clientIp, clientPort, request.method, request.path);
+                            const Http::Response response = handler(request);
+                            if (const int error = sendHttpResponse(client.get(), response, commonHeaders); error != 0) LS_LOGW_TAG("HTTP", "发送 HTTP 回复失败: %d", error);
+                        }
+                        catch (const std::exception &error)
                         {
-                            if (requestStatus == 413) sendHttpResponse(client.get(), {413, "Payload Too Large", R"({"ok":false,"error":"请求体过大"})"}, commonHeaders);
-                            else if (requestStatus == 431) sendHttpResponse(client.get(), {431, "Request Header Fields Too Large", R"({"ok":false,"error":"请求头过大"})"}, commonHeaders);
-                            else if (requestStatus == 400) sendHttpResponse(client.get(), {400, "Bad Request", R"({"ok":false,"error":"HTTP 请求格式无效"})"}, commonHeaders);
-                            return;
+                            LS_LOGE_TAG("HTTP", "处理请求失败: %s", error.what());
                         }
-
-                        LS_LOGD_TAG_FMT("HTTP", "收到请求: {}:{} {} {}", clientIp, clientPort, request.method, request.path);
-                        const Http::Response response = handler(request);
-                        if (const int error = sendHttpResponse(client.get(), response, commonHeaders); error != 0)
-                            LS_LOGW_TAG("HTTP", "发送 HTTP 回复失败: %d", error);
-                    }
-                    catch (const std::exception &error) { LS_LOGE_TAG("HTTP", "处理请求失败: %s", error.what()); }
-                    catch (...) { LS_LOGE_TAG("HTTP", "处理请求失败: unknown exception"); }
-                });
+                        catch (...)
+                        {
+                            LS_LOGE_TAG("HTTP", "处理请求失败: unknown exception");
+                        }
+                    });
             }
         }
-        catch (const std::bad_alloc &) { return status = -ENOMEM; }
-        catch (const std::system_error &error) { return status = -error.code().value(); }
-        catch (...) { return status = -EIO; }
+        catch (const std::bad_alloc &)
+        {
+            return status = -ENOMEM;
+        }
+        catch (const std::system_error &error)
+        {
+            return status = -error.code().value();
+        }
+        catch (...)
+        {
+            return status = -EIO;
+        }
         return status;
     }
 };

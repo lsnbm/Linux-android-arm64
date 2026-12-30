@@ -55,7 +55,10 @@ public:
         return pattern;
     }
 
-    size_t size() const noexcept { return elements_.size(); }
+    size_t size() const noexcept
+    {
+        return elements_.size();
+    }
 
     std::string format() const
     {

@@ -77,6 +77,9 @@ struct DrmPlane
         if (!status) status = GetMaximum(descriptor, "zpos");
         if (!status) status = GetMaximum(descriptor, "alpha");
         if (!status) status = Add("rotation", DRM_MODE_ROTATE_0, false);
+        // Reset the previous owner's scaler state for 1:1 RGB scanout.
+        for (const char *name : {"scaler_v1", "scaler_v2", "h_decimate", "v_decimate", "src_config"})
+            if (!status) status = Add(name, 0, false);
         if (!status) status = SetBlend(descriptor, "pixel blend mode", "Pre-multiplied");
         if (!status) status = SetBlend(descriptor, "blend_op", "premultiplied");
         return status;

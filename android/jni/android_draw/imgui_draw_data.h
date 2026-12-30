@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/math/geometry2d.h"
+#include "math/geometry2d.h"
 #include "imgui/imgui.h"
 #include "render_model.h"
 #include <algorithm>

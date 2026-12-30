@@ -1,0 +1,193 @@
+#include "android_drm/drm_atomic_state_manager.h"
+#include "android_draw/render_model.h"
+#include <cstdarg>
+#include <cstdio>
+
+static struct
+{
+    int commit_error = 0;
+    int ready = 1;
+    int query_error = 0;
+    int fence_status = 1;
+} fixture;
+
+extern "C" int __wrap_poll(pollfd *events, nfds_t count, int timeout)
+{
+    if (count != 1 || events[0].fd < 0)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    events[0].revents = fixture.fence_status < 0 ? POLLERR : POLLIN;
+    return fixture.ready;
+}
+
+extern "C" int __wrap_ioctl(int descriptor, unsigned long request, ...)
+{
+    if (descriptor < 0 || request != SYNC_IOC_FILE_INFO || fixture.query_error)
+    {
+        errno = fixture.query_error ? fixture.query_error : EINVAL;
+        return -1;
+    }
+    va_list arguments;
+    va_start(arguments, request);
+    auto *info = va_arg(arguments, sync_file_info *);
+    va_end(arguments);
+    info->status = fixture.fence_status;
+    return 0;
+}
+
+static int TestCommit(int descriptor, drm_mode_atomic *request)
+{
+    int status = 0;
+    if (fixture.commit_error)
+    {
+        errno = fixture.commit_error;
+        return -1;
+    }
+    if (!(request->flags & DRM_MODE_ATOMIC_NONBLOCK)) return status;
+    auto *values = reinterpret_cast<uint64_t *>(request->prop_values_ptr);
+    const auto *counts = reinterpret_cast<const uint32_t *>(request->count_props_ptr);
+    auto *output = reinterpret_cast<int *>(values[counts[0] + counts[1]]);
+    *output = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    if (*output < 0) return -1;
+    return status;
+}
+
+#define CHECK(condition) \
+    do \
+    { \
+        if (!(condition)) \
+        { \
+            std::printf("DRM_COMPLETION_FAIL line=%d condition=%s\n", __LINE__, #condition); \
+            return 1; \
+        } \
+    } while (0)
+
+static int TestCompletion(int timeout, int failure)
+{
+    int status = 0;
+    DrmDevice device;
+    DrmDisplayPipeline pipeline{device};
+    pipeline.connector = 69;
+    pipeline.connector_crtc_property = 11;
+    pipeline.out_fence_property = 13;
+    pipeline.crtc.crtc_id = 205;
+    pipeline.plane.info.plane_id = 132;
+    pipeline.plane.identifiers.resize(11);
+    pipeline.plane.values.resize(11);
+    DrmAtomicStateManager atomic{pipeline};
+    FrameSequence sequence;
+    auto active = std::make_shared<DrmFbIdHandle>();
+    auto failed = std::make_shared<DrmFbIdHandle>();
+    auto next = std::make_shared<DrmFbIdHandle>();
+    active->id = 100;
+    failed->id = 101;
+    next->id = 102;
+    std::weak_ptr<DrmFbIdHandle> active_reference = active;
+    std::weak_ptr<DrmFbIdHandle> failed_reference = failed;
+    std::weak_ptr<DrmFbIdHandle> next_reference = next;
+    uint32_t framebuffer = 0;
+    int64_t elapsed = 0;
+    fixture = {};
+    // ioctl 拒绝的帧不能入队，同一 framebuffer 随后仍可正常提交。
+    fixture.commit_error = EINVAL;
+    CHECK(atomic.ExecuteAtomicCommit(active) == -EINVAL);
+    CHECK(atomic.Complete(timeout, framebuffer, elapsed) == -ENODATA);
+    CHECK(!atomic.Detach());
+    fixture.commit_error = 0;
+    CHECK(!atomic.ExecuteAtomicCommit(active) && sequence.Submit(0, 4));
+    CHECK(!atomic.Complete(timeout, framebuffer, elapsed) && framebuffer == 100);
+    sequence.Complete(0, 4, true);
+    CHECK(!atomic.ExecuteAtomicCommit(failed) && sequence.Submit(1, 4));
+    CHECK(!atomic.ExecuteAtomicCommit(next) && sequence.Submit(2, 4));
+    active.reset();
+    failed.reset();
+    next.reset();
+    framebuffer = 0;
+
+    // 超时、查询失败和未完成状态均须保留队首及其 framebuffer 引用。
+    fixture.ready = 0;
+    CHECK(atomic.Complete(timeout, framebuffer, elapsed) == -EINPROGRESS && !framebuffer);
+    CHECK(!failed_reference.expired());
+    fixture.ready = 1;
+    fixture.query_error = EIO;
+    CHECK(atomic.Complete(timeout, framebuffer, elapsed) == -EIO && !framebuffer);
+    CHECK(!failed_reference.expired());
+    fixture.query_error = 0;
+    fixture.fence_status = 0;
+    CHECK(atomic.Complete(timeout, framebuffer, elapsed) == -EINPROGRESS && !framebuffer);
+    CHECK(!failed_reference.expired());
+
+    // 失败完成只消费一次，保留原显示帧，并允许后续成功帧继续推进。
+    fixture.fence_status = failure;
+    CHECK(atomic.Complete(timeout, framebuffer, elapsed) == failure && framebuffer == 101);
+    sequence.Complete(1, 4, false);
+    CHECK(failed_reference.expired() && !active_reference.expired());
+    CHECK(sequence.presented == 1 && sequence.displayed == 0 && sequence.pending_count == 1);
+    fixture.fence_status = 1;
+    CHECK(!atomic.Complete(timeout, framebuffer, elapsed) && framebuffer == 102);
+    sequence.Complete(2, 4, true);
+    CHECK(active_reference.expired() && !next_reference.expired());
+    CHECK(sequence.presented == 2 && sequence.displayed == 2 && !sequence.pending_count);
+    CHECK(atomic.Complete(timeout, framebuffer, elapsed) == -ENODATA && !framebuffer);
+    CHECK(!atomic.Detach());
+    CHECK(next_reference.expired());
+    return status;
+}
+
+int main()
+{
+    int status = 0;
+    gDrmAtomicTestCommit = TestCommit;
+    for (int scalerVersion : {0, 1, 2})
+    {
+        fixture = {};
+        DrmDevice device;
+        DrmDisplayPipeline pipeline{device};
+        pipeline.connector = 69;
+        pipeline.connector_crtc_property = 101;
+        pipeline.out_fence_property = 102;
+        pipeline.crtc.crtc_id = 205;
+        pipeline.crtc.mode.hdisplay = 1904;
+        pipeline.crtc.mode.vdisplay = 3040;
+        pipeline.plane.info.plane_id = 97;
+        for (const char *name : {"FB_ID", "CRTC_ID", "IN_FENCE_FD", "SRC_X", "SRC_Y", "SRC_W", "SRC_H", "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H"})
+        {
+            auto &property = pipeline.plane.properties.entries.emplace_back();
+            property.info.prop_id = static_cast<uint32_t>(pipeline.plane.properties.entries.size());
+            std::snprintf(property.info.name, sizeof(property.info.name), "%s", name);
+        }
+        if (scalerVersion)
+            for (const char *name : {scalerVersion == 1 ? "scaler_v1" : "scaler_v2", "h_decimate", "v_decimate", "src_config"})
+            {
+                auto &property = pipeline.plane.properties.entries.emplace_back();
+                property.info.prop_id = static_cast<uint32_t>(pipeline.plane.properties.entries.size());
+                property.value = 123;
+                std::snprintf(property.info.name, sizeof(property.info.name), "%s", name);
+            }
+        CHECK(!pipeline.plane.Configure(-1, pipeline.crtc.crtc_id, pipeline.crtc.mode.hdisplay, pipeline.crtc.mode.vdisplay));
+        CHECK(pipeline.plane.identifiers.size() == static_cast<size_t>(scalerVersion ? 15 : 11));
+        CHECK(pipeline.plane.values[5] == uint64_t{1904} << 16 && pipeline.plane.values[6] == uint64_t{3040} << 16);
+        CHECK(pipeline.plane.values[9] == 1904 && pipeline.plane.values[10] == 3040);
+        for (size_t index = 11; index < pipeline.plane.values.size(); ++index) CHECK(!pipeline.plane.values[index]);
+        DrmAtomicStateManager atomic{pipeline};
+        auto framebuffer = std::make_shared<DrmFbIdHandle>();
+        framebuffer->id = 100;
+        uint32_t completed = 0;
+        int64_t elapsed = 0;
+        CHECK(!atomic.ExecuteAtomicCommit(framebuffer));
+        CHECK(!atomic.Complete(0, completed, elapsed) && completed == framebuffer->id);
+        CHECK(!atomic.Detach());
+    }
+    std::puts("DRM_PLANE_CONFIG_PASS cases=3 hardware=not_tested");
+    for (int timeout : {0, 20})
+        for (int failure : {-ESTALE, -ECANCELED, -EIO})
+        {
+            status = TestCompletion(timeout, failure);
+            if (status) return status;
+        }
+    gDrmAtomicTestCommit = nullptr;
+    std::puts("DRM_COMPLETION_PASS cases=6 hardware=not_tested");
+    return status;
+}

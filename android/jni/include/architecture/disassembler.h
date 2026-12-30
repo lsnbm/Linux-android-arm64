@@ -126,12 +126,10 @@ namespace Disasm
                     if (pos > 0) bytesStr[pos - 1] = '\0';
                     LS_LOGI_TAG("Disassembler", "0x%llX: %-12s %-7s %s", (unsigned long long)line.address, bytesStr, line.mnemonic, line.op_str);
                 }
-
             }
 
             return results;
         }
-
     };
 
     inline std::unique_ptr<Disassembler> gDisassembler = nullptr;

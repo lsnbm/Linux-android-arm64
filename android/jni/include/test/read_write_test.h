@@ -112,12 +112,13 @@ inline int RunReadWriteTest()
                 readBytes = dr->Read(testAddr, readValues.data(), ARRAY_BYTES);
                 if (readBytes > 0) readTransferred += static_cast<size_t>(readBytes);
             }
-            else for (int i = 0; i < TEST_COUNT; ++i)
-            {
-                readBytes = dr->Read(testAddr + static_cast<uint64_t>(i * sizeof(int)), &readValues[static_cast<size_t>(i)], sizeof(int));
-                if (readBytes > 0) readTransferred += static_cast<size_t>(readBytes);
-                transferFailed[static_cast<size_t>(i)] = readBytes != static_cast<int>(sizeof(int));
-            }
+            else
+                for (int i = 0; i < TEST_COUNT; ++i)
+                {
+                    readBytes = dr->Read(testAddr + static_cast<uint64_t>(i * sizeof(int)), &readValues[static_cast<size_t>(i)], sizeof(int));
+                    if (readBytes > 0) readTransferred += static_cast<size_t>(readBytes);
+                    transferFailed[static_cast<size_t>(i)] = readBytes != static_cast<int>(sizeof(int));
+                }
             auto t1 = std::chrono::high_resolution_clock::now();
             auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
 
@@ -147,12 +148,13 @@ inline int RunReadWriteTest()
                 writeBytes = dr->Write(testAddr, writeValues.data(), ARRAY_BYTES);
                 if (writeBytes > 0) writeTransferred += static_cast<size_t>(writeBytes);
             }
-            else for (int i = 0; i < TEST_COUNT; ++i)
-            {
-                writeBytes = dr->Write(testAddr + static_cast<uint64_t>(i * sizeof(int)), &writeValues[static_cast<size_t>(i)], sizeof(int));
-                if (writeBytes > 0) writeTransferred += static_cast<size_t>(writeBytes);
-                transferFailed[static_cast<size_t>(i)] = writeBytes != static_cast<int>(sizeof(int));
-            }
+            else
+                for (int i = 0; i < TEST_COUNT; ++i)
+                {
+                    writeBytes = dr->Write(testAddr + static_cast<uint64_t>(i * sizeof(int)), &writeValues[static_cast<size_t>(i)], sizeof(int));
+                    if (writeBytes > 0) writeTransferred += static_cast<size_t>(writeBytes);
+                    transferFailed[static_cast<size_t>(i)] = writeBytes != static_cast<int>(sizeof(int));
+                }
             auto t1 = std::chrono::high_resolution_clock::now();
             auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
 

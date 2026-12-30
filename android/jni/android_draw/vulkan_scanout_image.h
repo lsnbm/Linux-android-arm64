@@ -1,9 +1,10 @@
 #pragma once
 
-#include "include/base/owned_fd.h"
+#include "io/owned_fd.h"
 #include <vulkan/vulkan.h>
 #include <cerrno>
 #include <cstdint>
+#include <cstdio>
 
 struct VulkanScanoutImage
 {
@@ -59,6 +60,7 @@ struct VulkanScanoutImage
 
     int AllocateImage(VkPhysicalDevice physicalDevice, const VkMemoryRequirements &requirements)
     {
+        int status = 0;
         VkPhysicalDeviceMemoryProperties available{};
         vkGetPhysicalDeviceMemoryProperties(physicalDevice, &available);
         uint32_t selected = available.memoryTypeCount;
@@ -71,7 +73,11 @@ struct VulkanScanoutImage
             selected = index;
             break;
         }
-        if (selected == available.memoryTypeCount) return VK_ERROR_FEATURE_NOT_PRESENT;
+        if (selected == available.memoryTypeCount)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=memory_type domain=vulkan status=%d memory_type_bits=0x%x memory_type_count=%u\n", VK_ERROR_FEATURE_NOT_PRESENT, requirements.memoryTypeBits, available.memoryTypeCount);
+            return VK_ERROR_FEATURE_NOT_PRESENT;
+        }
         VkMemoryDedicatedAllocateInfo dedicated{};
         dedicated.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
         dedicated.image = image;
@@ -84,11 +90,14 @@ struct VulkanScanoutImage
         allocation.pNext = &exported;
         allocation.allocationSize = requirements.size;
         allocation.memoryTypeIndex = selected;
-        return vkAllocateMemory(device, &allocation, nullptr, &image_memory);
+        status = vkAllocateMemory(device, &allocation, nullptr, &image_memory);
+        if (status) std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkAllocateMemory domain=vulkan status=%d memory_type=%u size=%llu\n", status, selected, static_cast<unsigned long long>(requirements.size));
+        return status;
     }
 
     int Create(VkPhysicalDevice physicalDevice, VkDevice owner, VkRenderPass pass, uint32_t width, uint32_t height)
     {
+        int status = 0;
         if (device) return -EALREADY;
         if (!owner || !physicalDevice || !pass || !width || !height || width > 16384 || height > 16384) return -EINVAL;
         device = owner;
@@ -117,14 +126,22 @@ struct VulkanScanoutImage
         imageInfo.tiling = VK_IMAGE_TILING_LINEAR;
         imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        int status = vkCreateImage(device, &imageInfo, nullptr, &image);
-        if (status) return status;
+        status = vkCreateImage(device, &imageInfo, nullptr, &image);
+        if (status)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkCreateImage domain=vulkan status=%d format=%d tiling=%d usage=0x%x handle_type=0x%x\n", status, imageInfo.format, imageInfo.tiling, imageInfo.usage, external.handleTypes);
+            return status;
+        }
         VkMemoryRequirements requirements{};
         vkGetImageMemoryRequirements(device, image, &requirements);
         status = AllocateImage(physicalDevice, requirements);
         if (status) return status;
         status = vkBindImageMemory(device, image, image_memory, 0);
-        if (status) return status;
+        if (status)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkBindImageMemory domain=vulkan status=%d\n", status);
+            return status;
+        }
         const VkImageSubresource subresource{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
         vkGetImageSubresourceLayout(device, image, &subresource, &layout);
         VkMemoryGetFdInfoKHR exported{};
@@ -134,7 +151,11 @@ struct VulkanScanoutImage
         int exportedDescriptor = -1;
         status = getMemoryFd(device, &exported, &exportedDescriptor);
         memory_fd.reset(exportedDescriptor);
-        if (status) return status;
+        if (status)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=vkGetMemoryFdKHR domain=vulkan status=%d handle_type=0x%x\n", status, exported.handleType);
+            return status;
+        }
         allocation_size = requirements.size;
         VkImageViewCreateInfo viewInfo{};
         viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -169,7 +190,7 @@ struct VulkanScanoutImage
         if (status) return status;
         extent = {width, height};
         rollback.frame = nullptr;
-        return 0;
+        return status;
     }
 
     void AcquireForRender(VkCommandBuffer command, uint32_t queueFamily) const

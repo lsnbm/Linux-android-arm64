@@ -2,8 +2,9 @@
 
 #include "drm_display_pipeline.h"
 #include "drm_fb_importer.h"
-#include "include/base/sync_fence.h"
+#include "drm_sync_fence.h"
 #include <chrono>
+#include <cstdio>
 #include <fcntl.h>
 #include <mutex>
 
@@ -82,6 +83,22 @@ class DrmAtomicStateManager
         request.prop_values_ptr = reinterpret_cast<uint64_t>(values.data());
         status = (gDrmAtomicTestCommit ? gDrmAtomicTestCommit(pipeline_.GetFd(), &request) : ioctl(pipeline_.GetFd(), DRM_IOCTL_MODE_ATOMIC, &request)) < 0 ? -errno : 0;
         Io::Fd returnedFence{fence};
+        if (status && status != -EBUSY && status != -EAGAIN)
+        {
+            // 保存实际提交值，区分属性校验失败与提交后的 fence 错误。
+            std::fprintf(stderr, "DRM_ATOMIC_FAILURE stage=ioctl domain=errno status=%d flags=0x%x fb=%u connector=%u plane=%u crtc=%u mode_width=%u mode_height=%u\n", status, request.flags, framebuffer, pipeline_.connector, plane.info.plane_id, pipeline_.crtc.crtc_id, pipeline_.crtc.mode.hdisplay, pipeline_.crtc.mode.vdisplay);
+            for (uint32_t index = 0; index < planeCount; ++index)
+            {
+                const char *name = "unknown";
+                for (const auto &property : plane.properties.entries)
+                    if (property.info.prop_id == properties[index + 1])
+                    {
+                        name = property.info.name;
+                        break;
+                    }
+                std::fprintf(stderr, "DRM_ATOMIC_PROPERTY object=%u id=%u name=%.*s value=%llu\n", plane.info.plane_id, properties[index + 1], DRM_PROP_NAME_LEN, name, static_cast<unsigned long long>(values[index + 1]));
+            }
+        }
         if (status) return status;
         if (completion) completion->reset(returnedFence.release());
         return status;
@@ -120,6 +137,8 @@ public:
     int Complete(int timeout, uint32_t &framebuffer, int64_t &elapsedUs)
     {
         int status = 0;
+        framebuffer = 0;
+        bool completed = false;
         std::unique_lock lock{pending_.lock, std::defer_lock};
         if (timeout == 0)
         {
@@ -133,20 +152,22 @@ public:
             Io::Fd waiting{fcntl(pending_.frames[pending_.head].completion.get(), F_DUPFD_CLOEXEC, 0)};
             if (waiting.get() < 0) return -errno;
             lock.unlock();
-            status = Io::FenceStatus(waiting, timeout);
-            if (status) return status;
+            status = Io::FenceStatus(waiting, timeout, completed);
+            if (!completed) return status;
             lock.lock();
             if (generation != pending_.generation || !pending_.count) return -ECANCELED;
         }
         else
         {
-            status = Io::FenceStatus(pending_.frames[pending_.head].completion, 0);
-            if (status) return status;
+            status = Io::FenceStatus(pending_.frames[pending_.head].completion, 0, completed);
+            if (!completed) return status;
         }
         auto &staged = pending_.frames[pending_.head];
         framebuffer = staged.framebuffer->id;
         elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - staged.started).count();
-        pending_.active = std::move(staged.framebuffer);
+        if (status) std::fprintf(stderr, "DRM_ATOMIC_FAILURE stage=completion_fence domain=errno status=%d fb=%u elapsed_us=%lld\n", status, framebuffer, static_cast<long long>(elapsedUs));
+        // 失败帧已结束也要出队，但不能替换仍在扫描的上一张成功帧。
+        if (!status) pending_.active = std::move(staged.framebuffer);
         staged.Reset();
         pending_.head = (pending_.head + 1) % pending_.frames.size();
         --pending_.count;

@@ -1,5 +1,5 @@
 #pragma once
-#include "common/math/decimal_range.h"
+#include "math/decimal_range.h"
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -18,13 +18,19 @@ namespace MemUtils
     {
         switch (type)
         {
-        case Types::DataType::I8: return fn.template operator()<int8_t>();
-        case Types::DataType::I16: return fn.template operator()<int16_t>();
-        case Types::DataType::I64: return fn.template operator()<int64_t>();
-        case Types::DataType::Float: return fn.template operator()<float>();
-        case Types::DataType::Double: return fn.template operator()<double>();
+        case Types::DataType::I8:
+            return fn.template operator()<int8_t>();
+        case Types::DataType::I16:
+            return fn.template operator()<int16_t>();
+        case Types::DataType::I64:
+            return fn.template operator()<int64_t>();
+        case Types::DataType::Float:
+            return fn.template operator()<float>();
+        case Types::DataType::Double:
+            return fn.template operator()<double>();
         case Types::DataType::I32:
-        default: return fn.template operator()<int32_t>();
+        default:
+            return fn.template operator()<int32_t>();
         }
     }
 
@@ -77,8 +83,7 @@ namespace MemUtils
             if (!IsValidFloat(target)) return false;
             if constexpr (std::is_floating_point_v<T>)
             {
-                if (floatRange.enabled)
-                    return value == target || (value >= static_cast<T>(floatRange.lower) && value <= static_cast<T>(floatRange.upper));
+                if (floatRange.enabled) return value == target || (value >= static_cast<T>(floatRange.lower) && value <= static_cast<T>(floatRange.upper));
             }
             return value == target;
         case FuzzyMode::Greater:
@@ -105,4 +110,4 @@ namespace MemUtils
             return false;
         }
     }
-}
+} // namespace MemUtils

@@ -11,10 +11,20 @@
 class FloatingKeyboard
 {
 public:
-    enum class Result { None, Accepted, Cancelled };
+    enum class Result
+    {
+        None,
+        Accepted,
+        Cancelled
+    };
 
 private:
-    enum class Mode { Letters, Numbers, Symbols };
+    enum class Mode
+    {
+        Letters,
+        Numbers,
+        Symbols
+    };
     Mode mode = Mode::Letters;
     std::string draft, window_title;
     char *target_buffer = nullptr; // 借用至确认或关闭，析构不提交草稿、不释放调用方缓冲区。
@@ -146,8 +156,7 @@ public:
             ImGui::SetWindowFontScale(scale);
             // 窗口边界修正
             const ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-            const ImVec2 bounded(std::clamp(pos.x, 0.0f, std::max(0.0f, display.x - size.x)),
-                                 std::clamp(pos.y, 0.0f, std::max(0.0f, display.y - size.y)));
+            const ImVec2 bounded(std::clamp(pos.x, 0.0f, std::max(0.0f, display.x - size.x)), std::clamp(pos.y, 0.0f, std::max(0.0f, display.y - size.y)));
             if (pos.x != bounded.x || pos.y != bounded.y) ImGui::SetWindowPos(bounded);
 
             // ===== 输入预览 + 复制/粘贴/清空按钮 =====
@@ -195,8 +204,7 @@ public:
 
             if (letters)
             {
-                KeyButton(caps_lock_active ? "CAPS###shift" : (upper ? "SHIFT###shift" : "shift###shift"), wide,
-                          upper ? ImVec4(0.3f, 0.45f, 0.7f, 1.0f) : ImVec4(0.3f, 0.3f, 0.35f, 1.0f));
+                KeyButton(caps_lock_active ? "CAPS###shift" : (upper ? "SHIFT###shift" : "shift###shift"), wide, upper ? ImVec4(0.3f, 0.45f, 0.7f, 1.0f) : ImVec4(0.3f, 0.3f, 0.35f, 1.0f));
                 if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0))
                 {
                     caps_lock_active = !caps_lock_active;

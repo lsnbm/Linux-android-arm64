@@ -79,7 +79,7 @@ GitHub 的 Download ZIP 不包含子模块源码，请使用 Git 克隆仓库。
 
 8. [用户态封装和辅助工具](#11-用户态封装要点)
    - [android/jni/driver/driver.h](android/jni/driver/driver.h) 提供共享内存通信和 C++ 接口。
-   - Android 内存工具提供内存搜索、地址查看、反汇编和模块 dump，内置 HTTP/MCP 服务供桌面调试器与 MCP 客户端调用。
+   - Android 内存工具提供内存搜索、地址查看、反汇编和模块 dump，内置 MCP 调试服务；独立的无驱动远程 Shell 模式通过 HTTP RPC 执行系统命令。
 
 9. 虚拟传感器与进程监控
    - 陀螺仪与 GNSS 数据上报。
@@ -120,9 +120,21 @@ GitHub 的 Download ZIP 不包含子模块源码，请使用 Git 克隆仓库。
 | [lsdriver/network/README.md](lsdriver/network/README.md) | 独立的内核 IPv4 DNS 与 Ping 工具 |
 | [android/jni/driver/driver.h](android/jni/driver/driver.h) | 用户态 C++ 驱动封装 |
 | [android/jni/src/main.cpp](android/jni/src/main.cpp) | Android 程序入口和本机界面 |
-| [android/jni/include/application/service.h](android/jni/include/application/service.h) | 唯一 C++ 应用服务：业务分发、校验、结果组装与请求串行化 |
-| [android/jni/include/service/http_server.h](android/jni/include/service/http_server.h)、[android/jni/include/service/http_router.h](android/jni/include/service/http_router.h) | 共用 HTTP 通信与路径路由 |
-| [android/jni/include/service/rpc_adapter.h](android/jni/include/service/rpc_adapter.h)、[android/jni/include/service/mcp_adapter.h](android/jni/include/service/mcp_adapter.h) | RPC 与 MCP 协议适配 |
+| [android/jni/README.md](android/jni/README.md) | 公共基础组件的目录职责、接口与引用方式 |
+| [android/jni/containers/](android/jni/containers/) | 通用容器、缓冲池、字节模式及区间算法 |
+| [android/jni/math/](android/jni/math/) | 向量、变换、投影、二维坐标与数值算法 |
+| [android/jni/process/](android/jni/process/) | 通用进程操作与 ARM64 远程调用 |
+| [android/jni/text/](android/jni/text/) | 文本、数值解析与字符编码处理 |
+| [android/jni/logger/system_log.h](android/jni/logger/system_log.h) | 内核日志快照读取与驱动监控标签过滤 |
+| [android/jni/include/business_base/](android/jni/include/business_base/) | 业务基础：配置、扫描类型、比较规则和驱动相关内存辅助函数 |
+| [android/jni/include/application/service.h](android/jni/include/application/service.h) | C++ 调试应用服务：业务分发、校验、结果组装与请求串行化 |
+| [android/jni/http/http_server.h](android/jni/http/http_server.h)、[android/jni/http/http_request.h](android/jni/http/http_request.h)、[android/jni/http/http_response.h](android/jni/http/http_response.h) | 公共 HTTP 服务、请求解析与响应结构 |
+| [android/jni/http/pinggy_tunnel.h](android/jni/http/pinggy_tunnel.h) | 默认 Pinggy SDK 隧道，进程内线程与生命周期管理 |
+| [android/jni/pinggy/prepare.sh](android/jni/pinggy/prepare.sh) | 校验 SDK/OpenSSL 源码并准备 Android 静态依赖 |
+| [android/jni/http/cloudflared_tunnel.h](android/jni/http/cloudflared_tunnel.h) | 保留的 cloudflared 子进程实现，默认不启用 |
+| [android/jni/http/rpc_adapter.h](android/jni/http/rpc_adapter.h)、[android/jni/include/application/mcp_adapter.h](android/jni/include/application/mcp_adapter.h) | 通用 RPC 适配与应用 MCP 工具定义 |
+| [android/jni/include/application/http_router.h](android/jni/include/application/http_router.h) | 应用路由与模式端点选择 |
+| [android/jni/include/application/shell_executor.h](android/jni/include/application/shell_executor.h) | 独立 Shell RPC 分发与命令执行，不依赖驱动 |
 | [windows/LuckyStar.py](windows/LuckyStar.py)、[windows/http_bridge.py](windows/http_bridge.py) | Python 桌面界面和 HTTP 桥接 |
 
 ---
@@ -477,20 +489,24 @@ Windows 下在仓库根目录执行：
 .\build_all_ndk.ps1 -Jobs 12
 ```
 
-默认使用环境变量 `ANDROID_NDK_HOME` 下的 `ndk-build.cmd`，也可通过 `-NdkBuild 'D:\AndroidBuildEnv\ndk\29.0.14206865\ndk-build.cmd'` 手动指定本机路径。脚本会下载并校验内嵌的 ARM64 cloudflared 资源，再调用 `ndk-build`。
+默认使用环境变量 `ANDROID_NDK_HOME` 下的 `ndk-build.cmd`，也可通过 `-NdkBuild 'D:\AndroidBuildEnv\ndk\29.0.14206865\ndk-build.cmd'` 手动指定本机路径。脚本先通过 WSL 准备 Pinggy SDK 0.4.1 与 OpenSSL 3.5.10 静态依赖，再调用 `ndk-build`。设备端不需要 SSH、Termux、Pinggy CLI 或额外 `.so`。
+
+首次准备需要 WSL 中的 `curl`、`tar`、`patch`、`perl`、`make` 和 Linux 版 NDK。可用 `-PinggyNdk '/path/to/android-ndk-r29'` 指定 WSL 内的 NDK；未指定时依次使用 WSL 的 `ANDROID_NDK_ROOT`、`ANDROID_NDK_HOME`，最后尝试 `/opt/kernelsu-ndk/android-ndk-r29`。Windows NDK 路径不能代替 Linux NDK。
+
+[android/jni/pinggy/prepare.sh](android/jni/pinggy/prepare.sh) 固定源码版本并校验 SHA256，下载缓存和生成依赖分别放在该目录的 `.build/`、`.deps/` 中，不提交 Git。后续构建复用静态库。TLS 补丁启用证书链和主机名校验，使用 SDK 内置根证书，不关闭验证。再分发产物时需保留依赖源码中的 Apache-2.0 许可及声明，位于 `.deps/libpinggy/LICENSE` 和 `.deps/openssl/LICENSE.txt`。
 
 构建产物位于 `android/libs/arm64-v8a/LS_KTool`。默认构建目标会通过 ADB 推送到设备，再用 `su` 安装到 `/data/adb/akernel/LS_KTool`，因此需要将 `adb` 加入 `PATH`，连接已授权且可使用 root shell 的设备。连接多台设备时，可先设置 `ANDROID_SERIAL` 选择目标。
 
 ### 12.3 加载与启动
 
-打包后的模块位于 `lsdriver/byte_stream/`，按设备实际内核版本选择对应 `.ko` 文件后自行推送并加载：
+远程 Shell 模式 `5` 无需加载驱动。其他模式会先连接驱动，握手失败时尝试自动加载内嵌模块。也可以从 `lsdriver/byte_stream/` 按设备实际内核版本选择对应 `.ko` 文件后自行推送并加载：
 
 ```powershell
 adb push lsdriver/byte_stream/6.1-Android14.ko /data/local/tmp/6.1-Android14.ko
 adb shell su -c 'insmod /data/local/tmp/6.1-Android14.ko'
 ```
 
-模块初始化时会把 `LSDRIVER_VERSION` 写入内核日志。加载成功后启动 Android 程序：
+模块初始化时会把 `LSDRIVER_VERSION` 写入内核日志。以 root 身份启动 Android 程序：
 
 ```sh
 cd /data/adb/akernel
@@ -505,24 +521,27 @@ cd /data/adb/akernel
 | `1` | 内存读写测试 |
 | `2` | 触摸测试 |
 | `3` | 本机内存工具 |
-| `4` | HTTP/MCP 服务 |
-| `5` | 陀螺仪测试 |
-| `6` | 定位测试 |
+| `4` | MCP 服务器，使用驱动，仅开放 `/mcp` 调试接口 |
+| `5` | 远程 Shell，RPC，无驱动，仅开放 `/api/rpc` 业务接口 |
+| `6` | 陀螺仪测试 |
+| `7` | 定位测试 |
+| `8` | DRM 自动化测试；`--drm-test` 也进入此模式 |
 
-选择后程序转入后台，标准输出与错误输出写入 `/storage/emulated/0/log.txt`：每次启动覆盖旧内容，文件不存在时创建。模式 `4` 的局域网 HTTP/MCP 地址和 cloudflared 的公网隧道输出共用此文件。HTTP 和 MCP 监听端口 `9494`，桌面调试器使用 `/api/rpc`，MCP 客户端使用 `/mcp`。服务提供进程调试操作，应只向受信任的客户端开放。
+选择后程序转入后台，标准输出与错误输出写入启动目录的 `./log.txt`：每次启动覆盖旧内容，文件不存在时创建。模式 `4` 和 `5` 复用 HTTP 实现、端口 `9494` 和 Pinggy SDK 隧道，两种模式择一启动，均保留 `/health` 和 OPTIONS 响应。SDK 在进程内工作线程中运行，不启动隧道子进程。日志显示局域网与公网 HTTP 基址，以及当前模式使用的接口路径。
 
-### 12.4 Windows 调试器与 MCP
+启动流程直接使用 `./`，后台化不改变工作目录。HTTP 实例锁为 `./.ls_ktool_http_9494.lock`。
 
-先在 Android 端启动模式 `4`，再运行 [windows/LuckyStar.py](windows/LuckyStar.py)：
+公网地址可直接访问健康检查、MCP 或 RPC，无需 `Authorization` 请求头；HTTPS、证书链及主机名校验仍保留。注意：持有地址的人即可调用当前模式的接口，模式 `5` 会以程序运行权限执行 Shell，随机域名不是访问控制，请勿分享给不可信对象。Pinggy 免费隧道通常有 60 分钟时限，域名会随新连接改变；连接失败或到期时保留本地 HTTP 并写日志，目前需重新启动相应模式建立新隧道。
 
-```powershell
-python -m pip install PySide6
-python windows/LuckyStar.py
-```
+模式 `4`、`5` 启动时会通过实例锁识别同一可执行文件路径的旧服务，发送 `SIGKILL` 并等待退出后再启动新服务；没有实例锁的旧版本则按监听端口及可执行文件路径识别。其他程序占用端口或实例锁时不会强杀它们，启动会报告冲突。锁文件可以保留，进程退出会自动释放内核锁；运行期间不要删除锁文件。
 
-连接由 [windows/http_bridge.py](windows/http_bridge.py) 处理，支持设备地址和 HTTP(S) 隧道地址。
+模式 `5` 跳过驱动握手、自动加载和内存调试组件初始化。Pinggy SDK 本身不需要 mount namespace 或 root，但程序的运行权限仍决定远程 Shell 权限。它不会卸载设备上已加载的驱动。
 
-MCP 已在 LS_KTool 内运行，无需在 Windows 启动 Python MCP 服务，也无需安装其 Python 依赖。客户端选择 **Streamable HTTP**，地址填写 `http://手机IP:9494/mcp`。使用现有 HTTP(S) 隧道时，在隧道地址后加 `/mcp`。
+### 12.4 MCP 与远程 Shell
+
+模式 `4` 仅提供 MCP 调试服务，不接受 `/api/rpc` 请求，也不提供 Shell 工具。客户端选择 **Streamable HTTP**，地址填写 `http://手机IP:9494/mcp`。使用 HTTP(S) 隧道时，在隧道地址后加 `/mcp`。无需在 Windows 启动 Python MCP 服务。
+
+使用公网 URL 时无需配置访问令牌。浏览器首次访问可能遇到 Pinggy 免费版确认页，这是服务商机制，与访问令牌无关；程序化客户端可按官方机制设置 `X-Pinggy-No-Screen: 1`。
 
 也可以使用 ADB 转发，此时 MCP 地址为 `http://127.0.0.1:9494/mcp`：
 
@@ -543,33 +562,59 @@ VS Code MCP 配置示例（以下使用 ADB 转发地址）：
 }
 ```
 
-设备端提供 46 个 Android 工具，连接设备由 MCP 客户端的 URL 决定。地址与寄存器参数使用 `0x` 开头的字符串。MCP 与 Windows UI 共享当前 PID、扫描结果、查看器、收藏地址和断点状态。
+设备端提供 Android 进程调试工具，连接设备由 MCP 客户端的 URL 决定。地址与寄存器参数使用 `0x` 开头的字符串。
 
-协议支持 `2025-03-26` 与 `2025-06-18`，通过初始化协商；使用无会话 JSON 响应，不提供独立 GET SSE 流，通知返回 `202`。端点面向原生 MCP 客户端，拒绝带 `Origin` 的浏览器请求。Windows UI 的原有 `/health`、`/api/rpc` 接口保留。
+协议支持 `2025-03-26` 与 `2025-06-18`，通过初始化协商；使用无会话 JSON 响应，不提供独立 GET SSE 流，通知返回 `202`。端点面向原生 MCP 客户端，拒绝带 `Origin` 的浏览器请求。
 
-需要打包 Python 可执行文件时使用 [windows/build_executables.py](windows/build_executables.py)，它依赖 PyInstaller，支持指定要打包的脚本：
+模式 `5` 通过 `GET /api/rpc` 返回机器可读的 JSON 接口帮助，不执行命令；通过 `POST /api/rpc` 执行 Shell，不提供 `/mcp`。AI 可以先读取 GET 帮助，再按返回的 `operations["shell.execute"]` 参数定义和 `example` 发起 POST 请求。浏览器直接访问同一地址也可查看帮助，公网隧道地址后同样追加 `/api/rpc`。
 
-```powershell
-python -m pip install pyinstaller
-python windows/build_executables.py windows/LuckyStar.py
+使用上述 ADB 转发后，先读取帮助：
+
+```sh
+curl http://127.0.0.1:9494/api/rpc
 ```
+
+从设备工作目录验证公网入口时，使用日志中的实际 HTTPS 地址：
+
+```sh
+PINGGY_URL='https://日志中的域名'
+curl "$PINGGY_URL/api/rpc" \
+   -H 'X-Pinggy-No-Screen: 1'
+```
+
+再执行命令：
+
+```sh
+curl http://127.0.0.1:9494/api/rpc \
+   -H 'Content-Type: application/json' \
+   --data '{"operation":"shell.execute","params":{"command":"id","timeout_ms":30000,"max_output_bytes":65536}}'
+```
+
+Shell 命令由 `/system/bin/sh -c` 执行，继承程序的 UID、权限和环境；每次调用独立，标准输入是 `/dev/null`，不提供交互 PTY。可选参数 `cwd` 指定工作目录，`timeout_ms` 默认为 `30000`、最大 `180000`，`max_output_bytes` 默认为 `65536`、最大 `1048576`，最多并发执行 4 条命令。返回 `stdout`、`stderr`、`exit_code`、`signal`、`timed_out`、`truncated` 和 `duration_ms`。
+
+命令结果字段位于响应的 `data` 内。HTTP `200` 不代表执行成功，应检查 `ok`；失败时有 `error`，参数错误等提前返回可能没有 `data`。客户端 HTTP 超时应大于命令的 `timeout_ms`。
+
+RPC 的 `bridge.ping` 可用于连通性检查，返回 `target_operations: false`。内存、目标、断点等调试 RPC 请求会直接返回错误，不访问驱动。原 Windows 调试客户端代码仍保留，但其调试 RPC 已不由模式 `4` 或 `5` 提供。
 
 ### 12.5 HTTP/MCP 分层
 
 ```mermaid
 flowchart TD
-   WIN[Windows UI] --> HTTP[共用 HTTP 通信服务]
+   SHELL[Shell RPC 客户端] --> HTTP[共用 HTTP 通信实现]
    AI[MCP 客户端] --> HTTP
    HTTP --> ROUTER[HTTP 路由]
-   ROUTER -->|/api/rpc| RPC[RPC 适配层]
-   ROUTER -->|/mcp| MCP[MCP 适配层]
-   RPC --> APP[ApplicationService 单一实例]
-   MCP --> APP
+   ROUTER -->|模式5 /api/rpc| RPC[RPC 适配层]
+   ROUTER -->|模式4 /mcp| MCP[MCP 适配层]
+   RPC --> EXEC[ShellExecutor]
+   EXEC --> SH[系统 Shell]
+   MCP --> APP[ApplicationService 单一实例]
    APP --> CORE[扫描器 / 断点 / 指针 / 收藏等功能模块]
    CORE --> DRIVER[Driver 驱动接口]
 ```
 
-模式 `4` 在程序入口创建一个 `ApplicationService`，绑定同一份运行资源与驱动，并将它的调用入口注入 HTTP 服务。两个适配层在进程内调用该入口，不互相转发 HTTP 请求。
+模式 `4` 创建 `ApplicationService`、MCP 适配器和驱动调试资源；模式 `5` 仅通过 RPC 适配器调用 `ShellExecutor`。二者使用同一份 HTTP 代码，由启动模式决定可用端点，不互相转发 HTTP 请求。
+
+公共 HTTP 服务、请求与响应、RPC 适配器及隧道封装集中在 `android/jni/http/`，统一通过 `http/...` 引用。应用路由、MCP 工具定义和 Shell 执行器保留在 `android/jni/include/application/`。依赖方向为应用层调用公共 HTTP，公共 HTTP 使用 `io/`、JSON、线程池与日志组件，不引用应用业务头文件。Pinggy 静态库由 `android/jni/pinggy/Android.mk` 接入；cloudflared 头文件和汇编入口保留，但默认不编译其资源。
 
 | 层 | 职责 |
 | --- | --- |
@@ -577,10 +622,11 @@ flowchart TD
 | HTTP 路由 | 按方法与路径选择适配层，保留 `/health` 和 OPTIONS 响应 |
 | RPC/MCP 适配 | 协议解包、工具参数映射、协议格式校验、结果与错误封装；不操作运行资源 |
 | C++ 应用服务 | 接收 `operation + params`，负责业务校验、结果组装、统一请求锁和功能模块调用 |
+| Shell 执行器 | 仅分发 Shell RPC 和连通性检查，管理命令进程、超时与输出，不访问调试资源 |
 | 运行资源与功能模块 | 管理目标、扫描、断点、收藏等实际状态与算法，并通过驱动接口执行操作 |
 
 应用服务保留现有 JSON 操作契约，但不依赖 HTTP 或 MCP 类型。新增业务操作应在此实现一次，再由所需协议暴露；协议层只增加映射或封装。本机模式 `3` 的界面保留现有调用方式，与模式 `4` 互斥。
 
-RPC 参数使用规范标记：数值类型为 `i8/i16/i32/i64/f32/f64`，扫描模式使用 `equal/greater/less/increased/decreased` 等完整名称，断点类型为 `read/write/read_write/execute`，线程范围为 `main/other/all`。`locked` 使用 JSON 布尔值；`eq`、`int32`、`bp_read`、字符串布尔值等旧参数写法不再接受。扫描状态的 `value_type` 同样返回规范标记，文本扫描为 `string`。
+MCP 调试参数使用规范标记：数值类型为 `i8/i16/i32/i64/f32/f64`，扫描模式使用 `equal/greater/less/increased/decreased` 等完整名称，断点类型为 `read/write/read_write/execute`，线程范围为 `main/other/all`。`locked` 使用 JSON 布尔值；`eq`、`int32`、`bp_read`、字符串布尔值等旧参数写法不再接受。扫描状态的 `value_type` 同样返回规范标记，文本扫描为 `string`。
 
 ---

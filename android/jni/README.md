@@ -1,30 +1,30 @@
 # 跨项目通用基础代码
 
-本目录位于 `Android/Kernel/android/jni/common/`，存放各项目共用、且不依赖具体项目或业务的基础代码。
+基础代码按职责直接放在 `Android/Kernel/android/jni/` 下的 `containers/`、`math/`、`process/`、`text/` 四个同级目录，供各项目共用。
 
 ## 目录层级
 
 ```text
 Android/Kernel/android/jni/
-`-- common/
-	|-- README.md
-	|-- containers/
-	|   |-- atomic_value_map.h
-	|   |-- buffer_pool.h
-	|   |-- byte_pattern.h
-	|   |-- intervals.h
-	|   `-- value_window.h
-	|-- math/
-	|   |-- decimal_range.h
-	|   |-- geometry2d.h
-	|   |-- signed_offset.h
-	|   |-- vector.h
-	|   |-- transform.h
-	|   `-- projection.h
-	|-- process/
-	|   `-- arm64_remote_call.h
-	`-- text/
-		`-- utf.h
+|-- README.md
+|-- containers/
+|   |-- atomic_value_map.h
+|   |-- buffer_pool.h
+|   |-- byte_pattern.h
+|   |-- intervals.h
+|   `-- value_window.h
+|-- math/
+|   |-- decimal_range.h
+|   |-- geometry2d.h
+|   |-- signed_offset.h
+|   |-- vector.h
+|   |-- transform.h
+|   `-- projection.h
+|-- process/
+|   `-- arm64_remote_call.h
+`-- text/
+	|-- number.h
+    `-- utf.h
 ```
 
 ## 存放规则
@@ -34,12 +34,16 @@ Android/Kernel/android/jni/
 | `containers/` | 通用数据结构、容器及其算法，以及内部同步与内存回收实现；不包含业务采集或驱动控制 | 原子值容器、固定缓冲池、字节掩码模式、区间合并查询、跨块值遍历窗口 |
 | `math/` | 数学类型及算法；只接收计算参数，不读取游戏内存或依赖绘图库 | 向量、四元数、TRS、投影、二维仿射变换、浮点区间、符号幅值偏移 |
 | `process/` | 不依赖具体项目的进程与线程操作机制；目标选择、地址和业务策略由调用方提供 | `arm64_remote_call.h`：ARM64 `call` 远程调用、线程选择及调用栈保护 |
-| `text/` | 通用文本与字符编码处理；不包含项目文案、名称数据库或业务解析规则 | `utf.h`：UTF-16 转 UTF-8，支持代理对，孤立代理项替换为 U+FFFD |
+| `text/` | 通用文本、数值解析与字符编码处理；不包含项目文案、名称数据库或业务解析规则 | `number.h`：无符号 64/128 位数值解析；`utf.h`：UTF-16 转 UTF-8，支持代理对，孤立代理项替换为 U+FFFD |
 
-- `common/` 根目录放目录说明，代码按职责放入对应子目录；不放入共享 `jni/include/`。
+- 公共基础代码按职责放入 `jni/` 下对应的同级目录；目录说明集中在 `jni/README.md`，业务代码留在项目侧。
 - 新增实现优先归入已有类别；确有新的通用职责时，再新增同级目录并更新本说明。紧密相关的类型与算法放在一起，不为每个小函数单独建目录或文件。
 - 项目 SDK 的内存布局、偏移、业务数据读取、目标线程选择、业务断点位置及绘制逻辑留在项目侧。不依赖业务的通用进程调用机制可放入 `process/`。比如包含业务填充和偏移的 `MinimalViewInfo` 留在项目 SDK，通用投影只接收位置、旋转和水平 FOV。
 - 公共代码不反向包含项目头文件；各项目直接引用公共实现，不保留重复副本或仅转发包含的包装头文件。
+
+当前工具的业务基础代码位于 `include/business_base/`：配置、扫描类型、比较规则以及驱动和断点相关的内存辅助函数均保留在这里。`include/architecture/` 的反汇编封装保留在业务层。日志读取集中到 `logger/system_log.h`，保留现有 `lsdriver:` 与监控标签过滤行为。
+
+`text/number.h` 提供 `MemUtils::ParseUInt64` 和 `MemUtils::ParseUInt128`，仅依赖标准库；业务内存辅助头文件直接包含它，现有调用接口和解析规则保持一致。
 
 数学实现保留必要的尺寸、偏移和对齐断言。投影的矩阵排列、坐标轴、角度单位和裁剪约定见函数注释；AArch64 使用 NEON，其他平台使用标量融合乘加。
 
@@ -59,7 +63,7 @@ Android/Kernel/android/jni/
 
 ## ARM64 远程调用
 
-`common/process/arm64_remote_call.h` 提供 ARM64 远程函数调用。调用方只需提供目标进程 TGID、被调用函数地址、可选的安全触发函数地址和寄存器参数。
+`process/arm64_remote_call.h` 提供 ARM64 远程函数调用。调用方只需提供目标进程 TGID、被调用函数地址、可选的安全触发函数地址和寄存器参数。
 
 ### 在项目中引用
 
@@ -70,7 +74,7 @@ LOCAL_C_INCLUDES += $(COMMON_JNI_ROOT)
 ```
 
 ```cpp
-#include "common/process/arm64_remote_call.h"
+#include "process/arm64_remote_call.h"
 ```
 
 `COMMON_JNI_ROOT` 指向共享 JNI 根目录；新项目按自身目录结构设置该路径即可。
@@ -97,15 +101,16 @@ const uint64_t result = remote_call::call(
 项目将共享 JNI 根目录加入包含路径，按职责直接引用，例如：
 
 ```cpp
-#include "common/containers/atomic_value_map.h"
-#include "common/containers/buffer_pool.h"
-#include "common/containers/byte_pattern.h"
-#include "common/containers/intervals.h"
-#include "common/containers/value_window.h"
-#include "common/math/decimal_range.h"
-#include "common/math/geometry2d.h"
-#include "common/math/projection.h"
-#include "common/math/signed_offset.h"
-#include "common/process/arm64_remote_call.h"
-#include "common/text/utf.h"
+#include "containers/atomic_value_map.h"
+#include "containers/buffer_pool.h"
+#include "containers/byte_pattern.h"
+#include "containers/intervals.h"
+#include "containers/value_window.h"
+#include "math/decimal_range.h"
+#include "math/geometry2d.h"
+#include "math/projection.h"
+#include "math/signed_offset.h"
+#include "process/arm64_remote_call.h"
+#include "text/number.h"
+#include "text/utf.h"
 ```

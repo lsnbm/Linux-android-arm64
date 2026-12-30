@@ -10,10 +10,11 @@
 #include <poll.h>
 #include <semaphore>
 #include <string>
+#include <string_view>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include "../base/owned_fd.h"
+#include "io/owned_fd.h"
 
 class ShellExecutor
 {
@@ -60,7 +61,10 @@ class ShellExecutor
         int reap(int &status)
         {
             pid_t result;
-            do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
+            do
+            {
+                result = waitpid(pid, &status, 0);
+            } while (result < 0 && errno == EINTR);
             const int error = result < 0 ? errno : 0;
             pid = -1;
             return error;
@@ -85,7 +89,11 @@ class ShellExecutor
             if (count < 0 && errno == EINTR) continue;
             if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
             if (count < 0) return errno;
-            if (count == 0) { reader.reset(); return 0; }
+            if (count == 0)
+            {
+                reader.reset();
+                return 0;
+            }
             const size_t copied = std::min(static_cast<size_t>(count), remaining);
             output.append(buffer, copied);
             remaining -= copied;
@@ -103,14 +111,15 @@ public:
         if (params.contains("cwd") && !params["cwd"].is_string()) return fail("cwd must be a string");
         const std::string cwd = params.value("cwd", std::string{});
         if (cwd.size() > 4096 || cwd.find('\0') != std::string::npos) return fail("cwd must contain at most 4096 bytes without NUL");
-        if (params.contains("timeout_ms") && (!params["timeout_ms"].is_number_integer() || params["timeout_ms"] < 1 || params["timeout_ms"] > 180000))
-            return fail("timeout_ms must be an integer in 1..180000");
-        if (params.contains("max_output_bytes") && (!params["max_output_bytes"].is_number_integer() || params["max_output_bytes"] < 1 || params["max_output_bytes"] > 1048576))
-            return fail("max_output_bytes must be an integer in 1..1048576");
+        if (params.contains("timeout_ms") && (!params["timeout_ms"].is_number_integer() || params["timeout_ms"] < 1 || params["timeout_ms"] > 180000)) return fail("timeout_ms must be an integer in 1..180000");
+        if (params.contains("max_output_bytes") && (!params["max_output_bytes"].is_number_integer() || params["max_output_bytes"] < 1 || params["max_output_bytes"] > 1048576)) return fail("max_output_bytes must be an integer in 1..1048576");
         if (!slots_.try_acquire()) return fail("Too many concurrent shell commands (maximum 4); retry after one completes");
         struct ReleaseSlot
         {
-            ~ReleaseSlot() { slots_.release(); }
+            ~ReleaseSlot()
+            {
+                slots_.release();
+            }
         } releaseSlot;
 
         const auto started = std::chrono::steady_clock::now();
@@ -178,7 +187,11 @@ public:
             if (finished || error != 0) break;
             pollfd events[] = {{stdoutReader.get(), POLLIN, 0}, {stderrReader.get(), POLLIN, 0}};
             const int waitTime = static_cast<int>(std::clamp<int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count(), 1, 20));
-            if (poll(events, 2, waitTime) < 0 && errno != EINTR) { error = errno; break; }
+            if (poll(events, 2, waitTime) < 0 && errno != EINTR)
+            {
+                error = errno;
+                break;
+            }
         }
         child.stop();
         int status = 0;
@@ -187,13 +200,17 @@ public:
         const int signal = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
         const int exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + signal;
         const bool ok = error == 0 && !timedOut && exitCode == 0;
-        json result = {{"ok", ok}, {"operation", "shell.execute"}, {"data", {
-            {"stdout", std::move(stdoutText)}, {"stderr", std::move(stderrText)}, {"exit_code", exitCode}, {"signal", signal},
-            {"timed_out", timedOut}, {"truncated", truncated},
-            {"duration_ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count()}}}};
+        json result = {{"ok", ok}, {"operation", "shell.execute"}, {"data", {{"stdout", std::move(stdoutText)}, {"stderr", std::move(stderrText)}, {"exit_code", exitCode}, {"signal", signal}, {"timed_out", timedOut}, {"truncated", truncated}, {"duration_ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count()}}}};
         if (error != 0) result["error"] = std::strerror(error);
         else if (timedOut) result["error"] = "Shell command timed out; its process group was terminated";
         else if (!ok) result["error"] = "Shell command exited with code " + std::to_string(exitCode);
         return result;
+    }
+
+    static json Dispatch(std::string_view operation, const json &params)
+    {
+        if (operation == "shell.execute") return Execute(params);
+        if (operation == "bridge.ping") return {{"ok", true}, {"operation", operation}, {"data", {{"protocol_version", 1}, {"target_operations", false}}}};
+        return {{"ok", false}, {"operation", operation}, {"error", "Only shell.execute is available in remote shell mode"}};
     }
 };

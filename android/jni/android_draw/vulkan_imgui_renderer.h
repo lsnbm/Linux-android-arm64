@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -148,9 +149,17 @@ public:
         } rollback{this};
         display_state_ = std::make_unique<android::SurfaceControlManager>();
         status = QueryDisplayInfo(display_info_);
-        if (status) return error_ = status;
+        if (status)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=display_geometry domain=errno status=%d\n", status);
+            return error_ = status;
+        }
         status = backend_.Open(display_info_.GetExtent());
-        if (status) return error_ = status;
+        if (status)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=backend_open status=%d\n", status);
+            return error_ = status;
+        }
 
         IMGUI_CHECKVERSION();
         imgui_context_ = ImGui::CreateContext();
@@ -167,7 +176,11 @@ public:
         setup();
         gTouchInput->setScreen(display_info_.width, display_info_.height, display_info_.orientation);
         status = gTouchInput->start();
-        if (status) return error_ = status;
+        if (status)
+        {
+            std::fprintf(stderr, "DRM_INIT_FAILURE stage=touch_start domain=errno status=%d\n", status);
+            return error_ = status;
+        }
         backend_.Start();
         last_frame_time_ = last_display_query_ = std::chrono::steady_clock::now();
         rollback.renderer = nullptr;

@@ -6,7 +6,6 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -17,21 +16,20 @@
 #include <unistd.h>
 
 #include "android_draw/vulkan_imgui_renderer.h"
-#include "application/cloudflared_tunnel.h"
+#include "application/http_instance.h"
 #include "application/http_router.h"
 #include "application/main_ui.h"
 #include "application/service.h"
 #include "driver_loader.h"
 #include "font/oppo_font.h"
+#include "http/http_server.h"
+#include "http/pinggy_tunnel.h"
 #include "imgui/imgui.h"
-#include "service/http_server.h"
 #include "test/gnss_test.h"
 #include "test/drm_automation_test.h"
 #include "test/gyro_test.h"
 #include "test/read_write_test.h"
 #include "test/touch_test.h"
-
-
 
 // 脱离终端后台运行；调用前不得创建工作线程，fork() 后仅保留调用线程。
 static int daemonize(const char *log_path)
@@ -185,7 +183,6 @@ static void StopManagerApps()
     closedir(ProcDirectory);
 }
 
-
 static void SetupDrmAutomationFont()
 {
     ImFontConfig config;
@@ -198,7 +195,7 @@ int main(int argc, char **argv)
 {
     int status = 0;
     const bool automationArgument = argc > 1 && std::string_view(argv[1]) == "--drm-test";
-    int mode = automationArgument ? 7 : 0;
+    int mode = automationArgument ? 8 : 0;
     DrmAutomation::Options drmTestOptions;
     if (automationArgument && argc == 3 && std::string_view(argv[2]) == "--help")
     {
@@ -219,11 +216,12 @@ int main(int argc, char **argv)
         std::println(stdout, "  1) 读写测试");
         std::println(stdout, "  2) 触摸测试");
         std::println(stdout, "  3) 内存工具");
-        std::println(stdout, "  4) HTTP/MCP服务器");
-        std::println(stdout, "  5) 陀螺仪测试");
-        std::println(stdout, "  6) 定位测试");
-        std::println(stdout, "  7) drm自动化测试");
-        std::print(stdout, "请输入 [0/1/2/3/4/5/6/7]: ");
+        std::println(stdout, "  4) MCP服务器");
+        std::println(stdout, "  5) 远程Shell（RPC，无驱动）");
+        std::println(stdout, "  6) 陀螺仪测试");
+        std::println(stdout, "  7) 定位测试");
+        std::println(stdout, "  8) drm自动化测试");
+        std::print(stdout, "请输入 [0/1/2/3/4/5/6/7/8]: ");
         std::fflush(stdout);
 
         if (!(std::cin >> mode))
@@ -231,33 +229,13 @@ int main(int argc, char **argv)
             std::println(stderr, "[错误] 输入无效。");
             return status = 1;
         }
-        if (mode < 0 || mode > 7)
+        if (mode < 0 || mode > 8)
         {
             std::println(stderr, "[错误] 未知选项: {}", mode);
             return status = 1;
         }
     }
-    if (mode == 7)
-    {
-        setvbuf(stdout, nullptr, _IONBF, 0);
-        if (drmTestOptions.scenario)
-            std::println(stdout, "[DRM] 自动测试: {}，秒数={}，轮数={}；完成后自动退出。", drmTestOptions.scenario->name, drmTestOptions.seconds, drmTestOptions.rounds);
-        else std::println(stdout, "[DRM] 自动执行全部九项测试（约 7 分钟），完成后恢复旋转设置并自动退出。");
-    }
-
-    std::filesystem::path startupDirectory;
-    if (mode == 4)
-    {
-        std::error_code error;
-        startupDirectory = std::filesystem::current_path(error);
-        if (error)
-        {
-            std::println(stderr, "[HTTP] 获取启动目录失败: {}", error.message());
-            return status = 1;
-        }
-    }
-
-    if (mode != 7) status = daemonize("./log.txt");
+    status = daemonize("./log.txt");
     if (status != 0)
     {
         errno = -status;
@@ -265,41 +243,61 @@ int main(int argc, char **argv)
         return status;
     }
 
+    if (mode == 8)
+    {
+        if (drmTestOptions.scenario) std::println(stdout, "[DRM] 自动测试: {}，秒数={}，轮数={}；完成后自动退出。", drmTestOptions.scenario->name, drmTestOptions.seconds, drmTestOptions.rounds);
+        else std::println(stdout, "[DRM] 自动执行全部九项测试（约 7 分钟），完成后恢复旋转设置并自动退出。");
+    }
+
     LS_LOGI_TAG_FMT("Main", "启动模式: {}", mode);
 
     const int virtualSlots = (mode == 2 || mode == 3) ? 5 : 0;
-    const bool initGyro = mode == 5;
-    const bool initGnss = mode == 6;
+    const bool initGyro = mode == 6;
+    const bool initGnss = mode == 7;
+    HttpInstance httpInstance;
 
     try
     {
-        try
+        if (mode == 4 || mode == 5)
         {
-            dr = std::make_unique<Driver>(virtualSlots, initGyro, initGnss);
-        }
-        catch (const std::exception &error)
-        {
-            LS_LOGW_TAG_FMT("Main", "驱动握手失败: {}，开始自动加载模块", error.what());
-            status = DriverLoader::LoadKernelModule();
-            if (status < 0)
+            status = httpInstance.acquire("./.ls_ktool_http_9494.lock");
+            if (status == 0) status = httpInstance.stopLegacyListener(9494);
+            if (status != 0)
             {
-                LS_LOGE_TAG("Main", "自动加载驱动失败: error=%d", status);
+                LS_LOGE_TAG("Main", "替换旧 HTTP 实例失败: %d", status);
                 goto cleanup;
             }
-
+        }
+        if (mode != 5)
+        {
             try
             {
                 dr = std::make_unique<Driver>(virtualSlots, initGyro, initGnss);
             }
-            catch (const std::exception &retryError)
+            catch (const std::exception &error)
             {
-                LS_LOGE_TAG_FMT("Main", "驱动加载后仍无法连接: {}", retryError.what());
-                status = 1;
-                goto cleanup;
+                LS_LOGW_TAG_FMT("Main", "驱动握手失败: {}，开始自动加载模块", error.what());
+                status = DriverLoader::LoadKernelModule();
+                if (status < 0)
+                {
+                    LS_LOGE_TAG("Main", "自动加载驱动失败: error=%d", status);
+                    goto cleanup;
+                }
+
+                try
+                {
+                    dr = std::make_unique<Driver>(virtualSlots, initGyro, initGnss);
+                }
+                catch (const std::exception &retryError)
+                {
+                    LS_LOGE_TAG_FMT("Main", "驱动加载后仍无法连接: {}", retryError.what());
+                    status = 1;
+                    goto cleanup;
+                }
             }
         }
 
-        if (mode == 4)
+        if (mode == 4 || mode == 5)
         {
             constexpr std::uint16_t port = 9494;
             gHttpServer = std::make_unique<HttpServer>();
@@ -309,9 +307,9 @@ int main(int argc, char **argv)
                 LS_LOGE_TAG("Main", "初始化 HTTP 服务失败: %d", status);
                 goto cleanup;
             }
-            // 隧道 fork 必须早于内存模块和 HTTP 工作线程启动。
-            gCloudflaredTunnel = std::make_unique<CloudflaredTunnel>();
-            status = gCloudflaredTunnel->init(startupDirectory, port);
+            std::println(stdout, "[HTTP] 当前模式接口: {}", mode == 4 ? "/mcp" : "/api/rpc (shell.execute)");
+            gPinggyTunnel = std::make_unique<PinggyTunnel>();
+            status = gPinggyTunnel->init(port);
             if (status != 0)
             {
                 LS_LOGE_TAG("Main", "初始化公网隧道失败: %d", status);
@@ -375,22 +373,26 @@ int main(int argc, char **argv)
             break;
         }
         case 4:
+        case 5:
         {
-            gApplicationService = std::make_unique<ApplicationService>();
-            Mcp::gMcp = std::make_unique<Mcp::Adapter>();
+            if (mode == 4)
+            {
+                gApplicationService = std::make_unique<ApplicationService>();
+                Mcp::gMcp = std::make_unique<Mcp::Adapter>();
+            }
             status = gHttpServer->run([](const Http::Request &request) { return Http::Route(request.method, request.path, request.headers, request.body, [](std::string_view operation, const nlohmann::json &params) { return gApplicationService->execute(operation, params); }); }, "Content-Type: application/json; charset=utf-8\r\n"
                                                                                                                                                                                                                                                                                        "Access-Control-Allow-Origin: *\r\n"
                                                                                                                                                                                                                                                                                        "Access-Control-Allow-Headers: Content-Type, Authorization, MCP-Protocol-Version\r\n"
                                                                                                                                                                                                                                                                                        "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
             break;
         }
-        case 5:
+        case 6:
             RunGyroTest();
             break;
-        case 6:
+        case 7:
             RunGnssTest();
             break;
-        case 7:
+        case 8:
             status = DrmAutomation::Execute(drmTestOptions, SetupDrmAutomationFont);
             std::println(stdout, "[DRM] 测试结束: status={}", status);
             break;
@@ -408,8 +410,8 @@ int main(int argc, char **argv)
     }
 
 cleanup:
+    gPinggyTunnel.reset();
     gHttpServer.reset();
-    gCloudflaredTunnel.reset();
     Mcp::gMcp.reset();
     gFloatingKeyboard.reset(); // 键盘可能仍借用界面的编辑缓冲区。
     gMainUI.reset();

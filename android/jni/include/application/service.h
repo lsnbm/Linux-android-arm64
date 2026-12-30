@@ -4,8 +4,7 @@
 #include <type_traits>
 #include <variant>
 #include "runtime.h"
-#include "shell_executor.h"
-#include "../base/system_log.h"
+#include "logger/system_log.h"
 #include "../memory/signature_scanner.h"
 
 class ApplicationService
@@ -262,17 +261,11 @@ class ApplicationService
     }
 
 public:
-
     json execute(std::string_view op, const json &params)
     {
-        if (op == "shell.execute") return ShellExecutor::Execute(params);
-
         auto fail = [&](std::string_view message) -> json { return {{"ok", false}, {"operation", op}, {"error", message}}; };
 
-        auto okData = [&](json data) -> json
-        {
-            return {{"ok", true}, {"operation", op}, {"data", std::move(data)}};
-        };
+        auto okData = [&](json data) -> json { return {{"ok", true}, {"operation", op}, {"data", std::move(data)}}; };
 
         auto requiredString = [&](std::string_view key) -> std::variant<std::string, json>
         {
@@ -302,8 +295,7 @@ public:
         {
             const auto state = gMemScanner->state();
             return {
-                {"alignment", state.alignment},
-                {"scanning", state.scanning}, {"progress", state.progress}, {"count", state.count}, {"string_scan", state.stringScan}, {"value_type", state.stringScan ? "string" : state.dataType.has_value() ? dataTypeToken(*state.dataType) : ""}, {"mode", fuzzyModeToken(state.mode)}, {"value_format", state.mode == Types::FuzzyMode::Pointer ? "hex_address" : state.mode == Types::FuzzyMode::String ? "text" : "number"},
+                {"alignment", state.alignment}, {"scanning", state.scanning}, {"progress", state.progress}, {"count", state.count}, {"string_scan", state.stringScan}, {"value_type", state.stringScan ? "string" : state.dataType.has_value() ? dataTypeToken(*state.dataType) : ""}, {"mode", fuzzyModeToken(state.mode)}, {"value_format", state.mode == Types::FuzzyMode::Pointer ? "hex_address" : state.mode == Types::FuzzyMode::String ? "text" : "number"},
             };
         };
 
@@ -324,7 +316,10 @@ public:
                     {"address", std::format("0x{:X}", state.item.address)},
                     {"value_type", std::string(dataTypeToken(state.item.type))},
                     {"value_type_label", Types::Labels::TYPE[static_cast<size_t>(state.item.type)]},
-                    {"value_kind", state.item.kind == Types::SavedValueKind::Numeric ? "numeric" : state.item.kind == Types::SavedValueKind::Pointer ? "pointer" : state.item.kind == Types::SavedValueKind::Text ? "text" : ""},
+                    {"value_kind", state.item.kind == Types::SavedValueKind::Numeric   ? "numeric"
+                                   : state.item.kind == Types::SavedValueKind::Pointer ? "pointer"
+                                   : state.item.kind == Types::SavedValueKind::Text    ? "text"
+                                                                                       : ""},
                     {"text_length", state.item.textLength},
                     {"note", state.item.note},
                     {"value", state.value},
@@ -748,7 +743,16 @@ public:
                 {
                     auto &rec = point.records[i];
                     MemUtils::HwbpRequestAll(rec);
-                    json item = {{"mask", json::array()}, {"hit_count", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_HIT_COUNT))}, {"pc", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_PC)))}, {"lr", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_LR)))}, {"sp", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_SP)))}, {"orig_x0", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_ORIG_X0)))}, {"syscallno", std::format("0x{:X}", static_cast<std::uint32_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_SYSCALLNO)))}, {"pstate", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_PSTATE)))}, {"fpsr", std::format("0x{:X}", static_cast<std::uint32_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_FPSR)))}, {"fpcr", std::format("0x{:X}", static_cast<std::uint32_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_FPCR)))}};
+                    json item = {{"mask", json::array()},
+                                 {"hit_count", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_HIT_COUNT))},
+                                 {"pc", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_PC)))},
+                                 {"lr", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_LR)))},
+                                 {"sp", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_SP)))},
+                                 {"orig_x0", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_ORIG_X0)))},
+                                 {"syscallno", std::format("0x{:X}", static_cast<std::uint32_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_SYSCALLNO)))},
+                                 {"pstate", std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_PSTATE)))},
+                                 {"fpsr", std::format("0x{:X}", static_cast<std::uint32_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_FPSR)))},
+                                 {"fpcr", std::format("0x{:X}", static_cast<std::uint32_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_FPCR)))}};
                     for (int m = 0; m < 18; ++m) item["mask"].push_back(std::format("0x{:X}", rec.mask[m]));
                     for (int reg = 0; reg < 30; ++reg) item[std::format("x{}", reg)] = std::format("0x{:X}", static_cast<std::uint64_t>(MemUtils::HwbpReadRegisterValue(rec, Driver::IDX_X0 + reg)));
                     for (int reg = 0; reg < 32; ++reg)
@@ -818,11 +822,19 @@ public:
             {
                 const auto &point = points[index];
                 outPoints.push_back({
-                    {"index", index}, {"address", std::format("0x{:X}", point.hit_addr)},
+                    {"index", index},
+                    {"address", std::format("0x{:X}", point.hit_addr)},
                     // 将硬件断点类型转换为文本标记
-                    {"type", point.bt == Driver::BP_BREAKPOINT_R ? "read" : point.bt == Driver::BP_BREAKPOINT_W ? "write" : point.bt == Driver::BP_BREAKPOINT_RW ? "read_write" : point.bt == Driver::BP_BREAKPOINT_X ? "execute" : "unknown"},
+                    {"type", point.bt == Driver::BP_BREAKPOINT_R    ? "read"
+                             : point.bt == Driver::BP_BREAKPOINT_W  ? "write"
+                             : point.bt == Driver::BP_BREAKPOINT_RW ? "read_write"
+                             : point.bt == Driver::BP_BREAKPOINT_X  ? "execute"
+                                                                    : "unknown"},
                     // 将硬件断点线程范围转换为文本标记
-                    {"scope", point.bs == Driver::BP_SCOPE_MAIN_THREAD ? "main" : point.bs == Driver::BP_SCOPE_OTHER_THREADS ? "other" : point.bs == Driver::BP_SCOPE_ALL_THREADS ? "all" : "unknown"},
+                    {"scope", point.bs == Driver::BP_SCOPE_MAIN_THREAD     ? "main"
+                              : point.bs == Driver::BP_SCOPE_OTHER_THREADS ? "other"
+                              : point.bs == Driver::BP_SCOPE_ALL_THREADS   ? "all"
+                                                                           : "unknown"},
                     {"length", static_cast<int>(point.bl)},
                 });
             }
@@ -1131,7 +1143,6 @@ public:
 
         return fail(std::format("未知 operation: {}", op));
     }
-
 };
 
 inline std::unique_ptr<ApplicationService> gApplicationService = nullptr;

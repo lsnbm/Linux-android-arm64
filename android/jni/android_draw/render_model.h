@@ -69,14 +69,17 @@ struct FrameSequence
         return true;
     }
 
-    // ioctl 接收不计帧；仅确认队首完成后，才允许复用上一张显示 buffer。
+    // 终止错误同样移出队首；只有成功完成才替换显示 buffer 并增加上屏计数。
     constexpr void Complete(size_t index, size_t count, bool success)
     {
-        if (!success || !count || index >= count || !pending_count || pending[0] != static_cast<int>(index)) return;
+        if (!count || index >= count || !pending_count || pending[0] != static_cast<int>(index)) return;
         for (size_t offset = 1; offset < pending_count; ++offset) pending[offset - 1] = pending[offset];
         pending[--pending_count] = -1;
-        displayed = static_cast<int>(index);
-        ++presented;
+        if (success)
+        {
+            displayed = static_cast<int>(index);
+            ++presented;
+        }
     }
 
     constexpr void Detach()

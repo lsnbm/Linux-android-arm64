@@ -58,6 +58,12 @@ namespace DrmAutomation
             drm_mode_crtc crtc{};
             crtc.crtc_id = objects[2];
             if (!DrmCall(descriptor, DRM_IOCTL_MODE_GETCRTC, &crtc)) std::printf("DRM_TEST_CRTC id=%u width=%u height=%u vrefresh=%u clock_khz=%u htotal=%u vtotal=%u\n", crtc.crtc_id, crtc.mode.hdisplay, crtc.mode.vdisplay, crtc.mode.vrefresh, crtc.mode.clock, crtc.mode.htotal, crtc.mode.vtotal);
+            const auto *counts = reinterpret_cast<const uint32_t *>(request->count_props_ptr);
+            if (counts[0] == 1 && counts[1] >= 11)
+            {
+                const auto *values = reinterpret_cast<const uint64_t *>(request->prop_values_ptr) + counts[0];
+                std::printf("DRM_TEST_PLANE id=%u fb=%llu src_width=%llu src_height=%llu dst_width=%llu dst_height=%llu\n", objects[1], static_cast<unsigned long long>(values[0]), static_cast<unsigned long long>(values[5] >> 16), static_cast<unsigned long long>(values[6] >> 16), static_cast<unsigned long long>(values[9]), static_cast<unsigned long long>(values[10]));
+            }
             for (const auto object : {std::pair{objects[2], DRM_MODE_OBJECT_CRTC}, std::pair{objects[0], DRM_MODE_OBJECT_CONNECTOR}})
             {
                 DrmProperties properties;
@@ -253,7 +259,10 @@ namespace DrmAutomation
             if (status) return status;
             struct InputScope
             {
-                ~InputScope() { gTouchInput.reset(); }
+                ~InputScope()
+                {
+                    gTouchInput.reset();
+                }
             } input_scope;
             gTouchInput = std::make_unique<TouchInput>();
             VulkanImGuiRenderer renderer;

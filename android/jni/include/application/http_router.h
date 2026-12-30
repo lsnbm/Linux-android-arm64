@@ -1,7 +1,8 @@
 #pragma once
 #include "mcp_adapter.h"
-#include "../service/http_response.h"
-#include "../service/rpc_adapter.h"
+#include "shell_executor.h"
+#include "http/http_response.h"
+#include "http/rpc_adapter.h"
 
 namespace Http
 {
@@ -9,13 +10,10 @@ namespace Http
     {
         Response response;
         nlohmann::json responseBody;
-        if (path == "/mcp")
+        if (path == "/mcp" && Mcp::gMcp)
         {
             auto result = Mcp::gMcp->HandleHttp(method, headers, body, dispatch);
-            response = {result.status,
-                result.status == 200 ? "OK" : result.status == 202 ? "Accepted" : result.status == 204 ? "No Content" :
-                result.status == 403 ? "Forbidden" : result.status == 405 ? "Method Not Allowed" : result.status == 415 ? "Unsupported Media Type" : "Bad Request",
-                {}, result.status == 405 ? "Allow: POST, OPTIONS\r\n" : ""};
+            response = {result.status, result.status == 200 ? "OK" : result.status == 202 ? "Accepted" : result.status == 204 ? "No Content" : result.status == 403 ? "Forbidden" : result.status == 405 ? "Method Not Allowed" : result.status == 415 ? "Unsupported Media Type" : "Bad Request", {}, result.status == 405 ? "Allow: POST, OPTIONS\r\n" : ""};
             responseBody = std::move(result.body);
         }
         else if (method == "OPTIONS") response = {204, "No Content", {}};
@@ -24,10 +22,15 @@ namespace Http
             response = {200, "OK", {}};
             responseBody = {{"ok", true}, {"service", "LS_KTool"}, {"transport", "http"}};
         }
-        else if (method == "POST" && path == "/api/rpc")
+        else if (method == "GET" && path == "/api/rpc" && !Mcp::gMcp)
         {
             response = {200, "OK", {}};
-            responseBody = Rpc::Handle(body, dispatch);
+            responseBody = ShellExecutor::Help();
+        }
+        else if (method == "POST" && path == "/api/rpc" && !Mcp::gMcp)
+        {
+            response = {200, "OK", {}};
+            responseBody = Rpc::Handle(body, ShellExecutor::Dispatch);
         }
         else if (method != "GET" && method != "POST")
         {
@@ -42,4 +45,4 @@ namespace Http
         if (!responseBody.is_null()) response.body = responseBody.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
         return response;
     }
-}
+} // namespace Http

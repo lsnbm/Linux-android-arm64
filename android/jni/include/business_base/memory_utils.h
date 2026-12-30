@@ -1,5 +1,6 @@
 #pragma once
-#include "common/math/signed_offset.h"
+#include "math/signed_offset.h"
+#include "text/number.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -31,50 +32,6 @@ namespace MemUtils
         if (auto slash = path.rfind('/'); slash != std::string_view::npos) return path.substr(slash + 1);
         return path;
     }
-
-    inline std::optional<std::uint64_t> ParseUInt64(std::string_view text, int base = 0)
-    {
-        if (text.empty()) return std::nullopt;
-
-        const auto first = text.find_first_not_of(" \t\r\n\f\v");
-        if (first == std::string_view::npos || text[first] == '-') return std::nullopt;
-
-        std::string temp(text);
-        char *end = nullptr;
-        errno = 0;
-        const auto value = std::strtoull(temp.c_str(), &end, base);
-        if (errno != 0 || end != temp.data() + temp.size()) return std::nullopt;
-        return static_cast<std::uint64_t>(value);
-    }
-
-    inline std::optional<__uint128_t> ParseUInt128(std::string_view text, int base = 0)
-    {
-        if (text.empty()) return std::nullopt;
-
-        if ((base == 0 || base == 16) && text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
-        {
-            base = 16;
-            text.remove_prefix(2);
-        }
-        if (base == 0) base = 10;
-
-        const auto baseValue = static_cast<__uint128_t>(base);
-        __uint128_t value = 0;
-        for (const char ch : text)
-        {
-            int digit = -1;
-            if (ch >= '0' && ch <= '9') digit = ch - '0';
-            else if (base == 16 && ch >= 'a' && ch <= 'f') digit = ch - 'a' + 10;
-            else if (base == 16 && ch >= 'A' && ch <= 'F') digit = ch - 'A' + 10;
-
-            if (digit < 0 || digit >= base) return std::nullopt;
-            const auto digitValue = static_cast<__uint128_t>(digit);
-            if (value > (~static_cast<__uint128_t>(0) - digitValue) / baseValue) return std::nullopt;
-            value = value * baseValue + digitValue;
-        }
-        return value;
-    }
-
 
     // 验证地址合法
     constexpr bool IsValidAddr(uintptr_t addr) noexcept
@@ -131,9 +88,7 @@ namespace MemUtils
             return status;
         }
 
-        if ((reg < Driver::IDX_Q0 || reg > Driver::IDX_Q31) &&
-            (value > std::numeric_limits<std::uint64_t>::max() ||
-             ((reg == Driver::IDX_SYSCALLNO || reg == Driver::IDX_FPSR || reg == Driver::IDX_FPCR) && value > std::numeric_limits<std::uint32_t>::max())))
+        if ((reg < Driver::IDX_Q0 || reg > Driver::IDX_Q31) && (value > std::numeric_limits<std::uint64_t>::max() || ((reg == Driver::IDX_SYSCALLNO || reg == Driver::IDX_FPSR || reg == Driver::IDX_FPCR) && value > std::numeric_limits<std::uint32_t>::max())))
         {
             status = -ERANGE;
             return status;
@@ -169,10 +124,8 @@ namespace MemUtils
             record.fpcr = static_cast<std::uint32_t>(value);
             break;
         default:
-            if (reg >= Driver::IDX_X0 && reg <= Driver::IDX_X29)
-                record.*HwbpXFields[reg - Driver::IDX_X0] = static_cast<std::uint64_t>(value);
-            else if (reg >= Driver::IDX_Q0 && reg <= Driver::IDX_Q31)
-                record.*HwbpQFields[reg - Driver::IDX_Q0] = value;
+            if (reg >= Driver::IDX_X0 && reg <= Driver::IDX_X29) record.*HwbpXFields[reg - Driver::IDX_X0] = static_cast<std::uint64_t>(value);
+            else if (reg >= Driver::IDX_Q0 && reg <= Driver::IDX_Q31) record.*HwbpQFields[reg - Driver::IDX_Q0] = value;
             else
             {
                 status = -EINVAL;
@@ -194,7 +147,6 @@ namespace MemUtils
         if (ec != std::errc{} || ptr != end) return std::nullopt;
         return value;
     }
-
 
     // 按指定类型读取内存并转为字符串。
     inline std::string ReadAsString(uintptr_t addr, DataType type)
@@ -220,20 +172,20 @@ namespace MemUtils
             return status;
         }
         status = DispatchType(type,
-                            [&]<typename T>() -> int
-                            {
-                                int status = 0;
-                                const auto value = ParseScanValue<T>(str);
-                                if (!value)
-                                {
-                                    status = -EINVAL;
-                                    return status;
-                                }
-                                status = dr->Write<T>(addr, *value);
-                                if (status < 0) return status;
-                                status = status == static_cast<int>(sizeof(T)) ? 0 : -EIO;
-                                return status;
-                            });
+                              [&]<typename T>() -> int
+                              {
+                                  int status = 0;
+                                  const auto value = ParseScanValue<T>(str);
+                                  if (!value)
+                                  {
+                                      status = -EINVAL;
+                                      return status;
+                                  }
+                                  status = dr->Write<T>(addr, *value);
+                                  if (status < 0) return status;
+                                  status = status == static_cast<int>(sizeof(T)) ? 0 : -EIO;
+                                  return status;
+                              });
         return status;
     }
 

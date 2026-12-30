@@ -21,7 +21,7 @@
 #include <thread>
 #include <unistd.h>
 #include <utility>
-#include "../base/owned_fd.h"
+#include "io/owned_fd.h"
 
 extern "C"
 {
@@ -66,8 +66,7 @@ class CloudflaredTunnel
             const size_t before = start > 0 ? line.find_last_not_of(" \t", start - 1) : std::string::npos;
             const size_t after = hostEnd != std::string::npos ? line.find_first_not_of(" \t", hostEnd) : std::string::npos;
             const std::string_view host = std::string_view(line).substr(hostStart, hostEnd - hostStart);
-            if (before != std::string::npos && line[before] == '|' && after != std::string::npos && line[after] == '|' &&
-                host.size() > suffix.size() && host.ends_with(suffix))
+            if (before != std::string::npos && line[before] == '|' && after != std::string::npos && line[after] == '|' && host.size() > suffix.size() && host.ends_with(suffix))
             {
                 const std::string_view label = host.substr(0, host.size() - suffix.size());
                 if (label.size() <= 63 && label.front() != '-' && label.back() != '-' && label.find('.') == std::string_view::npos)
@@ -76,14 +75,12 @@ class CloudflaredTunnel
                     if (url != publicUrl)
                     {
                         publicUrl = url;
-                        std::println(stderr, "[RPC] 公网: {}/api/rpc", publicUrl);
-                        std::println(stderr, "[MCP] 公网: {}/mcp", publicUrl);
+                        std::println(stderr, "[HTTP] 公网: {}", publicUrl);
                     }
                 }
             }
         }
-        for (size_t position = line.find(upstream); position != std::string::npos; position = line.find(upstream, position))
-            line.replace(position, upstream.size(), "[本机上游]");
+        for (size_t position = line.find(upstream); position != std::string::npos; position = line.find(upstream, position)) line.replace(position, upstream.size(), "[本机上游]");
         std::println(stderr, "{}", line);
     }
 
@@ -98,11 +95,19 @@ class CloudflaredTunnel
                 pollfd event{fd, POLLIN, 0};
                 const int ready = poll(&event, 1, 200);
                 if (ready < 0 && errno == EINTR) continue;
-                if (ready < 0) { printErrno("等待 cloudflared 日志失败"); break; }
+                if (ready < 0)
+                {
+                    printErrno("等待 cloudflared 日志失败");
+                    break;
+                }
                 if (ready == 0) continue;
                 const ssize_t count = read(fd, buffer, sizeof(buffer));
                 if (count < 0 && errno == EINTR) continue;
-                if (count < 0) { printErrno("读取 cloudflared 日志失败"); break; }
+                if (count < 0)
+                {
+                    printErrno("读取 cloudflared 日志失败");
+                    break;
+                }
                 if (count == 0) break;
                 pending.append(buffer, static_cast<size_t>(count));
                 for (size_t end = pending.find('\n'); end != std::string::npos; end = pending.find('\n'))
@@ -117,8 +122,7 @@ class CloudflaredTunnel
                 }
             }
             if (!pending.empty()) PrintTunnelLogLine(std::move(pending), publicUrl, upstream);
-            if (!stop.stop_requested() && publicUrl.empty())
-                std::println(stderr, "[HTTP] cloudflared 日志已结束，尚未获取公网地址，请查看上方隧道日志");
+            if (!stop.stop_requested() && publicUrl.empty()) std::println(stderr, "[HTTP] cloudflared 日志已结束，尚未获取公网地址，请查看上方隧道日志");
         }
         catch (const std::exception &error)
         {
@@ -138,12 +142,20 @@ class CloudflaredTunnel
             if (pid <= 0) return;
             const pid_t child = std::exchange(pid, -1);
             pid_t result;
-            do { result = waitpid(child, nullptr, WNOHANG); } while (result < 0 && errno == EINTR);
+            do
+            {
+                result = waitpid(child, nullptr, WNOHANG);
+            } while (result < 0 && errno == EINTR);
             if (result != 0) return;
             if (kill(child, SIGKILL) != 0 && errno != ESRCH) return;
-            while (waitpid(child, nullptr, 0) < 0 && errno == EINTR) {}
+            while (waitpid(child, nullptr, 0) < 0 && errno == EINTR)
+            {
+            }
         }
-        ~TunnelChild() { reset(); }
+        ~TunnelChild()
+        {
+            reset();
+        }
     } tunnel;
     Io::Fd logReader;
     std::jthread logThread;
@@ -166,7 +178,10 @@ public:
         struct Rollback
         {
             TunnelChild *child;
-            ~Rollback() { if (child) child->reset(); }
+            ~Rollback()
+            {
+                if (child) child->reset();
+            }
         } rollback{&tunnel};
         try
         {
@@ -186,7 +201,10 @@ public:
             struct RemoveTemporary
             {
                 const std::filesystem::path &path;
-                ~RemoveTemporary() { unlink(path.c_str()); }
+                ~RemoveTemporary()
+                {
+                    unlink(path.c_str());
+                }
             } removeTemporary{cloudflaredTempPath};
 
             std::size_t written = 0;
@@ -251,9 +269,7 @@ public:
                 constexpr std::string_view hosts = "127.0.0.1 localhost\n"
                                                    "::1 ip6-localhost\n";
 
-                if (status == 0 && (unshare(CLONE_NEWNS) != 0 || mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) != 0 ||
-                    mount("tmpfs", "/system/etc", "tmpfs", MS_NOSUID | MS_NODEV, "mode=0755,size=64k") != 0 ||
-                    setenv("SSL_CERT_DIR", "/apex/com.android.conscrypt/cacerts", 1) != 0)) status = -errno;
+                if (status == 0 && (unshare(CLONE_NEWNS) != 0 || mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) != 0 || mount("tmpfs", "/system/etc", "tmpfs", MS_NOSUID | MS_NODEV, "mode=0755,size=64k") != 0 || setenv("SSL_CERT_DIR", "/apex/com.android.conscrypt/cacerts", 1) != 0)) status = -errno;
                 if (status == 0) status = WritePrivateEtcFile("/system/etc/resolv.conf", resolvConf);
                 if (status == 0) status = WritePrivateEtcFile("/system/etc/hosts", hosts);
                 if (status == 0)
@@ -290,9 +306,18 @@ public:
             logThread = std::jthread(ReadTunnelLog, logReader.get(), url);
             rollback.child = nullptr;
         }
-        catch (const std::bad_alloc &) { return status = -ENOMEM; }
-        catch (const std::system_error &error) { return status = -error.code().value(); }
-        catch (...) { return status = -EIO; }
+        catch (const std::bad_alloc &)
+        {
+            return status = -ENOMEM;
+        }
+        catch (const std::system_error &error)
+        {
+            return status = -error.code().value();
+        }
+        catch (...)
+        {
+            return status = -EIO;
+        }
         return status;
     }
 };

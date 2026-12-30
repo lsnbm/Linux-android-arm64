@@ -18,10 +18,14 @@ constexpr Vector2 RotateUnitSquare(Vector2 point, int quarterTurns)
 {
     switch ((quarterTurns % 4 + 4) % 4)
     {
-    case 1: return {1 - point.y, point.x};
-    case 2: return {1 - point.x, 1 - point.y};
-    case 3: return {point.y, 1 - point.x};
-    default: return point;
+    case 1:
+        return {1 - point.y, point.x};
+    case 2:
+        return {1 - point.x, 1 - point.y};
+    case 3:
+        return {point.y, 1 - point.x};
+    default:
+        return point;
     }
 }
 
@@ -38,8 +42,5 @@ constexpr Affine2D FitRotatedRect(Vector2 sourceSize, Vector2 targetMin, Vector2
     const Vector2 origin = RotateUnitSquare({0, 0}, quarterTurns);
     const Vector2 horizontal = RotateUnitSquare({1, 0}, quarterTurns);
     const Vector2 vertical = RotateUnitSquare({0, 1}, quarterTurns);
-    return {scale * (horizontal.x - origin.x), scale * (vertical.x - origin.x),
-            scale * (horizontal.y - origin.y), scale * (vertical.y - origin.y),
-            {targetMin.x + (targetSize.x - rotatedSize.x * scale) * 0.5f + origin.x * rotatedSize.x * scale,
-             targetMin.y + (targetSize.y - rotatedSize.y * scale) * 0.5f + origin.y * rotatedSize.y * scale}};
+    return {scale * (horizontal.x - origin.x), scale * (vertical.x - origin.x), scale * (horizontal.y - origin.y), scale * (vertical.y - origin.y), {targetMin.x + (targetSize.x - rotatedSize.x * scale) * 0.5f + origin.x * rotatedSize.x * scale, targetMin.y + (targetSize.y - rotatedSize.y * scale) * 0.5f + origin.y * rotatedSize.y * scale}};
 }

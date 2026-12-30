@@ -1,0 +1,54 @@
+--- a/src/common/net/SslNetworkConnection.cc
++++ b/src/common/net/SslNetworkConnection.cc
+@@ -252,7 +252,7 @@ SslNetworkConnection::Connect(SSL_CTX *ctx)
+         SSL_set_fd(ssl, netConn->GetFd());
+     }
+ 
+-    if (!SSL_set_tlsext_host_name(ssl, sniServerName.c_str())) {
++    if (!SSL_set_tlsext_host_name(ssl, sniServerName.c_str()) || !SSL_set1_host(ssl, sniServerName.c_str())) {
+         LOGSSLE("Cannot set sni");
+         CloseAndFreeFailedConnect(ssl, ctx, netConn);
+         throw CannotSetSNIException("Cannot set sni");
+@@ -363,7 +363,7 @@ SslNetworkConnection::startSslHandshake()
+     }
+     SSL_set_bio(ssl, bio, bio);
+ 
+-    if (!SSL_set_tlsext_host_name(ssl, sniServerName.c_str())) {
++    if (!SSL_set_tlsext_host_name(ssl, sniServerName.c_str()) || !SSL_set1_host(ssl, sniServerName.c_str())) {
+         LOGSSLE("Cannot set sni");
+         CloseAndFreeFailedConnect(ssl, ctx, netConn);
+         throw CannotSetSNIException("Cannot set sni");
+@@ -743,20 +743,13 @@ SslNetworkConnection::loadBaseCertificate(SSL_CTX *ctx, tString certificate)
+         throw CertificateException("Unable to create BIO for certificate");
+     }
+ 
+-    if (!SSL_CTX_add_client_CA(ctx, cert)) {
++    if (!X509_STORE_add_cert(SSL_CTX_get_cert_store(ctx), cert)) {
+         LOGSSLF("Unable to add certificate to SSL context");
+         X509_free(cert);
+         BIO_free(bio);
+         throw CertificateException("Unable to use certificate in SSL context");
+     }
+ 
+-    if (!SSL_CTX_use_certificate(ctx, cert)) {
+-        LOGSSLF("Unable to use certificate in SSL context");
+-        X509_free(cert);
+-        BIO_free(bio);
+-        throw CertificateException("Unable to use certificate in SSL context");
+-    }
+-
+     X509_free(cert);
+     BIO_free(bio);
+ }
+@@ -850,6 +843,11 @@ SslNetworkConnection::CreateSslContext(int minVersion, int maxVersion, tString c
+     SSL_CTX_set_max_proto_version(ctx, maxVersion);
+     EnablePostQuantumGroups(ctx);
+ 
++    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
++    if (certificate.empty() && SSL_CTX_set_default_verify_paths(ctx) != 1) {
++        SSL_CTX_free(ctx);
++        throw CertificateException("Cannot load default trust store");
++    }
+     loadBaseCertificate(ctx, certificate);
+     return ctx;
+ }

@@ -9,7 +9,7 @@
 #include <string_view>
 
 #include "../../driver/driver.h"
-#include "../base/config.h"
+#include "../business_base/config.h"
 #include "../memory/mem_scanner.h"
 #include "../memory/memory_viewer.h"
 #include "../memory/pointer_manager.h"
@@ -18,10 +18,21 @@
 class ApplicationRuntime
 {
 public:
-    enum class Monitor { Syscall, Cntvct };
+    enum class Monitor
+    {
+        Syscall,
+        Cntvct
+    };
 
 private:
-    enum class Breakpoint { None, Hardware, Pte, Dpt, Step };
+    enum class Breakpoint
+    {
+        None,
+        Hardware,
+        Pte,
+        Dpt,
+        Step
+    };
     std::atomic<Breakpoint> breakpoint_{Breakpoint::None};
     std::atomic_int monitorPids_[2]{};
     std::mutex monitorMutex_;
@@ -34,11 +45,20 @@ private:
     {
         switch (breakpoint_.load(std::memory_order_acquire))
         {
-        case Breakpoint::Hardware: dr->RemoveProcessHwbpRef(); break;
-        case Breakpoint::Pte: dr->RemoveProcessPtebpRef(); break;
-        case Breakpoint::Dpt: dr->RemoveProcessDptbpRef(); break;
-        case Breakpoint::Step: dr->RemoveProcessStepbpRef(); break;
-        case Breakpoint::None: break;
+        case Breakpoint::Hardware:
+            dr->RemoveProcessHwbpRef();
+            break;
+        case Breakpoint::Pte:
+            dr->RemoveProcessPtebpRef();
+            break;
+        case Breakpoint::Dpt:
+            dr->RemoveProcessDptbpRef();
+            break;
+        case Breakpoint::Step:
+            dr->RemoveProcessStepbpRef();
+            break;
+        case Breakpoint::None:
+            break;
         }
         breakpoint_.store(Breakpoint::None, std::memory_order_release);
     }
@@ -90,11 +110,16 @@ public:
     {
         switch (breakpoint_.load(std::memory_order_acquire))
         {
-        case Breakpoint::Hardware: return "hwbp";
-        case Breakpoint::Pte: return "ptebp";
-        case Breakpoint::Dpt: return "dptbp";
-        case Breakpoint::Step: return "stepbp";
-        case Breakpoint::None: return {};
+        case Breakpoint::Hardware:
+            return "hwbp";
+        case Breakpoint::Pte:
+            return "ptebp";
+        case Breakpoint::Dpt:
+            return "dptbp";
+        case Breakpoint::Step:
+            return "stepbp";
+        case Breakpoint::None:
+            return {};
         }
         return {};
     }
@@ -140,8 +165,14 @@ public:
         return status;
     }
 
-    bool dumpBusy() const noexcept { return dumping_.load(std::memory_order_acquire); }
-    int dumpStatus() const noexcept { return dumpStatus_.load(std::memory_order_acquire); }
+    bool dumpBusy() const noexcept
+    {
+        return dumping_.load(std::memory_order_acquire);
+    }
+    int dumpStatus() const noexcept
+    {
+        return dumpStatus_.load(std::memory_order_acquire);
+    }
 
     int dumpMemory(std::string_view target, std::string *path = nullptr)
     {
@@ -162,18 +193,34 @@ public:
         dumpStatus_.store(0, std::memory_order_release);
         try
         {
-            dumpTask_ = std::async(std::launch::async, [this, target = std::move(target)]
-            {
-                int status = 0;
-                try { status = dumpMemory(target); }
-                catch (const std::bad_alloc &) { status = -ENOMEM; }
-                catch (...) { status = -EIO; }
-                dumpStatus_.store(status, std::memory_order_release);
-                dumping_.store(false, std::memory_order_release);
-            });
+            dumpTask_ = std::async(std::launch::async,
+                                   [this, target = std::move(target)]
+                                   {
+                                       int status = 0;
+                                       try
+                                       {
+                                           status = dumpMemory(target);
+                                       }
+                                       catch (const std::bad_alloc &)
+                                       {
+                                           status = -ENOMEM;
+                                       }
+                                       catch (...)
+                                       {
+                                           status = -EIO;
+                                       }
+                                       dumpStatus_.store(status, std::memory_order_release);
+                                       dumping_.store(false, std::memory_order_release);
+                                   });
         }
-        catch (const std::bad_alloc &) { status = -ENOMEM; }
-        catch (const std::system_error &error) { status = -error.code().value(); }
+        catch (const std::bad_alloc &)
+        {
+            status = -ENOMEM;
+        }
+        catch (const std::system_error &error)
+        {
+            status = -error.code().value();
+        }
         if (status != 0)
         {
             dumping_.store(false, std::memory_order_release);

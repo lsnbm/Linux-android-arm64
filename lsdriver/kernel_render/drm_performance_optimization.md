@@ -130,7 +130,7 @@ fence 回调记录完成时刻和在途计数，work 读取结果并释放资源
 | [../../android/jni/android_drm/drm_atomic_state_manager.h](../../android/jni/android_drm/drm_atomic_state_manager.h) | 协调标记、提交/队列锁拆分、锁外 fence 等待、代次校验、局部测试提交入口 |
 | [../../android/jni/android_draw/vulkan_drm_backend.h](../../android/jni/android_draw/vulkan_drm_backend.h) | 正常回收最多等待一帧，重建/停止显式完整排空 |
 | [../../android/jni/android_draw/vulkan_imgui_renderer.h](../../android/jni/android_draw/vulkan_imgui_renderer.h) | EBUSY/EAGAIN 不再无条件触发强制重配 |
-| [../../android/jni/src/main.cpp](../../android/jni/src/main.cpp) | 新增模式 7、命令行解析、自动化前台执行与自动退出 |
+| [../../android/jni/src/main.cpp](../../android/jni/src/main.cpp) | 模式 7、命令行解析、自动化后台执行、启动目录 log.txt 输出与自动退出 |
 | [../../android/jni/include/test/drm_automation_test.h](../../android/jni/include/test/drm_automation_test.h) | 新增统一测试执行器、性能统计、旋转与忙注入、预算只读快照、设置恢复及汇总 |
 | [../arm64_tests/drm_overlay/drm_overlay_test.c](../arm64_tests/drm_overlay/drm_overlay_test.c) | 在原 7 项基础上新增队列取消、完成转发、事件归属、时钟预算、请求快照和前置队列测试 |
 | [../arm64_tests/drm_overlay/run_qemu.sh](../arm64_tests/drm_overlay/run_qemu.sh) | 通过条件由 7 项更新为 13 项 |
@@ -286,6 +286,10 @@ flowchart TD
 
 `VulkanDrmBackend::Open` 依次打开 DRM、创建 Vulkan 设备和渲染资源；`Configure` 统一执行排空、撤层、显示重配和必要的尺寸重建。`VulkanImGuiRenderer` 在绘制入口查询方向、更新输入坐标，再交给后端绘制。
 
+扫描 buffer 从方向归一化后的逻辑尺寸出发，宽高分别限制在当前 CRTC 模式尺寸内；plane 的源、目标矩形保持 1:1。界面布局和触摸仍使用逻辑尺寸，绘制数据经缩放和旋转映射到扫描 buffer，实际扫描尺寸变化时才重建资源。高通显示端缩放开启时，内部合成区域可能小于 CRTC 模式，须保留低分辨率逻辑尺寸；超采样逻辑尺寸则不能直接作为超出 CRTC 的目标矩形提交。
+
+接管空闲 plane 时显式清除可选的 `scaler_v1/v2`、`h_decimate/v_decimate` 和 `src_config`。高通 plane 的旧 scaler 状态会随 atomic state 复制，空闲并不表示配置已复位；残留的 pixel extension 尺寸与新帧不匹配会使原生校验返回 `-EINVAL`。
+
 atomic 管理器的 `pending_` 保存帧队列及同步状态。测试执行器的 `commit_test` 保存提交计数和忙注入状态，`progress` 保存轮次、方向、帧数及显示统计；旋转设置归套件所有。
 
 单调用的 fence 创建、属性匹配、上下文查找和停止等待直接写在调用点。错误处理使用函数内的 `status`；资源回收和全套测试汇总保留首个错误，继续完成清理或剩余场景。
@@ -328,3 +332,25 @@ atomic 管理器的 `pending_` 保存帧队列及同步状态。测试执行器�
 快速旋转、四方向启动及忙恢复通过；旋转忙恢复两轮各注入 14 次 EBUSY，均只发生一次同步撤层。最终 `failed=0 restore=0 status=0`，旋转设置恢复为 `0 / 0 / lock 0 / default`。未发现新增 DRM 超时或崩溃，原有 KGSL `kobject_put` 告警仍存在。
 
 主机日志使用 `%TEMP%/drm_cleanup_` 前缀，设备临时产物为 `LS_KTool_drm_cleanup` 和 `lsdriver_drm_cleanup.ko`。
+
+## 12. 失败完成帧回收
+
+用户日志中的 `vrefresh=60`、`clock_khz=227908` 对应当前 60 Hz 显示模式，约 60 FPS 与该模式一致。套件返回 `-116` 为 `ESTALE`，终端退出码 140 是 `-116` 的低 8 位；失败场景需要分别核对，不能用最后几轮正常运行代替全套结果。
+
+原回收路径遇到已结束的错误 fence 便返回，未移出队首；重配置和停止会反复读取同一错误。现在同步文件查询单独报告是否已结束：超时、未完成和查询失败继续保留队首，终止错误则消费对应帧，并同步移出渲染队列。只有成功完成才替换当前显示 buffer 和增加上屏计数。
+
+[drm_completion_test.cpp](../arm64_tests/drm_overlay/drm_completion_test.cpp) 使用生产代码的 atomic 管理器和帧序列，只替换 `poll/ioctl` 查询边界。覆盖非阻塞、阻塞等待下的 ESTALE、ECANCELED、EIO，以及超时、查询失败、引用释放和后续成功帧。相同用例对修复前版本失败，对修复版六组全部通过。
+
+使用 NDK 的 `clang++`，从仓库根目录编译该回归：
+
+```sh
+clang++ --target=aarch64-none-linux-android26 -std=c++26 -O2 -static-libstdc++ \
+	-Wl,--wrap=ioctl -Wl,--wrap=poll -Iandroid/jni -Iandroid/jni/include \
+	lsdriver/arm64_tests/drm_overlay/drm_completion_test.cpp -llog -o drm_completion_test
+```
+
+在 Android 运行后应输出 `DRM_COMPLETION_PASS cases=6 hardware=not_tested`。本轮日志使用主机 `%TEMP%/drm_estale_` 和 `%TEMP%/drm_completion_` 前缀。
+
+修复版九项、43 轮真机全套通过，均为 `status=0 detach=0`，最终 `failed=0 restore=0 status=0`。普通绘制合计 1810 帧 / 30.016024 秒，即 **60.301 FPS**。43 次初始模式快照中 40 次为 60 Hz、3 次为 120 Hz；120 Hz 出现在生命周期测试后段，未修改系统刷新率设置。
+
+43 次挂层前 `core_clk` 均恢复为 296827968，旋转恢复为 `0 / 0 / lock 0 / default`。本轮未发现新增 DRM 超时或崩溃，原有 KGSL `kobject_put` 告警仍存在。原始日志的两项失败未在旧版短场景中直接复现；失败 fence 阻塞队首的问题由上述旧新版确定性对照确认。

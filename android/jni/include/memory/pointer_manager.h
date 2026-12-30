@@ -3,7 +3,7 @@
 #include "common/containers/buffer_pool.h"
 #include "common/containers/intervals.h"
 #include "../base/memory_utils.h"
-#include "../base/owned_file.h"
+#include "io/owned_file.h"
 #include "../../thread-pool/include/BS_thread_pool.hpp"
 #include <atomic>
 #include <fcntl.h>
