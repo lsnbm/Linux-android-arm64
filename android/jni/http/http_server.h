@@ -22,6 +22,7 @@
 #include "thread-pool/include/BS_thread_pool.hpp"
 #include "logger/logger.h"
 #include "io/owned_fd.h"
+#include "http_auth.h"
 #include "http_request.h"
 #include "http_response.h"
 
@@ -56,6 +57,7 @@ class HttpServer
         }
         return status;
     }
+    Http::AccessKey accessKey;
     Io::Fd listener;
     std::optional<BS::thread_pool<>> clients;
 
@@ -79,6 +81,13 @@ public:
         shutdown();
     }
 
+    template <typename Handler> Http::Response handle(const Http::Request &request, Handler handler) const
+    {
+        if (request.method != "OPTIONS" && !accessKey.accepts(request.headers.value("authorization", std::string{})))
+            return {401, "Unauthorized", R"({"ok":false,"error":"A valid startup key is required in Authorization: Bearer <key>"})", "WWW-Authenticate: Bearer\r\nCache-Control: no-store\r\n"};
+        return handler(request);
+    }
+
     int init(std::uint16_t port)
     {
         int status = 0;
@@ -93,6 +102,8 @@ public:
         } rollback{this};
         try
         {
+            status = accessKey.init();
+            if (status != 0) return status;
             listener.reset(socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0));
             if (listener.get() < 0)
             {
@@ -128,6 +139,7 @@ public:
             }
 
             std::println(stderr, "[HTTP] 服务端已监听 http://0.0.0.0:{}", port);
+            std::println(stderr, "[HTTP] Authorization: Bearer {}", accessKey.value());
             do
             {
                 ifaddrs *interfaces = nullptr;
@@ -206,7 +218,7 @@ public:
                 constexpr timeval timeout{15, 0};
                 if (clients->get_tasks_queued() >= kListenBacklog || setsockopt(client.get(), SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) != 0) continue;
                 clients->detach_task(
-                    [handler, commonHeaders, client = std::move(client), clientAddr]
+                    [this, handler, commonHeaders, client = std::move(client), clientAddr]
                     {
                         try
                         {
@@ -229,7 +241,7 @@ public:
                             }
 
                             LS_LOGD_TAG_FMT("HTTP", "收到请求: {}:{} {} {}", clientIp, clientPort, request.method, request.path);
-                            const Http::Response response = handler(request);
+                            const Http::Response response = handle(request, handler);
                             if (const int error = sendHttpResponse(client.get(), response, commonHeaders); error != 0) LS_LOGW_TAG("HTTP", "发送 HTTP 回复失败: %d", error);
                         }
                         catch (const std::exception &error)

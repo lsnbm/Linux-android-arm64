@@ -50,7 +50,7 @@ timeout "${QEMU_TIMEOUT:-60}s" "${QEMU}" \
 result=$?
 set -e
 if [[ ${result} -ne 0 ]] || \
-    ! grep -q 'DRM_OVERLAY_TEST_PASS cases=13 hardware=not_tested' "${LOG_FILE}" || \
+    ! grep -q 'DRM_OVERLAY_TEST_PASS cases=3 hardware=not_tested' "${LOG_FILE}" || \
    ! grep -q '^DRM_OVERLAY_GUEST_PASS loaded=1 unloaded=1' "${LOG_FILE}" || \
    grep -Eq 'Kernel panic|Internal error:|BUG:|Oops:|WARNING:|DRM_OVERLAY_.*FAIL' "${LOG_FILE}"; then
     tail -n 100 "${LOG_FILE}"

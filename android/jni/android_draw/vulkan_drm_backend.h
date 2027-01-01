@@ -10,13 +10,10 @@
 #include <array>
 #include <cerrno>
 #include <chrono>
-#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <mutex>
-#include <thread>
 #include <vector>
 
 class VulkanDrmBackend
@@ -53,20 +50,11 @@ private:
         VkCommandBuffer command = VK_NULL_HANDLE;
         SubmissionTiming timing;
     };
-    std::array<Frame, 4> frames_;
-
-    FrameSequence sequence_;
+    std::array<Frame, 3> frames_;
+    size_t next_frame_ = 0;
+    uint64_t presented_frames_ = 0;
     int queued_frame_ = -1;
     SubmissionTiming last_timing_;
-
-    struct Submission
-    {
-        std::mutex lock;
-        std::condition_variable changed;
-        std::jthread worker;
-        int frame = -1;
-        int status = 0;
-    } submission_;
 
     int CreateFrames(RenderExtent extent)
     {
@@ -106,7 +94,7 @@ private:
             status = vkAllocateCommandBuffers(device_, &allocation, &frame.command);
             if (status) return status;
         }
-        sequence_.ResetBuffers();
+        next_frame_ = 0;
         return status;
     }
 
@@ -130,58 +118,35 @@ private:
         }
     }
 
-    // 单提交线程；atomic 接收后即交回，显示完成由主线程按 fence 顺序确认。
-    static void PresentLoop(std::stop_token stop, VulkanDrmBackend *backend)
+    int CollectPresented(int timeout)
     {
-        int status = 0;
-        auto &submission = backend->submission_;
-        std::unique_lock lock{submission.lock};
-        for (;;)
-        {
-            while (submission.frame < 0 || submission.status != -EINPROGRESS)
-            {
-                if (stop.stop_requested()) return;
-                submission.changed.wait(lock);
-            }
-            auto &frame = backend->frames_[submission.frame];
-            lock.unlock();
-            const auto started = std::chrono::steady_clock::now();
-            status = backend->atomic_.ExecuteAtomicCommit(frame.framebuffer, frame.target.ready.get());
-            frame.target.ready.reset();
-            const auto presented = std::chrono::steady_clock::now();
-            if (status) LS_LOGE_TAG("RenderVK", "present failed: status=%d fb=%u", status, frame.framebuffer->id);
-            lock.lock();
-            frame.timing.present_us = std::chrono::duration_cast<std::chrono::microseconds>(presented - started).count();
-            submission.status = status;
-            submission.changed.notify_all();
-        }
-    }
-
-    int CollectPresented(int timeout, bool drain = false)
-    {
-        int status = 0;
         int firstError = 0;
-        while (sequence_.pending_count)
+        while (atomic_.InFlight())
         {
-            const int index = sequence_.pending[0];
-            auto &frame = frames_[index];
             uint32_t framebuffer = 0;
-            status = atomic_.Complete(timeout, framebuffer, frame.timing.completion_us);
-            // 非零 framebuffer 表示 atomic 已消费该帧，错误完成也必须同步移出渲染队列。
-            if (status && !framebuffer) return status;
-            if (framebuffer != frame.framebuffer->id)
-            {
-                std::fprintf(stderr, "DRM_COMPLETION_MISMATCH expect=%u actual=%u status=%d\n", frame.framebuffer->id, framebuffer, status);
-                return -EPROTO;
-            }
-            if (!status) last_timing_ = frame.timing;
-            sequence_.Complete(static_cast<size_t>(index), frames_.size(), !status);
+            int64_t elapsed = 0;
+            int status = atomic_.Complete(timeout, framebuffer, elapsed);
+            if (!framebuffer) return firstError ? firstError : status;
+            Frame *frame = nullptr;
+            for (auto &candidate : frames_)
+                if (candidate.framebuffer && candidate.framebuffer->id == framebuffer)
+                {
+                    frame = &candidate;
+                    break;
+                }
+            if (!frame) return -EPROTO;
+            frame->timing.completion_us = elapsed;
             if (status)
             {
-                if (!drain) return status;
                 if (!firstError) firstError = status;
+                if (timeout < 1000) return status;
             }
-            if (!drain) timeout = 0;
+            else
+            {
+                last_timing_ = frame->timing;
+                ++presented_frames_;
+            }
+            if (timeout < 1000) timeout = 0;
         }
         return firstError;
     }
@@ -421,7 +386,7 @@ public:
 
     uint64_t GetPresentedFrames() const
     {
-        return sequence_.presented;
+        return presented_frames_;
     }
 
     SubmissionTiming GetSubmissionTiming() const
@@ -429,14 +394,12 @@ public:
         return last_timing_;
     }
 
-    bool IsAvailable() const
-    {
-        return submission_.frame < 0;
-    }
-
     bool IsWritable() const
     {
-        return sequence_.Acquire(frames_.size(), submission_.frame, queued_frame_) >= 0;
+        if (queued_frame_ >= 0) return false;
+        for (const auto &frame : frames_)
+            if (frame.framebuffer && !atomic_.Uses(frame.framebuffer)) return true;
+        return false;
     }
 
     void DiscardQueued()
@@ -445,16 +408,15 @@ public:
         queued_frame_ = -1;
     }
 
-    void PresentQueued()
+    int PresentQueued()
     {
-        std::lock_guard lock{submission_.lock};
-        if (submission_.frame >= 0 || queued_frame_ < 0) return;
-        // MediaTek 的 CRTC 只保存一个 page-flip 事件，后续提交须等待真实完成。
-        if (display_.single_pending_commit && sequence_.pending_count) return;
-        submission_.frame = queued_frame_;
-        submission_.status = -EINPROGRESS;
-        queued_frame_ = -1;
-        submission_.changed.notify_all();
+        if (queued_frame_ < 0 || !atomic_.CanSubmit()) return 0;
+        auto &frame = frames_[queued_frame_];
+        const auto started = std::chrono::steady_clock::now();
+        const int status = atomic_.ExecuteAtomicCommit(frame.framebuffer, frame.target.ready.get());
+        frame.timing.present_us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started).count();
+        if (status != -EBUSY && status != -EAGAIN) DiscardQueued();
+        return status;
     }
 
     ImGui_ImplVulkan_InitInfo GetImGuiInfo() const
@@ -474,38 +436,10 @@ public:
         return info;
     }
 
-    void Start()
-    {
-        submission_.worker = std::jthread(&VulkanDrmBackend::PresentLoop, this);
-    }
-
-    // 接收成功进入在途队列，fence 完成才计帧；队列满时只等待有限时间。
     int CollectSubmission(std::chrono::milliseconds timeout, bool waitWhenIdle = false)
     {
-        int status = 0;
-        status = CollectPresented(0);
-        if (status && status != -EINPROGRESS) return status;
-        {
-            std::unique_lock lock{submission_.lock};
-            if (submission_.frame >= 0 && submission_.status == -EINPROGRESS && (waitWhenIdle || !IsWritable())) submission_.changed.wait_for(lock, timeout);
-            if (submission_.frame >= 0 && submission_.status != -EINPROGRESS)
-            {
-                const int frame = submission_.frame;
-                status = submission_.status;
-                submission_.frame = -1;
-                if (status) return status;
-                if (!sequence_.Submit(static_cast<size_t>(frame), frames_.size()))
-                {
-                    // FrameSequence 拒绝重复或超出容量的提交，属于内部状态失配。
-                    std::fprintf(stderr, "DRM_SEQUENCE_SUBMIT_REJECT frame=%d pending=%zu displayed=%d\n", frame, sequence_.pending_count, sequence_.displayed);
-                    return -EPROTO;
-                }
-            }
-            if (submission_.frame < 0 && !sequence_.pending_count && waitWhenIdle) submission_.changed.wait_for(lock, timeout);
-        }
-        // 单事件槽已有在途帧时，即使下一帧已绘制，也应阻塞等待完成而非忙轮询。
-        const bool wait = submission_.frame < 0 && (waitWhenIdle || (display_.single_pending_commit && sequence_.pending_count) || (queued_frame_ < 0 && !IsWritable()));
-        status = CollectPresented(wait ? static_cast<int>(timeout.count()) : 0);
+        if (waitWhenIdle && !atomic_.InFlight()) poll(nullptr, 0, static_cast<int>(timeout.count()));
+        int status = CollectPresented(waitWhenIdle || !IsWritable() ? static_cast<int>(timeout.count()) : 0);
         if (status == -EINPROGRESS) status = 0;
         return status;
     }
@@ -513,7 +447,6 @@ public:
     int Configure(RenderExtent extent, bool force)
     {
         int status = 0;
-        if (!IsAvailable()) return -EBUSY;
         const RenderExtent limited{std::min(extent.width, static_cast<uint32_t>(display_.crtc.mode.hdisplay)), std::min(extent.height, static_cast<uint32_t>(display_.crtc.mode.vdisplay))};
         const bool sameExtent = limited == GetExtent();
         if (!force && sameExtent)
@@ -521,8 +454,8 @@ public:
             status = display_.Query();
             if (status != -ESTALE && status != -EPIPE) return status;
         }
-        status = CollectPresented(3000, true);
-        if (status && (sequence_.pending_count || status != -ESTALE)) return status == -EINPROGRESS ? -ETIMEDOUT : status;
+        status = CollectPresented(3000);
+        if (status && (atomic_.InFlight() || status != -ESTALE)) return status == -EINPROGRESS ? -ETIMEDOUT : status;
         // 排空后能复用显示配置时不撤层、不重建扫描资源，下一帧继续翻页。
         if (!force && sameExtent && atomic_.IsOwned())
         {
@@ -540,7 +473,6 @@ public:
         status = display_.Configure(extent.width, extent.height);
         if (status) return status;
         DiscardQueued();
-        sequence_.Detach();
         if (extent == GetExtent()) return ValidatePlane(extent);
         status = vkDeviceWaitIdle(device_);
         if (status) return status;
@@ -552,10 +484,15 @@ public:
     int BeginFrame()
     {
         int status = 0;
-        const int index = sequence_.Acquire(frames_.size(), submission_.frame, queued_frame_);
-        if (index < 0) return -EBUSY;
-        sequence_.next = static_cast<size_t>(index);
-        auto &frame = frames_[sequence_.next];
+        if (!IsWritable()) return -EBUSY;
+        for (size_t offset = 0; offset < frames_.size(); ++offset)
+        {
+            const size_t index = (next_frame_ + offset) % frames_.size();
+            if (atomic_.Uses(frames_[index].framebuffer)) continue;
+            next_frame_ = index;
+            break;
+        }
+        auto &frame = frames_[next_frame_];
         status = vkWaitForFences(device_, 1, &frame.target.submitted, VK_TRUE, 3000000000ULL);
         if (status) return status;
         status = vkResetCommandBuffer(frame.command, 0);
@@ -566,7 +503,7 @@ public:
     {
         int status = 0;
         const auto started = std::chrono::steady_clock::now();
-        auto &frame = frames_[sequence_.next];
+        auto &frame = frames_[next_frame_];
         auto &target = frame.target;
         VkCommandBufferBeginInfo begin{};
         begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -606,9 +543,9 @@ public:
         frame.timing = {};
         frame.timing.record_us = std::chrono::duration_cast<std::chrono::microseconds>(recorded - started).count();
         frame.timing.submit_us = std::chrono::duration_cast<std::chrono::microseconds>(queued - recorded).count();
-        queued_frame_ = static_cast<int>(sequence_.next);
-        PresentQueued();
-        return status;
+        queued_frame_ = static_cast<int>(next_frame_);
+        next_frame_ = (next_frame_ + 1) % frames_.size();
+        return PresentQueued();
     }
 
     // 上层先 stop 排空并撤层，销毁借用 device 的 ImGui backend 后再 release。
@@ -616,17 +553,7 @@ public:
     {
         int status = 0;
         DiscardQueued();
-        if (submission_.worker.joinable())
-        {
-            {
-                std::lock_guard lock{submission_.lock};
-                submission_.worker.request_stop();
-            }
-            submission_.changed.notify_all();
-            submission_.worker.join();
-        }
-        status = CollectSubmission(std::chrono::milliseconds(0));
-        const int presented = CollectPresented(3000, true);
+        const int presented = CollectPresented(3000);
         if (!status && presented) status = presented == -EINPROGRESS ? -ETIMEDOUT : presented;
         if (presented == -EINPROGRESS && device_)
             for (const auto &frame : frames_)
@@ -641,7 +568,6 @@ public:
             const int closed = atomic_.Detach();
             if (!status) status = closed;
             if (closed) LS_LOGE_TAG("RenderVK", "DRM detach failed: %d", closed);
-            if (!closed) sequence_.Detach();
         }
         return status;
     }
@@ -673,9 +599,7 @@ public:
         physical_device_ = VK_NULL_HANDLE;
         queue_ = VK_NULL_HANDLE;
         queue_family_ = VK_QUEUE_FAMILY_IGNORED;
-        sequence_.ResetBuffers();
+        next_frame_ = 0;
         queued_frame_ = -1;
-        submission_.frame = -1;
-        submission_.status = 0;
     }
 };

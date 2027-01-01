@@ -12,7 +12,7 @@ public:
     uint32_t connector = 0;
     uint32_t connector_crtc_property = 0;
     uint32_t out_fence_property = 0;
-    bool single_pending_commit = false;
+    size_t max_pending = 2;
 
     DrmPlane plane;
 
@@ -64,8 +64,7 @@ private:
                 const auto *fence = properties.Find("OUT_FENCE_PTR");
                 if (!fence) return -EOPNOTSUPP;
                 out_fence_property = fence->info.prop_id;
-                // 此属性组合标识联发科单 page-flip 事件槽，限制未完成提交以免事件被覆盖。
-                single_pending_commit = properties.Find("PRESENT_FENCE") && properties.Find("LAYERING_IDX");
+                max_pending = properties.Find("PRESENT_FENCE") && properties.Find("LAYERING_IDX") ? 1 : 2;
                 return status;
             }
         }
@@ -150,7 +149,7 @@ public:
     {
         crtc = {};
         connector = connector_crtc_property = out_fence_property = 0;
-        single_pending_commit = false;
+        max_pending = 2;
         plane = {};
     }
 };

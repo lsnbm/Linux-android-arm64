@@ -23,13 +23,28 @@
 #include "driver_loader.h"
 #include "font/oppo_font.h"
 #include "http/http_server.h"
-#include "http/pinggy_tunnel.h"
+#include "http/relay_tunnel.h"
 #include "imgui/imgui.h"
 #include "test/gnss_test.h"
 #include "test/drm_automation_test.h"
 #include "test/gyro_test.h"
 #include "test/read_write_test.h"
 #include "test/touch_test.h"
+
+static nlohmann::json DispatchHttpOperation(std::string_view operation, const nlohmann::json &params)
+{
+    return gApplicationService->execute(operation, params);
+}
+
+static Http::Response RouteHttpRequest(const Http::Request &request)
+{
+    return Http::Route(request.method, request.path, request.headers, request.body, DispatchHttpOperation);
+}
+
+static Http::Response RelayHttpRequest(const Http::Request &request)
+{
+    return gHttpServer->handle(request, RouteHttpRequest);
+}
 
 // 脱离终端后台运行；调用前不得创建工作线程，fork() 后仅保留调用线程。
 static int daemonize(const char *log_path)
@@ -67,11 +82,17 @@ static int daemonize(const char *log_path)
     if (status != 0) return status;
 
     // 创建或清空日志文件，将标准输出和标准错误重定向到该文件。
-    int fd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int fd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd == -1)
     {
         status = -errno;
         std::perror("打开启动日志失败");
+        return status;
+    }
+    if (fchmod(fd, 0600) != 0)
+    {
+        status = -errno;
+        close(fd);
         return status;
     }
     //将标准输出 (1) 定向到 fd;       // 将标准错误 (2) 定向到 fd
@@ -309,13 +330,6 @@ int main(int argc, char **argv)
                 goto cleanup;
             }
             std::println(stdout, "[HTTP] 当前模式接口: {}", mode == 4 ? "/mcp" : "/api/rpc (shell.execute)");
-            gPinggyTunnel = std::make_unique<PinggyTunnel>();
-            status = gPinggyTunnel->init(port);
-            if (status != 0)
-            {
-                LS_LOGE_TAG("Main", "初始化公网隧道失败: %d", status);
-                goto cleanup;
-            }
         }
         if (mode == 2)
         {
@@ -381,10 +395,13 @@ int main(int argc, char **argv)
                 gApplicationService = std::make_unique<ApplicationService>();
                 Mcp::gMcp = std::make_unique<Mcp::Adapter>();
             }
-            status = gHttpServer->run([](const Http::Request &request) { return Http::Route(request.method, request.path, request.headers, request.body, [](std::string_view operation, const nlohmann::json &params) { return gApplicationService->execute(operation, params); }); }, "Content-Type: application/json; charset=utf-8\r\n"
-                                                                                                                                                                                                                                                                                       "Access-Control-Allow-Origin: *\r\n"
-                                                                                                                                                                                                                                                                                       "Access-Control-Allow-Headers: Content-Type, Authorization, MCP-Protocol-Version\r\n"
-                                                                                                                                                                                                                                                                                       "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+            gRelayTunnel = std::make_unique<RelayTunnel>();
+            status = gRelayTunnel->init(mode == 4, RelayHttpRequest);
+            if (status != 0) break;
+            status = gHttpServer->run(RouteHttpRequest, "Content-Type: application/json; charset=utf-8\r\n"
+                                                       "Access-Control-Allow-Origin: *\r\n"
+                                                       "Access-Control-Allow-Headers: Content-Type, Authorization, MCP-Protocol-Version\r\n"
+                                                       "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
             break;
         }
         case 6:
@@ -411,7 +428,7 @@ int main(int argc, char **argv)
     }
 
 cleanup:
-    gPinggyTunnel.reset();
+    gRelayTunnel.reset();
     gHttpServer.reset();
     Mcp::gMcp.reset();
     gFloatingKeyboard.reset(); // 键盘可能仍借用界面的编辑缓冲区。

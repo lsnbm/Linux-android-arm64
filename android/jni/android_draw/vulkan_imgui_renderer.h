@@ -90,7 +90,7 @@ public:
         return backend_.GetSubmissionTiming();
     }
 
-    // 先排空提交线程，再等待 GPU 和撤层；失败时内核仍负责保留在途 frame 引用。
+    // 等待在途显示与 GPU，再撤层和释放扫描资源。
     int Shutdown()
     {
         int status = 0;
@@ -183,7 +183,6 @@ public:
             std::fprintf(stderr, "DRM_INIT_FAILURE stage=touch_start domain=errno status=%d\n", status);
             return error_ = status;
         }
-        backend_.Start();
         last_frame_time_ = last_display_query_ = std::chrono::steady_clock::now();
         rollback.renderer = nullptr;
         return status;
@@ -205,7 +204,7 @@ public:
         ImGuiContextScope scope{imgui_context_};
         const auto queried = std::chrono::steady_clock::now();
         // 旋转与方向切换须尽快感知，否则会用旧方向继续绘制数十帧。
-        if (backend_.IsAvailable() && queried - last_display_query_ >= std::chrono::milliseconds(32))
+        if (queried - last_display_query_ >= std::chrono::milliseconds(32))
         {
             DisplayGeometry updated;
             status = QueryDisplayInfo(updated);
@@ -226,7 +225,12 @@ public:
             status = gTouchInput->setBlocking(false);
             return status;
         }
-        backend_.PresentQueued();
+        status = backend_.PresentQueued();
+        if (status)
+        {
+            error_ = status;
+            return IsDisplayUnavailable(status) ? 0 : status;
+        }
         if (!backend_.IsWritable()) return status;
         status = backend_.BeginFrame();
         if (status) return error_ = status;
@@ -248,7 +252,7 @@ public:
         data.Transform(backend_.GetExtent(), display_info_.orientation);
         status = backend_.Render(data);
         error_ = status;
-        return status;
+        return IsDisplayUnavailable(status) ? 0 : status;
     }
 };
 

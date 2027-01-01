@@ -13,7 +13,7 @@ import socket
 import subprocess
 import threading
 import urllib.parse
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 DEFAULT_ANDROID_PORT = int(os.getenv("ANDROID_HTTP_PORT", "9494"))
@@ -65,12 +65,13 @@ class _BridgeEndpoint:
     host: str
     port: int
     rpc_path: str = "/api/rpc"
+    access_key: str = field(default="", repr=False, compare=False)
 
     @property
     def display_url(self) -> str:
         default_port = 443 if self.scheme == "https" else 80
         authority = self.host if self.port == default_port else f"{self.host}:{self.port}"
-        return f"{self.scheme}://{authority}"
+        return f"{self.scheme}://{authority}{self.rpc_path.removesuffix('/api/rpc')}"
 
 
 @dataclass
@@ -409,9 +410,12 @@ class AndroidHttpBridge:
     def is_connected(self) -> bool:
         return self._current_endpoint() is not None
 
-    def connect(self, host: str, port: int) -> None:
+    def connect(self, host: str, port: int, access_key: str = "") -> None:
+        access_key = access_key.strip()
+        if access_key and not re.fullmatch(r"[0-9a-f]{64}", access_key):
+            raise BridgeConnectionError("Startup key must contain 64 lowercase hexadecimal characters")
         with self._state_lock:
-            self._endpoint = self._parse_endpoint(host, port)
+            self._endpoint = replace(self._parse_endpoint(host, port), access_key=access_key)
 
     def disconnect(self) -> None:
         with self._state_lock:
@@ -438,6 +442,7 @@ class AndroidHttpBridge:
                         "Content-Type": "application/json",
                         "Accept": "application/json",
                         "User-Agent": "LS-KTool-Windows-Bridge/1",
+                        **({"Authorization": f"Bearer {endpoint.access_key}"} if endpoint.access_key else {}),
                     },
                 )
                 response = connection.getresponse()
@@ -452,10 +457,9 @@ class AndroidHttpBridge:
                 if len(payload) > MAX_HTTP_RESPONSE_BYTES:
                     raise BridgeProtocolError("android HTTP response exceeds the maximum size")
             except (socket.timeout, TimeoutError) as exc:
-                hint = "；Quick Tunnel 重启后域名会变化，请核对 /sdcard/log.txt 中最新公网地址" if endpoint.scheme == "https" else ""
                 raise BridgeRequestOutcomeUnknown(
                     f"请求 {operation or '/api/rpc'} 等待 {timeout_seconds:g} 秒仍未收到响应，"
-                    f"当前地址：{endpoint.display_url}{hint}；请求可能已在 Android 端执行"
+                    f"当前地址：{endpoint.display_url}；请求可能已在 Android 端执行"
                 ) from exc
             except (ConnectionError, OSError, http.client.HTTPException) as exc:
                 raise BridgeConnectionError(f"HTTP request to {endpoint.display_url} failed: {exc}") from exc

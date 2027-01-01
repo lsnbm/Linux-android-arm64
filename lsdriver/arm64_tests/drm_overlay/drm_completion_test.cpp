@@ -1,5 +1,4 @@
 #include "android_drm/drm_atomic_state_manager.h"
-#include "android_draw/render_model.h"
 #include <cstdarg>
 #include <cstdio>
 
@@ -8,11 +7,13 @@ static struct
     int commit_error = 0;
     int interruptions = 0;
     int commit_calls = 0;
+    uint32_t commit_objects = 0;
     int ready = 1;
     int query_error = 0;
     int fence_status = 1;
     uint32_t plane_framebuffer = 0;
     int plane_query_error = 0;
+    bool missing_fence = false;
 } fixture;
 
 extern "C" int __wrap_poll(pollfd *events, nfds_t count, int timeout)
@@ -60,6 +61,7 @@ static int TestCommit(int descriptor, drm_mode_atomic *request)
 {
     int status = 0;
     ++fixture.commit_calls;
+    fixture.commit_objects = request->count_objs;
     if (fixture.interruptions)
     {
         --fixture.interruptions;
@@ -73,10 +75,13 @@ static int TestCommit(int descriptor, drm_mode_atomic *request)
     }
     auto *values = reinterpret_cast<uint64_t *>(request->prop_values_ptr);
     if (request->flags & DRM_MODE_ATOMIC_TEST_ONLY) return status;
-    fixture.plane_framebuffer = static_cast<uint32_t>(values[1]);
-    if (!(request->flags & DRM_MODE_ATOMIC_NONBLOCK)) return status;
+    const bool planeFirst = (request->flags & DRM_MODE_ATOMIC_NONBLOCK) && request->count_objs == 2;
+    fixture.plane_framebuffer = static_cast<uint32_t>(values[planeFirst ? 0 : 1]);
+    if (!(request->flags & DRM_MODE_ATOMIC_NONBLOCK) || fixture.missing_fence) return status;
     const auto *counts = reinterpret_cast<const uint32_t *>(request->count_props_ptr);
-    auto *output = reinterpret_cast<int *>(values[counts[0] + counts[1]]);
+    uint32_t fenceIndex = 0;
+    for (uint32_t object = 0; object + 1 < request->count_objs; ++object) fenceIndex += counts[object];
+    auto *output = reinterpret_cast<int *>(values[fenceIndex]);
     *output = open("/dev/null", O_RDONLY | O_CLOEXEC);
     if (*output < 0) return -1;
     return status;
@@ -92,7 +97,7 @@ static int TestCommit(int descriptor, drm_mode_atomic *request)
         } \
     } while (0)
 
-static int TestCompletion(int timeout, int failure)
+static int TestCompletion(int timeout, int failure, size_t depth)
 {
     int status = 0;
     DrmDevice device;
@@ -104,8 +109,8 @@ static int TestCompletion(int timeout, int failure)
     pipeline.plane.info.plane_id = 132;
     pipeline.plane.identifiers.resize(11);
     pipeline.plane.values.resize(11);
+    pipeline.max_pending = depth;
     DrmAtomicStateManager atomic{pipeline};
-    FrameSequence sequence;
     auto active = std::make_shared<DrmFbIdHandle>();
     auto failed = std::make_shared<DrmFbIdHandle>();
     auto next = std::make_shared<DrmFbIdHandle>();
@@ -126,15 +131,18 @@ static int TestCompletion(int timeout, int failure)
     CHECK(!atomic.Detach());
     fixture.commit_error = 0;
     fixture.interruptions = 2;
-    CHECK(!atomic.ExecuteAtomicCommit(active) && sequence.Submit(0, 4));
+    CHECK(!atomic.ExecuteAtomicCommit(active) && atomic.InFlight() && atomic.Uses(active));
+    CHECK(fixture.commit_objects == 3);
     CHECK(fixture.commit_calls == 4 && !fixture.interruptions);
     CHECK(!atomic.Complete(timeout, framebuffer, elapsed) && framebuffer == 100);
-    sequence.Complete(0, 4, true);
-    CHECK(!atomic.ExecuteAtomicCommit(failed) && sequence.Submit(1, 4));
-    CHECK(!atomic.ExecuteAtomicCommit(next) && sequence.Submit(2, 4));
+    CHECK(!atomic.InFlight() && atomic.Uses(active));
+    CHECK(!atomic.ExecuteAtomicCommit(failed));
+    CHECK(fixture.commit_objects == 2);
+    CHECK(atomic.ExecuteAtomicCommit(next) == (depth == 1 ? -EBUSY : 0));
+    CHECK(atomic.Uses(next) == (depth == 2) && !atomic.CanSubmit());
+    CHECK(atomic.ExecuteAtomicCommit(next) == -EBUSY);
     active.reset();
     failed.reset();
-    next.reset();
     framebuffer = 0;
 
     // 超时、查询失败和未完成状态均须保留队首及其 framebuffer 引用。
@@ -153,20 +161,29 @@ static int TestCompletion(int timeout, int failure)
     // 失败完成只消费一次，保留原显示帧，并允许后续成功帧继续推进。
     fixture.fence_status = failure;
     CHECK(atomic.Complete(timeout, framebuffer, elapsed) == failure && framebuffer == 101);
-    sequence.Complete(1, 4, false);
     CHECK(failed_reference.expired() && !active_reference.expired());
-    CHECK(sequence.presented == 1 && sequence.displayed == 0 && sequence.pending_count == 1);
+    CHECK(atomic.InFlight() == (depth == 2));
+    if (depth == 1) CHECK(!atomic.ExecuteAtomicCommit(next));
+    next.reset();
     fixture.fence_status = 1;
     CHECK(!atomic.Complete(timeout, framebuffer, elapsed) && framebuffer == 102);
-    sequence.Complete(2, 4, true);
     CHECK(active_reference.expired() && !next_reference.expired());
-    CHECK(sequence.presented == 2 && sequence.displayed == 2 && !sequence.pending_count);
+    CHECK(!atomic.InFlight());
     CHECK(atomic.Complete(timeout, framebuffer, elapsed) == -ENODATA && !framebuffer);
     const int before_detach = fixture.commit_calls;
     fixture.interruptions = 1;
     CHECK(!atomic.Detach());
     CHECK(fixture.commit_calls == before_detach + 2 && !fixture.interruptions);
     CHECK(next_reference.expired());
+    auto missing = std::make_shared<DrmFbIdHandle>();
+    missing->id = 103;
+    std::weak_ptr<DrmFbIdHandle> missing_reference = missing;
+    fixture.missing_fence = true;
+    CHECK(atomic.ExecuteAtomicCommit(missing) == -EPROTO && atomic.InFlight());
+    missing.reset();
+    CHECK(!missing_reference.expired());
+    CHECK(atomic.Complete(timeout, framebuffer, elapsed) == -EPROTO && !framebuffer);
+    CHECK(!atomic.Detach() && missing_reference.expired());
     return status;
 }
 
@@ -247,11 +264,12 @@ int main()
     std::puts("DRM_PLANE_CONFIG_PASS cases=3 hardware=not_tested");
     for (int timeout : {0, 20})
         for (int failure : {-ESTALE, -ECANCELED, -EIO})
+            for (size_t depth : {size_t{1}, size_t{2}})
         {
-            status = TestCompletion(timeout, failure);
+            status = TestCompletion(timeout, failure, depth);
             if (status) return status;
         }
     gDrmAtomicTestCommit = nullptr;
-    std::puts("DRM_COMPLETION_PASS cases=6 hardware=not_tested");
+    std::puts("DRM_COMPLETION_PASS cases=12 hardware=not_tested");
     return status;
 }

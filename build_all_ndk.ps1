@@ -1,7 +1,7 @@
 param(
     [string]$Root = $PSScriptRoot,
     [string]$NdkBuild = "",
-    [string]$PinggyNdk = "",
+    [string]$OpenSslNdk = "",
     [int]$Jobs = 12
 )
 
@@ -23,15 +23,15 @@ $Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = $Utf8NoBom
 $OutputEncoding = $Utf8NoBom
 
-function Ensure-PinggySdk {
-    $prepareScript = Join-Path $Root "android\jni\pinggy\prepare.sh"
+function Ensure-OpenSsl {
+    $prepareScript = Join-Path $Root "android\jni\openssl\prepare.sh"
     $linuxScript = & wsl.exe -e wslpath -a $prepareScript
     if ($LASTEXITCODE -ne 0) {
-        throw "WSL is required to prepare the Android Pinggy SDK dependencies."
+        throw "WSL is required to prepare the Android OpenSSL dependency."
     }
-    & wsl.exe -e bash $linuxScript.Trim() "$Jobs" $PinggyNdk
+    & wsl.exe -e bash $linuxScript.Trim() "$Jobs" $OpenSslNdk
     if ($LASTEXITCODE -ne 0) {
-        throw "Pinggy SDK preparation failed. Set -PinggyNdk to a Linux NDK path inside WSL."
+        throw "OpenSSL preparation failed. Set -OpenSslNdk to a Linux NDK path inside WSL."
     }
 }
 
@@ -46,7 +46,7 @@ if (-not (Test-Path -LiteralPath $NdkBuild -PathType Leaf)) {
     throw ((Zh '\u672a\u627e\u5230 ndk-build: {0}') -f $NdkBuild)
 }
 
-Ensure-PinggySdk
+Ensure-OpenSsl
 
 $mkFiles = @(Get-ChildItem -Path $Root -Recurse -File -Filter "Android.mk" |
     Where-Object { $_.Directory.Name -ieq "jni" } |

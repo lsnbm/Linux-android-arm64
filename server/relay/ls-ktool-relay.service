@@ -1,0 +1,26 @@
+[Unit]
+Description=LS_KTool multi-device request relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ls-relay
+Group=ls-relay
+WorkingDirectory=/opt/ls-ktool-relay
+ExecStart=/opt/ls-ktool-relay/venv/bin/python /opt/ls-ktool-relay/relay.py
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

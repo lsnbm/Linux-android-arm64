@@ -11,7 +11,7 @@ TG:https://t.me/LuckyStarDump
 
 ## 依赖初始化
 
-Capstone、Dear ImGui、nlohmann/json 和 BS::thread_pool 通过 Git 子模块引入，分别跟踪官方 `next`、`master`、`develop` 和 `master` 分支。
+Capstone、Dear ImGui、nlohmann/json 和 BS::thread_pool 通过 Git 子模块引入，分别跟踪官方 `next`、`master`、`develop` 和 `master` 分支。IXWebSocket 固定为 `v11.4.6`，静态链接进 LS_KTool，用于进程内持久连接。
 
 首次克隆仓库时初始化子模块：
 
@@ -25,7 +25,7 @@ git clone --recurse-submodules <repository-url>
 git submodule update --init --recursive
 ```
 
-需要升级依赖时再执行 `git submodule update --init --remote --recursive`。这会拉取四个子模块各自跟踪分支的最新提交，而不是使用主仓库记录的版本。
+需要升级依赖时，针对需要更新的子模块执行 `git submodule update --init --remote --recursive <子模块路径>`。这会拉取所跟踪分支的最新提交，而不是使用主仓库记录的版本；IXWebSocket 保持固定标签，除非明确升级并重新验证。
 
 GitHub 的 Download ZIP 不包含子模块源码，请使用 Git 克隆仓库。
 
@@ -129,9 +129,9 @@ GitHub 的 Download ZIP 不包含子模块源码，请使用 Git 克隆仓库。
 | [android/jni/include/business_base/](android/jni/include/business_base/) | 业务基础：配置、扫描类型、比较规则和驱动相关内存辅助函数 |
 | [android/jni/include/application/service.h](android/jni/include/application/service.h) | C++ 调试应用服务：业务分发、校验、结果组装与请求串行化 |
 | [android/jni/http/http_server.h](android/jni/http/http_server.h)、[android/jni/http/http_request.h](android/jni/http/http_request.h)、[android/jni/http/http_response.h](android/jni/http/http_response.h) | 公共 HTTP 服务、请求解析与响应结构 |
-| [android/jni/http/pinggy_tunnel.h](android/jni/http/pinggy_tunnel.h) | 默认 Pinggy SDK 隧道，进程内线程与生命周期管理 |
-| [android/jni/pinggy/prepare.sh](android/jni/pinggy/prepare.sh) | 校验 SDK/OpenSSL 源码并准备 Android 静态依赖 |
-| [android/jni/http/cloudflared_tunnel.h](android/jni/http/cloudflared_tunnel.h) | 保留的 cloudflared 子进程实现，默认不启用 |
+| [android/jni/http/relay_tunnel.h](android/jni/http/relay_tunnel.h) | 默认自建中继，进程内 WebSocket、设备标识和断线重连 |
+| [server/relay/relay.py](server/relay/relay.py) | 多设备请求转发、在线设备列表与访问帮助 |
+| [android/jni/openssl/prepare.sh](android/jni/openssl/prepare.sh) | 校验 OpenSSL 源码并准备 Android libcrypto 静态依赖 |
 | [android/jni/http/rpc_adapter.h](android/jni/http/rpc_adapter.h)、[android/jni/include/application/mcp_adapter.h](android/jni/include/application/mcp_adapter.h) | 通用 RPC 适配与应用 MCP 工具定义 |
 | [android/jni/include/application/http_router.h](android/jni/include/application/http_router.h) | 应用路由与模式端点选择 |
 | [android/jni/include/application/shell_executor.h](android/jni/include/application/shell_executor.h) | 独立 Shell RPC 分发与命令执行，不依赖驱动 |
@@ -489,11 +489,11 @@ Windows 下在仓库根目录执行：
 .\build_all_ndk.ps1 -Jobs 12
 ```
 
-默认使用环境变量 `ANDROID_NDK_HOME` 下的 `ndk-build.cmd`，也可通过 `-NdkBuild 'D:\AndroidBuildEnv\ndk\29.0.14206865\ndk-build.cmd'` 手动指定本机路径。脚本先通过 WSL 准备 Pinggy SDK 0.4.1 与 OpenSSL 3.5.10 静态依赖，再调用 `ndk-build`。设备端不需要 SSH、Termux、Pinggy CLI 或额外 `.so`。
+默认使用环境变量 `ANDROID_NDK_HOME` 下的 `ndk-build.cmd`，也可通过 `-NdkBuild 'D:\AndroidBuildEnv\ndk\29.0.14206865\ndk-build.cmd'` 手动指定本机路径。脚本先通过 WSL 准备 OpenSSL 3.5.10 的 libcrypto 静态依赖，再调用 `ndk-build`。IXWebSocket 和 libcrypto 静态链接进主程序，设备端不需要额外隧道程序或 `.so`。
 
-首次准备需要 WSL 中的 `curl`、`tar`、`patch`、`perl`、`make` 和 Linux 版 NDK。可用 `-PinggyNdk '/path/to/android-ndk-r29'` 指定 WSL 内的 NDK；未指定时依次使用 WSL 的 `ANDROID_NDK_ROOT`、`ANDROID_NDK_HOME`，最后尝试 `/opt/kernelsu-ndk/android-ndk-r29`。Windows NDK 路径不能代替 Linux NDK。
+首次准备需要 WSL 中的 `curl`、`tar`、`perl`、`make` 和 Linux 版 NDK。可用 `-OpenSslNdk '/path/to/android-ndk-r29'` 指定 WSL 内的 NDK；未指定时依次使用 WSL 的 `ANDROID_NDK_ROOT`、`ANDROID_NDK_HOME`，最后尝试 `/opt/kernelsu-ndk/android-ndk-r29`。Windows NDK 路径不能代替 Linux NDK。
 
-[android/jni/pinggy/prepare.sh](android/jni/pinggy/prepare.sh) 固定源码版本并校验 SHA256，下载缓存和生成依赖分别放在该目录的 `.build/`、`.deps/` 中，不提交 Git。后续构建复用静态库。TLS 补丁启用证书链和主机名校验，使用 SDK 内置根证书，不关闭验证。再分发产物时需保留依赖源码中的 Apache-2.0 许可及声明，位于 `.deps/libpinggy/LICENSE` 和 `.deps/openssl/LICENSE.txt`。
+[android/jni/openssl/prepare.sh](android/jni/openssl/prepare.sh) 固定源码版本并校验 SHA256，下载缓存和生成依赖分别放在该目录的 `.build/`、`.deps/` 中，不提交 Git。后续构建复用 libcrypto 静态库，供随机密钥、恒定时间比较和 Base64 编码使用。再分发产物时需保留 OpenSSL 的 Apache-2.0 许可及声明，位于 `.deps/LICENSE.txt`。
 
 构建产物位于 `android/libs/arm64-v8a/LS_KTool`。默认构建目标会通过 ADB 推送到设备，再用 `su` 安装到 `/data/adb/akernel/LS_KTool`，因此需要将 `adb` 加入 `PATH`，连接已授权且可使用 root shell 的设备。连接多台设备时，可先设置 `ANDROID_SERIAL` 选择目标。
 
@@ -527,21 +527,23 @@ cd /data/adb/akernel
 | `7` | 定位测试 |
 | `8` | DRM 自动化测试；`--drm-test` 也进入此模式 |
 
-选择后程序转入后台，标准输出与错误输出写入启动目录的 `./log.txt`：每次启动覆盖旧内容，文件不存在时创建。模式 `4` 和 `5` 复用 HTTP 实现、端口 `9494` 和 Pinggy SDK 隧道，两种模式择一启动，均保留 `/health` 和 OPTIONS 响应。SDK 在进程内工作线程中运行，不启动隧道子进程。日志显示局域网与公网 HTTP 基址，以及当前模式使用的接口路径。
+选择后程序转入后台，标准输出与错误输出写入启动目录的 `./log.txt`，权限为 `0600`，每次启动覆盖旧内容。模式 `4` 和 `5` 复用 HTTP 实现和本地端口 `9494`，两种模式择一启动，均保留 `/health` 和 OPTIONS 响应。LS_KTool 内置 IXWebSocket，主动连接 `http://69.165.75.54:9494` 对应的 WebSocket 入口，不启动额外隧道进程。日志输出设备 ID、完整请求地址和本次启动的 `Authorization: Bearer ...` 密钥。
 
 启动流程直接使用 `./`，后台化不改变工作目录。HTTP 实例锁为 `./.ls_ktool_http_9494.lock`。
 
-公网地址可直接访问健康检查、MCP 或 RPC，无需 `Authorization` 请求头；HTTPS、证书链及主机名校验仍保留。注意：持有地址的人即可调用当前模式的接口，模式 `5` 会以程序运行权限执行 Shell，随机域名不是访问控制，请勿分享给不可信对象。Pinggy 免费隧道通常有 60 分钟时限，域名会随新连接改变；连接失败或到期时保留本地 HTTP 并写日志，目前需重新启动相应模式建立新隧道。
+除无业务操作的 OPTIONS 外，本地及公网请求均须携带 `Authorization: Bearer <本次启动密钥>`。密钥由设备使用 OpenSSL 随机生成，重启立即轮换；服务器不生成、验证或持久化密钥，仅在内存中转发请求。当前使用明文 HTTP，密钥和请求内容仍可能被网络上的第三方读取，不能替代 TLS。
+
+设备 ID 默认随机生成并保存在启动目录的 `./.ls_ktool_device_id`，重启保持不变；可用 `LS_DEVICE_ID` 指定 1 至 64 位小写字母、数字和连字符，首字符不能是连字符。不同设备必须使用不同 ID，不要复制 ID 文件。`LS_RELAY_URL` 可覆盖服务器 HTTP 基址。重复在线 ID 会被拒绝，不会接管旧连接；ID 只是路由标识，不是设备身份认证。断网自动重连，排队请求不跨连接重放，超时的变更操作不要盲目重试。
 
 模式 `4`、`5` 启动时会通过实例锁识别同一可执行文件路径的旧服务，发送 `SIGKILL` 并等待退出后再启动新服务；没有实例锁的旧版本则按监听端口及可执行文件路径识别。其他程序占用端口或实例锁时不会强杀它们，启动会报告冲突。锁文件可以保留，进程退出会自动释放内核锁；运行期间不要删除锁文件。
 
-模式 `5` 跳过驱动握手、自动加载和内存调试组件初始化。Pinggy SDK 本身不需要 mount namespace 或 root，但程序的运行权限仍决定远程 Shell 权限。它不会卸载设备上已加载的驱动。
+模式 `5` 跳过驱动握手、自动加载和内存调试组件初始化。持久连接本身不需要 root，但程序的运行权限仍决定远程 Shell 权限。它不会卸载设备上已加载的驱动。
 
 ### 12.4 MCP 与远程 Shell
 
-模式 `4` 仅提供 MCP 调试服务，不接受 `/api/rpc` 请求，也不提供 Shell 工具。客户端选择 **Streamable HTTP**，地址填写 `http://手机IP:9494/mcp`。使用 HTTP(S) 隧道时，在隧道地址后加 `/mcp`。无需在 Windows 启动 Python MCP 服务。
+模式 `4` 仅提供 MCP 调试服务，不接受 `/api/rpc` 请求，也不提供 Shell 工具。客户端选择 **Streamable HTTP**，地址为 `http://69.165.75.54:9494/devices/<设备ID>/mcp`，或局域网 `http://手机IP:9494/mcp`。无需在 Windows 启动 Python MCP 服务。
 
-使用公网 URL 时无需配置访问令牌。浏览器首次访问可能遇到 Pinggy 免费版确认页，这是服务商机制，与访问令牌无关；程序化客户端可按官方机制设置 `X-Pinggy-No-Screen: 1`。
+请求者先访问 `http://69.165.75.54:9494/` 获取 JSON 帮助，访问 `/devices` 获取在线设备 ID、模式和接口路径。帮助与列表无需密钥，也不包含密钥；实际设备请求必须从设备日志取得本次启动密钥。
 
 也可以使用 ADB 转发，此时 MCP 地址为 `http://127.0.0.1:9494/mcp`：
 
@@ -556,7 +558,8 @@ VS Code MCP 配置示例（以下使用 ADB 转发地址）：
    "servers": {
       "LS_KTool": {
          "type": "http",
-         "url": "http://127.0.0.1:9494/mcp"
+         "url": "http://127.0.0.1:9494/mcp",
+         "headers": {"Authorization": "Bearer <本次启动密钥>"}
       }
    }
 }
@@ -566,26 +569,25 @@ VS Code MCP 配置示例（以下使用 ADB 转发地址）：
 
 协议支持 `2025-03-26` 与 `2025-06-18`，通过初始化协商；使用无会话 JSON 响应，不提供独立 GET SSE 流，通知返回 `202`。端点面向原生 MCP 客户端，拒绝带 `Origin` 的浏览器请求。
 
-模式 `5` 通过 `GET /api/rpc` 返回机器可读的 JSON 接口帮助，不执行命令；通过 `POST /api/rpc` 执行 Shell，不提供 `/mcp`。AI 可以先读取 GET 帮助，再按返回的 `operations["shell.execute"]` 参数定义和 `example` 发起 POST 请求。浏览器直接访问同一地址也可查看帮助，公网隧道地址后同样追加 `/api/rpc`。
+模式 `5` 通过 `GET /api/rpc` 返回机器可读的 JSON 接口帮助，不执行命令；通过 `POST /api/rpc` 执行 Shell，不提供 `/mcp`。先携带密钥读取 GET 帮助，再按 `operations["shell.execute"]` 的参数定义发送 POST。公网路径为 `/devices/<设备ID>/api/rpc`。
 
 使用上述 ADB 转发后，先读取帮助：
 
 ```sh
-curl http://127.0.0.1:9494/api/rpc
+curl http://127.0.0.1:9494/api/rpc -H "Authorization: Bearer $LS_KEY"
 ```
 
-从设备工作目录验证公网入口时，使用日志中的实际 HTTPS 地址：
 
 ```sh
-PINGGY_URL='https://日志中的域名'
-curl "$PINGGY_URL/api/rpc" \
-   -H 'X-Pinggy-No-Screen: 1'
+RELAY_URL="http://69.165.75.54:9494/devices/$DEVICE_ID"
+curl "$RELAY_URL/api/rpc" -H "Authorization: Bearer $LS_KEY"
 ```
 
 再执行命令：
 
 ```sh
 curl http://127.0.0.1:9494/api/rpc \
+   -H "Authorization: Bearer $LS_KEY" \
    -H 'Content-Type: application/json' \
    --data '{"operation":"shell.execute","params":{"command":"id","timeout_ms":30000,"max_output_bytes":65536}}'
 ```
@@ -614,7 +616,9 @@ flowchart TD
 
 模式 `4` 创建 `ApplicationService`、MCP 适配器和驱动调试资源；模式 `5` 仅通过 RPC 适配器调用 `ShellExecutor`。二者使用同一份 HTTP 代码，由启动模式决定可用端点，不互相转发 HTTP 请求。
 
-公共 HTTP 服务、请求与响应、RPC 适配器及隧道封装集中在 `android/jni/http/`，统一通过 `http/...` 引用。应用路由、MCP 工具定义和 Shell 执行器保留在 `android/jni/include/application/`。依赖方向为应用层调用公共 HTTP，公共 HTTP 使用 `io/`、JSON、线程池与日志组件，不引用应用业务头文件。Pinggy 静态库由 `android/jni/pinggy/Android.mk` 接入；cloudflared 头文件和汇编入口保留，但默认不编译其资源。
+公共 HTTP 服务、请求与响应、RPC 适配器及中继封装集中在 `android/jni/http/`，统一通过 `http/...` 引用。本地 HTTP 与中继共用鉴权和应用路由，服务器不执行设备操作。IXWebSocket 与独立的 OpenSSL `openssl_crypto` 静态链接，不包含第三方隧道服务的 SDK 或可执行程序。
+
+服务器部署文件位于 [server/relay](server/relay)。将该目录上传到 Ubuntu 后以 root 执行 `sh install.sh`，安装低权限 `ls-ktool-relay` systemd 服务，仅监听 TCP `9494`，不会自动改动防火墙。按现有防火墙/云安全组规则放行该端口。`systemctl status ls-ktool-relay` 查看状态，`systemctl stop ls-ktool-relay` 停止服务。服务器不保存请求正文或 Authorization 访问日志。
 
 | 层 | 职责 |
 | --- | --- |

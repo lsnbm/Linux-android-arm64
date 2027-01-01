@@ -127,7 +127,7 @@ public:
                 {"description", "Upload, download, or relay files with the shell.execute request templates below. For device-to-device transfers, read Base64 from the source response data.stdout and POST it to the destination. Swap endpoints for the reverse direction."},
                 {"operation", "shell.execute"},
                 {"encoding", "base64"},
-                {"headers", {{"Content-Type", "application/json"}, {"X-Pinggy-No-Screen", "1"}}},
+                {"headers", {{"Content-Type", "application/json"}, {"Authorization", "Bearer <startup-key>"}}},
                 {"chunk_size_bytes", 32768},
                 {"max_base64_chunk_bytes", 43692},
                 {"limits", {{"shell_command_bytes", 65536}, {"shell_output_bytes", 1048576}, {"http_body_bytes", 16777216}}},
@@ -154,7 +154,7 @@ public:
                      {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(set -e; test "$(stat -c '%s' 'PART_FILE')" = 'SIZE_BYTES'; test "$(sha256sum 'PART_FILE' | cut -d ' ' -f1)" = 'SHA256'; test ! -e 'DEST_FILE'; mv -n 'PART_FILE' 'DEST_FILE'; test ! -e 'PART_FILE')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}}
                 })},
                 {"rules", json::array({
-                    "POST each request object to the indicated endpoint's /api/rpc. X-Pinggy-No-Screen: 1 avoids the Pinggy browser interstitial; require a JSON response.",
+                    "POST each request object to the indicated device endpoint's /api/rpc with Authorization: Bearer <startup-key>; require a JSON response.",
                     "Replace placeholders before sending. Quote paths with POSIX shell escaping, including embedded single quotes, then serialize the request with a JSON library. JSON escaping alone does not quote shell paths.",
                     "A block is 32768 raw bytes and at most 43692 Base64 characters; Base64 adds about one third to the size. Keep the entire command below 65536 bytes.",
                     "Process blocks sequentially for each PART_FILE. Never run concurrent writes or commit while a write is still running; PART_FILE.chunk is shared scratch space.",

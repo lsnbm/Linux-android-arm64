@@ -54,7 +54,6 @@ struct task_struct *volatile connect_thread_task = 0;
 struct task_struct *volatile dispatch_thread_task = 0;
 struct task_struct *volatile ls_process_task = 0;
 
-
 static int DispatchThreadFunction(void *data)
 {
     // 自旋计数器：用来记录我们空转了多久
@@ -332,7 +331,7 @@ static int ConnectThreadFunction(void *data)
             }
 
             // 成功 get_user_pages_remote 持有页面引用，只需释放 mm
-            ls_process_task = task;                            // 保存用户进程指针
+            ls_process_task = task; // 保存用户进程指针
             ret = start_drm_overlay(task, mm);
             if (ret) ls_log_always_tag("drm_overlay", "start tgid=%d status=%d\n", task->tgid, ret);
             __atomic_store_n(&req->user, 1, __ATOMIC_RELEASE); // 通知用户层已连接
@@ -672,7 +671,6 @@ static int __init lsdriver_init(void)
         status = 0;
     }
 
-
     /*
     隐藏内核模块本身必须放在所有初始化完成后运行。
 
@@ -721,6 +719,15 @@ module_exit(lsdriver_exit);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Liao");
 MODULE_VERSION(LSDRIVER_VERSION);
+// 引用带命名空间的符号却没有对应 import_ns，且未允许缺失导入时，加载模块时verify_namespace_is_imported() 会返回 -EINVAL。
+// 各分支对 close_fd/__close_fd 的导出不同：5.10/5.15/6.6 为 ANDROID_GKI_VFS_EXPORT_ONLY，
+// 6.18 起改用字符串字面量的 VFS 命名空间，6.1/6.12 为普通导出无需导入。
+// 5.10-Android12 的 __close_fd 虽是普通导出，但与 5.10-Android13 版本号相同就一并声明。
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 7, 0))
+MODULE_IMPORT_NS(ANDROID_GKI_VFS_EXPORT_ONLY);
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
+MODULE_IMPORT_NS("ANDROID_GKI_VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+#endif
 
 /*
 闲聊
