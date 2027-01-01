@@ -720,11 +720,15 @@ MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Liao");
 MODULE_VERSION(LSDRIVER_VERSION);
 // 引用带命名空间的符号却没有对应 import_ns，且未允许缺失导入时，加载模块时verify_namespace_is_imported() 会返回 -EINVAL。
-// 各分支对 close_fd/__close_fd 的导出不同：5.10/5.15/6.6 为 ANDROID_GKI_VFS_EXPORT_ONLY，
+// 构建基线对 close_fd/__close_fd 的导出不同：5.10/5.15/6.6 为 ANDROID_GKI_VFS_EXPORT_ONLY，
 // 6.18 起改用字符串字面量的 VFS 命名空间，6.1/6.12 为普通导出无需导入。
 // 5.10-Android12 的 __close_fd 虽是普通导出，但与 5.10-Android13 版本号相同就一并声明。
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 7, 0))
 MODULE_IMPORT_NS(ANDROID_GKI_VFS_EXPORT_ONLY);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(5, 16, 0)
+// 部分 5.15 厂商内核回移了 close_fd 的 VFS 命名空间，同时声明两者以兼容原 GKI 分支。
+MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+#endif
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
 MODULE_IMPORT_NS("ANDROID_GKI_VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
 #endif
