@@ -242,6 +242,7 @@ int main()
         return status = 1;
     }
 
+    HttpInstance httpInstance;
     status = daemonize("./log.txt");
     if (status != 0)
     {
@@ -250,12 +251,12 @@ int main()
         return status;
     }
 
+    std::fprintf(stderr, "[Main] 启动模式: %d\n", mode);
     LS_LOGI_TAG_FMT("Main", "启动模式: {}", mode);
 
     const int virtualSlots = (mode == 2 || mode == 3) ? 5 : 0;
     const bool initGyro = mode == 6;
     const bool initGnss = mode == 7;
-    HttpInstance httpInstance;
 
     try
     {
@@ -265,7 +266,7 @@ int main()
             if (status == 0) status = httpInstance.stopLegacyListener(9494);
             if (status != 0)
             {
-                LS_LOGE_TAG("Main", "替换旧 HTTP 实例失败: %d", status);
+                std::fprintf(stderr, "[HTTP] 无法替换旧实例或释放端口: %s (error=%d)\n", std::strerror(-status), -status);
                 goto cleanup;
             }
         }

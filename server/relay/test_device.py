@@ -203,6 +203,83 @@ async def verify(serial, binary, relay_url=None):
             await runner.cleanup()
 
 
+async def verify_instance_replacement(serial, probe):
+    for old_mode, old_name, remove_executable, should_replace in (
+        ("--listen", "LS_KTool_old", True, True),
+        ("--legacy", "LS_KTool_old", False, True),
+        ("--legacy", "unrelated-holder", False, False),
+    ):
+        directory = "/data/local/tmp/ls_replace_test_" + secrets.token_hex(8)
+        old_process = None
+        replacement = None
+        try:
+            await adb(serial, "shell", "mkdir", directory)
+            await adb(serial, "push", os.path.abspath(probe), directory + "/" + old_name)
+            await adb(serial, "shell", f"cp {directory}/{old_name} {directory}/LS_KTool_new; chmod 755 {directory}/{old_name} {directory}/LS_KTool_new")
+            old_process = await asyncio.create_subprocess_exec(
+                "adb", "-s", serial, "shell", "-T", f"su -c 'cd {directory} && exec ./{old_name} {old_mode}'",
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )
+            ready = (await asyncio.wait_for(old_process.stdout.readline(), 10)).decode().strip()
+            assert ready.startswith("HTTP_INSTANCE_LISTENING "), "Previous test instance did not listen"
+            port = int(ready.split()[1])
+            if remove_executable:
+                await adb(serial, "shell", "rm", directory + "/" + old_name)
+            replacement = await asyncio.create_subprocess_exec(
+                "adb", "-s", serial, "shell", "-T", f"su -c 'cd {directory} && exec ./LS_KTool_new --replace {port}'",
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )
+            result = (await asyncio.wait_for(replacement.stdout.readline(), 15)).decode().strip()
+            if should_replace:
+                assert result == ready, "Replacement could not bind the previous port"
+                await asyncio.wait_for(old_process.wait(), 5)
+                assert old_process.returncode != 0, "Previous instance was not forcibly terminated"
+            else:
+                assert not result, "An unrelated listener was replaced"
+                await asyncio.wait_for(replacement.wait(), 5)
+                assert replacement.returncode != 0 and old_process.returncode is None
+                errors = await replacement.stderr.read()
+                assert b"-98" in errors, "Unrelated listener did not report EADDRINUSE"
+        finally:
+            for process in (replacement, old_process):
+                if process is not None:
+                    process.stdin.close()
+                    await asyncio.wait_for(process.wait(), 10)
+            await root(serial, f"rm -rf {directory}")
+    print("HTTP instance replacement: renamed/deleted executable, legacy listener and unrelated-port protection: PASS")
+
+
+async def verify_startup_conflict(serial, binary, probe):
+    directory = "/data/local/tmp/ls_startup_test_" + secrets.token_hex(8)
+    holder = None
+    try:
+        await adb(serial, "shell", "mkdir", directory)
+        await adb(serial, "push", os.path.abspath(binary), directory + "/LS_KTool")
+        await adb(serial, "push", os.path.abspath(probe), directory + "/lock-holder")
+        await adb(serial, "shell", f"chmod 755 {directory}/LS_KTool {directory}/lock-holder; printf preserved-startup-log > {directory}/log.txt")
+        holder = await asyncio.create_subprocess_exec(
+            "adb", "-s", serial, "shell", "-T", f"cd {directory} && exec ./lock-holder",
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
+        ready = await asyncio.wait_for(holder.stdout.readline(), 10)
+        assert ready.strip() == b"HTTP_INSTANCE_LOCK_READY", "Test instance lock was not acquired"
+        await asyncio.wait_for(adb(serial, "shell", f"cd {directory} && printf 5 | ./LS_KTool 2>&1"), 15)
+        async with asyncio.timeout(10):
+            while True:
+                log = await adb(serial, "shell", "cat", directory + "/log.txt")
+                if "[HTTP]" in log and "error=98" in log:
+                    break
+                await asyncio.sleep(0.05)
+        assert holder.returncode is None, "An unrelated lock holder was terminated"
+        print("HTTP startup conflict: visible error in log, unrelated holder preserved: PASS")
+    finally:
+        if holder is not None:
+            holder.stdin.close()
+            await asyncio.wait_for(holder.wait(), 10)
+        await adb(serial, "shell", "rm", "-rf", directory)
+    await verify_instance_replacement(serial, probe)
+
+
 async def verify_file_channel(serial, binary, relay_url=None, sizes=None):
     directory = "/data/local/tmp/ls_file_channel_" + secrets.token_hex(8)
     device_id = "file-test-" + secrets.token_hex(8)
@@ -322,7 +399,9 @@ async def verify_file_channel(serial, binary, relay_url=None, sizes=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--files-only":
+    if sys.argv[1] == "--startup-only":
+        asyncio.run(verify_startup_conflict(sys.argv[2], sys.argv[3], sys.argv[4]))
+    elif sys.argv[1] == "--files-only":
         asyncio.run(verify_file_channel(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None))
     else:
         asyncio.run(verify(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None))

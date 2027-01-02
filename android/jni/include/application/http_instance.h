@@ -37,6 +37,17 @@ class HttpInstance
         return result;
     }
 
+    static bool sameProgram(std::string_view candidate, std::string_view self)
+    {
+        if (candidate == self) return true;
+        const auto separator = self.rfind('/');
+        const auto otherSeparator = candidate.rfind('/');
+        if (separator == std::string_view::npos || otherSeparator == std::string_view::npos || candidate.substr(0, otherSeparator) != self.substr(0, separator)) return false;
+        const auto name = self.substr(separator + 1);
+        const auto otherName = candidate.substr(otherSeparator + 1);
+        return (name == "LS_KTool" || name.starts_with("LS_KTool_")) && (otherName == "LS_KTool" || otherName.starts_with("LS_KTool_"));
+    }
+
     static int terminate(const Io::Fd &process, std::chrono::steady_clock::time_point deadline)
     {
         if (syscall(__NR_pidfd_send_signal, process.get(), SIGKILL, nullptr, 0) != 0 && errno != ESRCH) return -errno;
@@ -122,7 +133,7 @@ public:
                 if (errno == ESRCH) continue;
                 return -errno;
             }
-            if (executable(owner) != self) return -EADDRINUSE;
+            if (!sameProgram(executable(owner), self)) return -EADDRINUSE;
             request.l_type = F_WRLCK;
             if (fcntl(lock_.get(), F_GETLK, &request) != 0) return -errno;
             if (request.l_type == F_UNLCK || request.l_pid != owner) continue;
@@ -150,9 +161,12 @@ public:
             if (parsed.ec != std::errc{} || parsed.ptr != name.data() + name.size() || pid <= 1 || pid == getpid()) continue;
             Io::Fd process(static_cast<int>(syscall(__NR_pidfd_open, pid, 0)));
             if (process.get() < 0) continue;
-            if (executable(pid) != self || !ownsListener(pid, inodes)) continue;
+            if (!sameProgram(executable(pid), self) || !ownsListener(pid, inodes)) continue;
             if (const int status = terminate(process, deadline); status != 0) return status;
         }
-        return 0;
+        inodes.clear();
+        if (const int status = listeners("/proc/net/tcp", port, inodes); status != 0) return status;
+        if (const int status = listeners("/proc/net/tcp6", port, inodes); status != 0) return status;
+        return inodes.empty() ? 0 : -EADDRINUSE;
     }
 };
