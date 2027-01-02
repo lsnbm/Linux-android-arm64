@@ -11,7 +11,7 @@ TG:https://t.me/LuckyStarDump
 
 ## 依赖初始化
 
-Capstone、Dear ImGui、nlohmann/json 和 BS::thread_pool 通过 Git 子模块引入，分别跟踪官方 `next`、`master`、`develop` 和 `master` 分支。
+Capstone、Dear ImGui、nlohmann/json 和 BS::thread_pool 通过 Git 子模块引入，分别跟踪官方 `next`、`master`、`develop` 和 `master` 分支。公网中继使用静态链接的 IXWebSocket 子模块，固定为 v11.4.6 对应提交 `2efe037c9cc96fd536774f17bdb5215161ee5087`；鉴权使用独立的 OpenSSL `libcrypto` 静态库。
 
 首次克隆仓库时初始化子模块：
 
@@ -25,7 +25,7 @@ git clone --recurse-submodules <repository-url>
 git submodule update --init --recursive
 ```
 
-需要升级依赖时再执行 `git submodule update --init --remote --recursive`。这会拉取四个子模块各自跟踪分支的最新提交，而不是使用主仓库记录的版本。
+需要升级跟踪分支的依赖时再执行 `git submodule update --init --remote --recursive`。这会拉取远端分支的新提交，不等同于使用主仓库记录的版本；不要无意升级固定版本的 IXWebSocket。
 
 GitHub 的 Download ZIP 不包含子模块源码，请使用 Git 克隆仓库。
 
@@ -121,8 +121,10 @@ GitHub 的 Download ZIP 不包含子模块源码，请使用 Git 克隆仓库。
 | [android/jni/driver/driver.h](android/jni/driver/driver.h) | 用户态 C++ 驱动封装 |
 | [android/jni/src/main.cpp](android/jni/src/main.cpp) | Android 程序入口和本机界面 |
 | [android/jni/include/application/service.h](android/jni/include/application/service.h) | 唯一 C++ 应用服务：业务分发、校验、结果组装与请求串行化 |
-| [android/jni/include/service/http_server.h](android/jni/include/service/http_server.h)、[android/jni/include/service/http_router.h](android/jni/include/service/http_router.h) | 共用 HTTP 通信与路径路由 |
-| [android/jni/include/service/rpc_adapter.h](android/jni/include/service/rpc_adapter.h)、[android/jni/include/service/mcp_adapter.h](android/jni/include/service/mcp_adapter.h) | RPC 与 MCP 协议适配 |
+| [android/jni/http/http_server.h](android/jni/http/http_server.h)、[android/jni/include/application/http_router.h](android/jni/include/application/http_router.h) | 共用 HTTP 通信、启动密钥鉴权与路径路由 |
+| [android/jni/http/rpc_adapter.h](android/jni/http/rpc_adapter.h)、[android/jni/include/application/mcp_adapter.h](android/jni/include/application/mcp_adapter.h) | Shell RPC 与 MCP 协议适配 |
+| [android/jni/http/relay_tunnel.h](android/jni/http/relay_tunnel.h)、[android/jni/http/file_channel.h](android/jni/http/file_channel.h) | 内置公网中继与独立文件通道 |
+| [server/relay/relay.py](server/relay/relay.py) | 多设备 HTTP/WebSocket 转发服务 |
 | [windows/LuckyStar.py](windows/LuckyStar.py)、[windows/http_bridge.py](windows/http_bridge.py) | Python 桌面界面和 HTTP 桥接 |
 
 ---
@@ -477,7 +479,7 @@ Windows 下在仓库根目录执行：
 .\build_all_ndk.ps1 -Jobs 12
 ```
 
-默认使用环境变量 `ANDROID_NDK_HOME` 下的 `ndk-build.cmd`，也可通过 `-NdkBuild 'D:\AndroidBuildEnv\ndk\29.0.14206865\ndk-build.cmd'` 手动指定本机路径。脚本会下载并校验内嵌的 ARM64 cloudflared 资源，再调用 `ndk-build`。
+默认使用环境变量 `ANDROID_NDK_HOME` 下的 `ndk-build.cmd`，也可通过 `-NdkBuild 'D:\AndroidBuildEnv\ndk\29.0.14206865\ndk-build.cmd'` 手动指定本机路径。脚本通过 WSL 调用 [android/jni/openssl/prepare.sh](android/jni/openssl/prepare.sh)，下载并校验 OpenSSL 3.5.10 源码，构建 Android ARM64/API 26 的 `libcrypto.a`，再调用 `ndk-build`。可用 `-OpenSslNdk` 指定 WSL 中的 Linux NDK 路径，默认 `/opt/kernelsu-ndk/android-ndk-r29`。不再下载或内嵌独立隧道程序。
 
 构建产物位于 `android/libs/arm64-v8a/LS_KTool`。默认构建目标会通过 ADB 推送到设备，再用 `su` 安装到 `/data/adb/akernel/LS_KTool`，因此需要将 `adb` 加入 `PATH`，连接已授权且可使用 root shell 的设备。连接多台设备时，可先设置 `ANDROID_SERIAL` 选择目标。
 
@@ -505,24 +507,26 @@ cd /data/adb/akernel
 | `1` | 内存读写测试 |
 | `2` | 触摸测试 |
 | `3` | 本机内存工具 |
-| `4` | HTTP/MCP 服务 |
-| `5` | 陀螺仪测试 |
-| `6` | 定位测试 |
+| `4` | MCP 调试服务，使用驱动，仅提供 `/mcp` 调试接口 |
+| `5` | 远程 Shell RPC，无驱动，仅提供 `/api/rpc` 业务接口 |
+| `6` | 陀螺仪测试 |
+| `7` | 定位测试 |
 
-选择后程序转入后台，标准输出与错误输出写入 `/storage/emulated/0/log.txt`：每次启动覆盖旧内容，文件不存在时创建。模式 `4` 的局域网 HTTP/MCP 地址和 cloudflared 的公网隧道输出共用此文件。HTTP 和 MCP 监听端口 `9494`，桌面调试器使用 `/api/rpc`，MCP 客户端使用 `/mcp`。服务提供进程调试操作，应只向受信任的客户端开放。
+选择后程序转入后台，标准输出与错误输出写入启动目录的 `./log.txt`，权限为 `0600`，每次启动覆盖旧内容。模式 `4`、`5` 共用本地 HTTP 端口 `9494`，两种模式择一启动，均保留 `/health` 和 OPTIONS 响应。LS_KTool 内置 IXWebSocket，主动连接 `http://114.66.36.210:9494`，不启动额外隧道进程。日志输出设备 ID、完整请求地址和本次启动的 `Authorization: Bearer ...` 密钥。
 
-### 12.4 Windows 调试器与 MCP
+后台化不改变启动目录。HTTP 实例锁为 `./.ls_ktool_http_9494.lock`，运行时不要删除。启动时仅替换同一可执行文件路径的旧 HTTP 实例，其他程序占用端口时报告冲突，不会强杀。
 
-先在 Android 端启动模式 `4`，再运行 [windows/LuckyStar.py](windows/LuckyStar.py)：
+除无业务操作的 OPTIONS 外，本地及公网请求均须携带 `Authorization: Bearer <本次启动密钥>`。密钥由设备生成，重启立即轮换；服务器不生成、验证或持久化密钥，只负责转发。使用明文 HTTP，密钥和请求内容可能被网络上的第三方读取。
 
-```powershell
-python -m pip install PySide6
-python windows/LuckyStar.py
-```
+设备 ID 默认随机生成并保存在启动目录 `./.ls_ktool_device_id`，也可用 `LS_DEVICE_ID` 指定。不同设备必须使用不同 ID；ID 只是路由标识，不是身份认证。`LS_RELAY_URL` 可覆盖服务器 HTTP 基址。断网自动重连，排队请求不跨连接重放，超时的变更操作不要盲目重试。
 
-连接由 [windows/http_bridge.py](windows/http_bridge.py) 处理，支持设备地址和 HTTP(S) 隧道地址。
+模式 `5` 跳过驱动握手、自动加载及内存调试组件初始化，不会卸载现有驱动。Shell 命令的权限由程序运行身份决定。
 
-MCP 已在 LS_KTool 内运行，无需在 Windows 启动 Python MCP 服务，也无需安装其 Python 依赖。客户端选择 **Streamable HTTP**，地址填写 `http://手机IP:9494/mcp`。使用现有 HTTP(S) 隧道时，在隧道地址后加 `/mcp`。
+### 12.4 MCP 与远程 Shell
+
+请求者先访问 `http://114.66.36.210:9494/` 获取帮助，访问 `/devices` 获取在线设备 ID、模式和接口路径。帮助和列表无需密钥，也不包含密钥；实际设备请求使用设备日志中的本次启动密钥。
+
+模式 `4` 仅提供 MCP 调试服务，不接受 `/api/rpc`，也不提供 Shell 工具。客户端选择 **Streamable HTTP**，公网地址为 `http://114.66.36.210:9494/devices/<设备ID>/mcp`，局域网地址为 `http://手机IP:9494/mcp`。无需在 Windows 启动 Python MCP 服务。
 
 也可以使用 ADB 转发，此时 MCP 地址为 `http://127.0.0.1:9494/mcp`：
 
@@ -537,39 +541,79 @@ VS Code MCP 配置示例（以下使用 ADB 转发地址）：
    "servers": {
       "LS_KTool": {
          "type": "http",
-         "url": "http://127.0.0.1:9494/mcp"
+         "url": "http://127.0.0.1:9494/mcp",
+         "headers": {"Authorization": "Bearer <本次启动密钥>"}
       }
    }
 }
 ```
 
-设备端提供 46 个 Android 工具，连接设备由 MCP 客户端的 URL 决定。地址与寄存器参数使用 `0x` 开头的字符串。MCP 与 Windows UI 共享当前 PID、扫描结果、查看器、收藏地址和断点状态。
+设备端提供 Android 进程调试工具，连接设备由 MCP 客户端的 URL 决定。地址与寄存器参数使用 `0x` 开头的字符串。
 
-协议支持 `2025-03-26` 与 `2025-06-18`，通过初始化协商；使用无会话 JSON 响应，不提供独立 GET SSE 流，通知返回 `202`。端点面向原生 MCP 客户端，拒绝带 `Origin` 的浏览器请求。Windows UI 的原有 `/health`、`/api/rpc` 接口保留。
+协议支持 `2025-03-26` 与 `2025-06-18`，通过初始化协商；使用无会话 JSON 响应，不提供独立 GET SSE 流，通知返回 `202`。端点面向原生 MCP 客户端，拒绝带 `Origin` 的浏览器请求。
 
-需要打包 Python 可执行文件时使用 [windows/build_executables.py](windows/build_executables.py)，它依赖 PyInstaller，支持指定要打包的脚本：
+模式 `5` 的 `GET /api/rpc` 返回机器可读帮助，不执行命令；`POST /api/rpc` 执行 Shell，不提供 `/mcp`。先读取帮助，再按 `operations["shell.execute"]` 发送请求：
 
-```powershell
-python -m pip install pyinstaller
-python windows/build_executables.py windows/LuckyStar.py
+```sh
+RELAY_URL="http://114.66.36.210:9494/devices/$DEVICE_ID"
+curl "$RELAY_URL/api/rpc" -H "Authorization: Bearer $LS_KEY"
+curl "$RELAY_URL/api/rpc" \
+   -H "Authorization: Bearer $LS_KEY" \
+   -H 'Content-Type: application/json' \
+   --data '{"operation":"shell.execute","params":{"command":"id","timeout_ms":30000,"max_output_bytes":65536}}'
+```
+
+局域网可直接使用 `http://手机IP:9494/api/rpc`，同样需要启动密钥。Shell 由 `/system/bin/sh -c` 执行，每次调用独立，标准输入为 `/dev/null`，无交互 PTY。命令最多 65536 UTF-8 字节，超时默认 30000 毫秒、最大 180000 毫秒；输出默认 65536 字节、最大 1048576 字节，最多并发执行 4 条命令。
+
+命令结果位于响应 `data` 内。HTTP `200` 不代表执行成功，应检查 `ok`、`data.exit_code`、`data.timed_out` 和 `data.truncated`。请求端超时应大于命令的 `timeout_ms`。
+
+`bridge.ping` 用于连通性检查，返回 `target_operations: false`。原 Windows 调试界面保留，但其中的内存、断点等调试 RPC 不由模式 `4` 或 `5` 提供。
+
+#### 独立文件传输
+
+公网传输使用专用文件通道。局域网内可自行选择方式，例如通过局域网 RPC 使用 Base64 Shell 模板，或使用已有的局域网传输工具，无需绕经公网中继。专用 `/files` 接口仅由中继服务器提供，手机本地 HTTP 端口不提供该接口。
+
+模式 `4`、`5` 都启动独立文件 WebSocket 通道，与 MCP/RPC 分开。任意格式的普通文件按原始二进制传输，不做 Base64 编码、不执行 Shell，也不受 Shell 命令或普通 RPC 请求大小限制。文件总大小无固定上限，仍受设备权限、文件系统及磁盘空间限制；不传目录、设备节点或文件权限等元数据。
+
+公网接口为 `http://114.66.36.210:9494/devices/<设备ID>/files?path=<URL编码的绝对路径>`，使用该设备的启动密钥。每块 256 KiB，每设备最多两个同时进行的传输。`/devices` 中 `files_online` 表示文件通道是否在线。
+
+```sh
+# 上传：默认拒绝覆盖，加 &overwrite=1 才替换现有目标。
+curl --fail --upload-file ./local.bin \
+   -H "Authorization: Bearer $LS_KEY" \
+   "http://114.66.36.210:9494/devices/$DEVICE_ID/files?path=%2Fdata%2Flocal%2Ftmp%2Fremote.bin"
+
+# 下载：检查退出码，失败时不要把部分文件当作完整文件。
+curl --fail --output ./local.bin \
+   -H "Authorization: Bearer $LS_KEY" \
+   "http://114.66.36.210:9494/devices/$DEVICE_ID/files?path=%2Fdata%2Flocal%2Ftmp%2Fremote.bin"
+```
+
+上传先写同目录临时文件，完整接收并同步后才发布，未完成上传不会覆盖原目标。只有 HTTP `201` 且返回 `ok=true` 才算成功。断线后不自动续传；最终确认丢失时检查目标文件，不要盲目覆盖。服务器仅在内存中有界转发，不保存文件。
+
+两台设备互传使用 [server/relay/copy_file.py](server/relay/copy_file.py)：设置 `LS_SOURCE_KEY`、`LS_DEST_KEY` 环境变量，分别传入源和目标文件 URL。脚本流式转发，不在请求端落盘；交换地址和密钥即可反向传输。
+
+```sh
+python server/relay/copy_file.py "$SOURCE_FILE_URL" "$DESTINATION_FILE_URL"
 ```
 
 ### 12.5 HTTP/MCP 分层
 
 ```mermaid
 flowchart TD
-   WIN[Windows UI] --> HTTP[共用 HTTP 通信服务]
+   SHELL[Shell RPC 客户端] --> HTTP[共用 HTTP 通信服务]
    AI[MCP 客户端] --> HTTP
    HTTP --> ROUTER[HTTP 路由]
-   ROUTER -->|/api/rpc| RPC[RPC 适配层]
-   ROUTER -->|/mcp| MCP[MCP 适配层]
-   RPC --> APP[ApplicationService 单一实例]
-   MCP --> APP
+   ROUTER -->|模式5 /api/rpc| RPC[RPC 适配层]
+   ROUTER -->|模式4 /mcp| MCP[MCP 适配层]
+   RPC --> EXEC[ShellExecutor]
+   EXEC --> SH[系统 Shell]
+   MCP --> APP[ApplicationService 单一实例]
    APP --> CORE[扫描器 / 断点 / 指针 / 收藏等功能模块]
    CORE --> DRIVER[Driver 驱动接口]
 ```
 
-模式 `4` 在程序入口创建一个 `ApplicationService`，绑定同一份运行资源与驱动，并将它的调用入口注入 HTTP 服务。两个适配层在进程内调用该入口，不互相转发 HTTP 请求。
+模式 `4` 创建 `ApplicationService` 并注入 MCP 调试分发；模式 `5` 只使用 `ShellExecutor`。本地与中继请求共用设备端鉴权和路由，不互相重发 HTTP 请求。
 
 | 层 | 职责 |
 | --- | --- |
@@ -581,6 +625,6 @@ flowchart TD
 
 应用服务保留现有 JSON 操作契约，但不依赖 HTTP 或 MCP 类型。新增业务操作应在此实现一次，再由所需协议暴露；协议层只增加映射或封装。本机模式 `3` 的界面保留现有调用方式，与模式 `4` 互斥。
 
-RPC 参数使用规范标记：数值类型为 `i8/i16/i32/i64/f32/f64`，扫描模式使用 `equal/greater/less/increased/decreased` 等完整名称，断点类型为 `read/write/read_write/execute`，线程范围为 `main/other/all`。`locked` 使用 JSON 布尔值；`eq`、`int32`、`bp_read`、字符串布尔值等旧参数写法不再接受。扫描状态的 `value_type` 同样返回规范标记，文本扫描为 `string`。
+MCP 调试参数使用规范标记：数值类型为 `i8/i16/i32/i64/f32/f64`，扫描模式使用 `equal/greater/less/increased/decreased` 等完整名称，断点类型为 `read/write/read_write/execute`，线程范围为 `main/other/all`。`locked` 使用 JSON 布尔值；`eq`、`int32`、`bp_read`、字符串布尔值等旧参数写法不再接受。扫描状态的 `value_type` 同样返回规范标记，文本扫描为 `string`。
 
 ---

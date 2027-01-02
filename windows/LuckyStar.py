@@ -316,7 +316,7 @@ class HttpBridgeWindow(QWidget):
         self.device_combo.addItem("", "")
         self.device_combo.setCurrentText("")
         if self.device_combo.lineEdit() is not None:
-            self.device_combo.lineEdit().setPlaceholderText("设备 IP 或 https://xxxx.trycloudflare.com")
+            self.device_combo.lineEdit().setPlaceholderText("设备 IP 或 http://服务器:9494/devices/设备ID")
             self.device_combo.lineEdit().returnPressed.connect(self.on_test_communication)
         self.device_combo.setMinimumWidth(320)
         self.device_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -330,6 +330,12 @@ class HttpBridgeWindow(QWidget):
         self.port_input.setPlaceholderText("端口")
         self.port_input.setFixedWidth(78)
         connection_row.addWidget(self.port_input)
+
+        self.access_key_input = QLineEdit()
+        self.access_key_input.setEchoMode(QLineEdit.Password)
+        self.access_key_input.setPlaceholderText("本次启动密钥")
+        self.access_key_input.setMaximumWidth(240)
+        connection_row.addWidget(self.access_key_input)
 
         self.test_button = QPushButton("测试通信")
         self.test_button.clicked.connect(self.on_test_communication)
@@ -1351,7 +1357,7 @@ class HttpBridgeWindow(QWidget):
 
         host, port = endpoint
         try:
-            self.http_bridge.connect(host, port)
+            self.http_bridge.connect(host, port, self.access_key_input.text())
             ping_response = self.http_bridge.call_operation("bridge.ping")
             ping_response.require_ok()
             target_response = self.http_bridge.call_operation("target.get")

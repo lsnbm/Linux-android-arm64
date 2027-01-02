@@ -38,7 +38,6 @@
 #include "break_point.h"
 #include "arm64_hwdbg_limit.h"
 #include "network/ipv4_ping.h"
-//#include "kernel_render/cpu/cpu_render.h"
 
 static struct request_obj *req = NULL;
 
@@ -53,39 +52,6 @@ struct task_struct *volatile ls_process_task = ...; // 正确：指针变量本�
 struct task_struct *volatile connect_thread_task = 0;
 struct task_struct *volatile dispatch_thread_task = 0;
 struct task_struct *volatile ls_process_task = 0;
-
-// static int CpuRenderTestThreadFunction(void *data)
-// {
-//     unsigned long deadline = jiffies + 5 * HZ;
-//     bool frame_open;
-//     int ret;
-
-//     (void)data;
-//     while (!kthread_should_stop() && time_before(jiffies, deadline))
-//     {
-//         frame_open = false;
-//         ret = cpu_render_begin_frame();
-//         if (!ret) frame_open = true;
-//         if (!ret) ret = cpu_render_clear(0xff101820U);
-//         if (!ret) ret = cpu_render_text(224, 160, "LSDRIVER", 4, 0xffffffffU);
-//         if (!ret) ret = cpu_render_rect(140, 220, 500, 420, 0xff00ff00U, 0, true);
-//         if (frame_open)
-//         {
-//             int end_ret = cpu_render_end_frame();
-
-//             frame_open = false;
-//             if (!ret) ret = end_ret;
-//         }
-//         if (ret)
-//         {
-//             ls_log_always_tag("cpu_render", "测试绘制失败，错误码: %d\n", ret);
-//             break;
-//         }
-
-//         usleep_range(8000, 8500);
-//     }
-//     return 0;
-// }
 
 static int DispatchThreadFunction(void *data)
 {
@@ -698,24 +664,6 @@ static int __init lsdriver_init(void)
         ls_log_always_tag("LS", "注册 signal_generate 诊断失败，错误码: %d\n", status);
         status = 0;
     }
-
-    // //初始化cpu渲染相关资源
-    // status = cpu_render_init();
-    // if (status < 0)
-    // {
-    //     ls_log_always_tag("core", "初始化 Qualcomm/MediaTek CPU 渲染统一抽象失败，错误码: %d\n", status);
-    //     status = 0; //失败无关紧要，继续运行
-    // }
-    // else
-    // {
-    //     struct task_struct *render_task = kthread_run(CpuRenderTestThreadFunction, NULL, "ls-cpu-render");
-    //     if (IS_ERR(render_task))
-    //     {
-    //         status = PTR_ERR(render_task);
-    //         ls_log_always_tag("core", "创建 CPU 渲染测试线程失败，错误码: %d\n", status);
-    //         status = 0;
-    //     }
-    // }
 
     /*
     隐藏内核模块本身必须放在所有初始化完成后运行。

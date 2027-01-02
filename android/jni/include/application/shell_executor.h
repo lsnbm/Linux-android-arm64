@@ -10,6 +10,7 @@
 #include <poll.h>
 #include <semaphore>
 #include <string>
+#include <string_view>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -95,6 +96,87 @@ class ShellExecutor
     }
 
 public:
+    static json Help()
+    {
+        return {
+            {"ok", true}, {"service", "LS_KTool"}, {"mode", 5}, {"transport", "http"}, {"endpoint", "/api/rpc"},
+            {"description", "Remote shell RPC. This mode does not load or use the kernel driver."},
+            {"request", {{"method", "POST"}, {"content_type", "application/json"}, {"required", {"operation"}}, {"body", {{"operation", "string"}, {"params", "object"}}}}},
+            {"operations", {
+                {"shell.execute", {
+                    {"description", "Execute one independent command with /system/bin/sh -c."},
+                    {"required", {"command"}},
+                    {"params", {
+                        {"command", {{"type", "string"}, {"min_length", 1}, {"max_length", 65536}, {"description", "Shell script without NUL; pipes and redirects are supported."}}},
+                        {"cwd", {{"type", "string"}, {"default", ""}, {"max_length", 4096}, {"description", "Empty uses the service working directory."}}},
+                        {"timeout_ms", {{"type", "integer"}, {"default", 30000}, {"minimum", 1}, {"maximum", 180000}}},
+                        {"max_output_bytes", {{"type", "integer"}, {"default", 65536}, {"minimum", 1}, {"maximum", 1048576}}}
+                    }},
+                    {"example", {{"operation", "shell.execute"}, {"params", {{"command", "id; uname -a"}, {"cwd", "/data/local/tmp"}, {"timeout_ms", 30000}}}}}
+                }},
+                {"bridge.ping", {{"description", "Check connectivity."}, {"params", json::object()}, {"example", {{"operation", "bridge.ping"}}}}}
+            }},
+            {"file_transfer", {
+                {"preferred", "dedicated_channel"},
+                {"preferred_scope", "public_internet"},
+                {"network_usage", {
+                    {"public_internet", "Use the dedicated file channel through the public relay."},
+                    {"lan", "Choose any suitable transfer method, such as the Base64 Shell templates over local RPC or existing LAN tools; the public relay is not required. The device's local HTTP port does not expose /files."}
+                }},
+                {"dedicated_channel", {
+                    {"endpoint", "/devices/<device-id>/files?path=<URL-encoded-absolute-path>"},
+                    {"upload", "PUT raw application/octet-stream bytes. Add overwrite=1 to replace an existing regular file."},
+                    {"download", "GET streams raw bytes with Content-Length."},
+                    {"authorization", "Authorization: Bearer <device-startup-key>"},
+                    {"chunk_bytes", 262144},
+                    {"description", "A separate binary WebSocket transports any regular file, without Base64, Shell commands or a fixed total file-size limit. Device permissions and filesystem limits apply. Available in both MCP and RPC modes through the relay, not the local HTTP port."},
+                    {"completion", "Uploads write to a temporary file beside the destination and publish only after completion. Default is no overwrite. Interrupted transfers are not automatically resumed."},
+                    {"device_to_device", "Stream the sender's GET response into the receiver's PUT with the same Content-Length; use each device's own key. The relay does not store files."}
+                }},
+                {"description", "Use the dedicated channel for public-Internet transfers; LAN users choose their own transfer method. The Base64 Shell templates below remain a small-file fallback: encode at the sender, send through shell.execute, and decode at the receiver."},
+                {"operation", "shell.execute"},
+                {"encoding", "base64"},
+                {"headers", {{"Content-Type", "application/json"}, {"Authorization", "Bearer <startup-key>"}}},
+                {"limits", {{"shell_command_bytes", 65536}, {"default_shell_output_bytes", 65536}, {"shell_output_bytes", 1048576}, {"http_body_bytes", 16777216}, {"recommended_raw_bytes_per_request", 32768}}},
+                {"placeholders", {
+                    {"SOURCE_FILE", "Absolute path of the file to send. Keep it unchanged until the transfer finishes."},
+                    {"DEST_FILE", "Absolute destination path in an existing writable directory. An existing file will be overwritten."},
+                    {"BASE64_DATA", "The complete source response data.stdout for the file or current chunk, including any Base64 line breaks. An empty file produces an empty string."},
+                    {"CHUNK_INDEX", "Zero-based block index: 0, 1, 2, ...; each block contains up to 32768 raw bytes."}
+                }},
+                {"workflow", json::array({
+                    {{"step", "encode_source"}, {"endpoint", "source"}, {"response", "data.stdout is the Base64 text to send to the receiver."},
+                     {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(base64 'SOURCE_FILE')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}},
+                    {{"step", "decode_destination"}, {"endpoint", "destination"},
+                     {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(umask 077; printf '%s' 'BASE64_DATA' | base64 -d > 'DEST_FILE')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}}
+                })},
+                {"chunked", {
+                    {"chunk_size_bytes", 32768},
+                    {"max_base64_characters", 43692},
+                    {"workflow", json::array({
+                        {{"step", "initialize_destination"}, {"endpoint", "destination"}, {"description", "Run once before the first block. Creates or truncates the destination file."},
+                         {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(umask 077; : > 'DEST_FILE')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}},
+                        {{"step", "encode_chunk"}, {"endpoint", "source"}, {"response", "data.stdout is Base64 for this block. An empty successful response means end of file."},
+                         {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(set -o pipefail; dd if='SOURCE_FILE' bs=32768 skip=CHUNK_INDEX count=1 2>/dev/null | base64)shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}},
+                        {{"step", "append_chunk"}, {"endpoint", "destination"}, {"description", "Decode and append the block. Requires the file length to equal CHUNK_INDEX * 32768, so duplicate or out-of-order appends fail."},
+                         {"request", {{"operation", "shell.execute"}, {"params", {{"command", R"shell(set -e; umask 077; test "$(stat -c '%s' 'DEST_FILE')" -eq $((CHUNK_INDEX * 32768)); printf '%s' 'BASE64_DATA' | base64 -d >> 'DEST_FILE')shell"}, {"timeout_ms", 30000}, {"max_output_bytes", 65536}}}}}}
+                    })},
+                    {"instructions", "Initialize once. Starting at CHUNK_INDEX=0, read a block, require a successful non-truncated response, decode locally to check its byte count, and append it to the receiver. Increment the index only after a successful append. Stop after a short block (<32768 bytes), or an empty successful read; never append the empty EOF block. Use these commands with Android /system/bin/sh."}
+                }},
+                {"rules", json::array({
+                    "POST the source request to the sender's /api/rpc with its startup key. Put the complete data.stdout into BASE64_DATA and POST the destination request to the receiver's /api/rpc with the receiver's key. The relay only forwards requests.",
+                    "Replace placeholders before sending. Quote paths with POSIX shell escaping, including embedded single quotes, then serialize the request with a JSON library. JSON escaping alone does not quote shell paths.",
+                    "The destination command, including Base64 and the path, must fit within 65536 UTF-8 bytes. A single request holds less than 48 KiB of raw file data; the exact limit depends on command overhead, the path and Base64 line breaks. The 16 MiB HTTP body limit does not increase the shell command limit. Use 32768-byte blocks when the complete file does not fit.",
+                    "Require ok=true, data.exit_code=0, data.timed_out=false and data.truncated=false on both requests. Set the HTTP timeout longer than timeout_ms.",
+                    "Process blocks sequentially; do not write concurrently or blindly retry after a timeout. Confirm the previous write has stopped and inspect the destination before deciding whether to continue or restart. The length check rejects duplicate appends but cannot undo a partial write.",
+                    "The receiver writes directly to DEST_FILE, overwriting it. A failed or interrupted write may leave a partial file. There is no staging file, transfer ID or atomic commit. An empty source produces an empty destination.",
+                    "For upload from this client, encode locally and use decode_destination. For download to this client, use encode_source and decode data.stdout locally. No separate file-transfer RPC operation is required."
+                })}
+            }},
+            {"behavior", {"GET only returns help. POST executes the request and waits for the result.", "Each request is independent; cwd and environment changes do not persist.", "Commands inherit service permissions. stdin is /dev/null and no PTY is allocated.", "At most 4 commands run concurrently. Timeout or shell exit terminates the process group; detached children may survive.", "HTTP 200 does not imply success; check ok, data.exit_code, data.timed_out and data.truncated. Set the HTTP timeout longer than timeout_ms."}}
+        };
+    }
+
     static json Execute(const json &params)
     {
         if (!params.is_object() || !params.contains("command") || !params["command"].is_string()) return fail("command must be a string");
@@ -195,5 +277,12 @@ public:
         else if (timedOut) result["error"] = "Shell command timed out; its process group was terminated";
         else if (!ok) result["error"] = "Shell command exited with code " + std::to_string(exitCode);
         return result;
+    }
+
+    static json Dispatch(std::string_view operation, const json &params)
+    {
+        if (operation == "shell.execute") return Execute(params);
+        if (operation == "bridge.ping") return {{"ok", true}, {"operation", operation}, {"data", {{"protocol_version", 1}, {"target_operations", false}}}};
+        return {{"ok", false}, {"operation", operation}, {"error", "Only shell.execute is available in remote shell mode"}};
     }
 };

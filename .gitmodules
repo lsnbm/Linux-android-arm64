@@ -14,3 +14,6 @@
 	path = android/jni/thread-pool
 	url = https://github.com/bshoshany/thread-pool.git
 	branch = master
+[submodule "android/jni/ixwebsocket"]
+	path = android/jni/ixwebsocket
+	url = https://github.com/machinezone/IXWebSocket.git

@@ -10,4 +10,4 @@ namespace Http
         std::string body;
         std::string extraHeaders = {};
     };
-}
+} // namespace Http

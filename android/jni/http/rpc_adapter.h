@@ -32,4 +32,4 @@ namespace Rpc
             return {{"ok", false}, {"operation", name}, {"error", "未知操作错误"}};
         }
     }
-}
+} // namespace Rpc

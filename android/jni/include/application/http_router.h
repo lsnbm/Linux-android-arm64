@@ -1,7 +1,8 @@
 #pragma once
 #include "mcp_adapter.h"
-#include "../service/http_response.h"
-#include "../service/rpc_adapter.h"
+#include "shell_executor.h"
+#include "http/http_response.h"
+#include "http/rpc_adapter.h"
 
 namespace Http
 {
@@ -9,7 +10,7 @@ namespace Http
     {
         Response response;
         nlohmann::json responseBody;
-        if (path == "/mcp")
+        if (path == "/mcp" && Mcp::gMcp)
         {
             auto result = Mcp::gMcp->HandleHttp(method, headers, body, dispatch);
             response = {result.status,
@@ -24,10 +25,15 @@ namespace Http
             response = {200, "OK", {}};
             responseBody = {{"ok", true}, {"service", "LS_KTool"}, {"transport", "http"}};
         }
-        else if (method == "POST" && path == "/api/rpc")
+        else if (method == "GET" && path == "/api/rpc" && !Mcp::gMcp)
         {
             response = {200, "OK", {}};
-            responseBody = Rpc::Handle(body, dispatch);
+            responseBody = ShellExecutor::Help();
+        }
+        else if (method == "POST" && path == "/api/rpc" && !Mcp::gMcp)
+        {
+            response = {200, "OK", {}};
+            responseBody = Rpc::Handle(body, ShellExecutor::Dispatch);
         }
         else if (method != "GET" && method != "POST")
         {

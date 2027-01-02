@@ -6,7 +6,6 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -14,23 +13,43 @@
 #include <string>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 #include "android_draw/vulkan_imgui_renderer.h"
-#include "application/cloudflared_tunnel.h"
+#include "application/http_instance.h"
 #include "application/http_router.h"
 #include "application/main_ui.h"
 #include "application/service.h"
 #include "driver_loader.h"
 #include "font/oppo_font.h"
+#include "http/http_server.h"
+#include "http/relay_tunnel.h"
 #include "imgui/imgui.h"
-#include "service/http_server.h"
 #include "test/gnss_test.h"
 #include "test/gyro_test.h"
 #include "test/read_write_test.h"
 #include "test/touch_test.h"
 
+static nlohmann::json DispatchHttpOperation(std::string_view operation, const nlohmann::json &params)
+{
+    return gApplicationService->execute(operation, params);
+}
 
+static Http::Response RouteHttpRequest(const Http::Request &request)
+{
+    return Http::Route(request.method, request.path, request.headers, request.body, DispatchHttpOperation);
+}
+
+static Http::Response RelayHttpRequest(const Http::Request &request)
+{
+    return gHttpServer->handle(request, RouteHttpRequest);
+}
+
+static bool AuthorizeFileRequest(std::string_view authorization)
+{
+    return gHttpServer->authorized(authorization);
+}
 
 // 脱离终端后台运行；调用前不得创建工作线程，fork() 后仅保留调用线程。
 static int daemonize(const char *log_path)
@@ -68,11 +87,17 @@ static int daemonize(const char *log_path)
     if (status != 0) return status;
 
     // 创建或清空日志文件，将标准输出和标准错误重定向到该文件。
-    int fd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int fd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd == -1)
     {
         status = -errno;
         std::perror("打开启动日志失败");
+        return status;
+    }
+    if (fchmod(fd, 0600) != 0)
+    {
+        status = -errno;
+        close(fd);
         return status;
     }
     //将标准输出 (1) 定向到 fd;       // 将标准错误 (2) 定向到 fd
@@ -85,6 +110,11 @@ static int daemonize(const char *log_path)
         return status;
     }
     if (fd > STDERR_FILENO) close(fd);
+    // settings/wm（内部调用 cmd）会通过 binder 把 stdin/stdout/stderr 传给 system_server。
+    // 若 log.txt 的 SELinux 类型不是 shell_data_file（例如 /data/adb/或/data/ 下为 adb_data_file），
+    // 传入的 fd 会被拒绝（translate fd failed）
+    static constexpr char kLogSelinuxType[] = "u:object_r:shell_data_file:s0";
+    if (setxattr(log_path, "security.selinux", kLogSelinuxType, sizeof(kLogSelinuxType), 0) != 0) std::fprintf(stderr, "[WARN] 设置日志文件 SELinux 类型失败: %s (errno=%d)\n", std::strerror(errno), errno);
     setvbuf(stdout, nullptr, _IONBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);
     return status;
@@ -184,7 +214,6 @@ static void StopManagerApps()
     closedir(ProcDirectory);
 }
 
-
 int main()
 {
     int status = 0;
@@ -193,10 +222,11 @@ int main()
     std::println(stdout, "  1) 读写测试");
     std::println(stdout, "  2) 触摸测试");
     std::println(stdout, "  3) 内存工具");
-    std::println(stdout, "  4) HTTP/MCP服务器");
-    std::println(stdout, "  5) 陀螺仪测试");
-    std::println(stdout, "  6) 定位测试");
-    std::print(stdout, "请输入 [0/1/2/3/4/5/6]: ");
+    std::println(stdout, "  4) MCP服务器");
+    std::println(stdout, "  5) 远程Shell（RPC，无驱动）");
+    std::println(stdout, "  6) 陀螺仪测试");
+    std::println(stdout, "  7) 定位测试");
+    std::print(stdout, "请输入 [0/1/2/3/4/5/6/7]: ");
     std::fflush(stdout);
 
     int mode = 0;
@@ -206,22 +236,10 @@ int main()
         std::println(stderr, "[错误] 输入无效。");
         return status = 1;
     }
-    if (mode < 0 || mode > 6)
+    if (mode < 0 || mode > 7)
     {
         std::println(stderr, "[错误] 未知选项: {}", mode);
         return status = 1;
-    }
-
-    std::filesystem::path startupDirectory;
-    if (mode == 4)
-    {
-        std::error_code error;
-        startupDirectory = std::filesystem::current_path(error);
-        if (error)
-        {
-            std::println(stderr, "[HTTP] 获取启动目录失败: {}", error.message());
-            return status = 1;
-        }
     }
 
     status = daemonize("./log.txt");
@@ -235,38 +253,51 @@ int main()
     LS_LOGI_TAG_FMT("Main", "启动模式: {}", mode);
 
     const int virtualSlots = (mode == 2 || mode == 3) ? 5 : 0;
-    const bool initGyro = mode == 5;
-    const bool initGnss = mode == 6;
+    const bool initGyro = mode == 6;
+    const bool initGnss = mode == 7;
+    HttpInstance httpInstance;
 
     try
     {
-        try
+        if (mode == 4 || mode == 5)
         {
-            dr = std::make_unique<Driver>(virtualSlots, initGyro, initGnss);
-        }
-        catch (const std::exception &error)
-        {
-            LS_LOGW_TAG_FMT("Main", "驱动握手失败: {}，开始自动加载模块", error.what());
-            status = DriverLoader::LoadKernelModule();
-            if (status < 0)
+            status = httpInstance.acquire("./.ls_ktool_http_9494.lock");
+            if (status == 0) status = httpInstance.stopLegacyListener(9494);
+            if (status != 0)
             {
-                LS_LOGE_TAG("Main", "自动加载驱动失败: error=%d", status);
+                LS_LOGE_TAG("Main", "替换旧 HTTP 实例失败: %d", status);
                 goto cleanup;
             }
-
+        }
+        if (mode != 5)
+        {
             try
             {
                 dr = std::make_unique<Driver>(virtualSlots, initGyro, initGnss);
             }
-            catch (const std::exception &retryError)
+            catch (const std::exception &error)
             {
-                LS_LOGE_TAG_FMT("Main", "驱动加载后仍无法连接: {}", retryError.what());
-                status = 1;
-                goto cleanup;
+                LS_LOGW_TAG_FMT("Main", "驱动握手失败: {}，开始自动加载模块", error.what());
+                status = DriverLoader::LoadKernelModule();
+                if (status < 0)
+                {
+                    LS_LOGE_TAG("Main", "自动加载驱动失败: error=%d", status);
+                    goto cleanup;
+                }
+                try
+                {
+                    dr = std::make_unique<Driver>(virtualSlots, initGyro, initGnss);
+                }
+                catch (const std::exception &retryError)
+                {
+                    LS_LOGE_TAG_FMT("Main", "驱动加载后仍无法连接: {}", retryError.what());
+                    status = 1;
+                    goto cleanup;
+                }
             }
         }
 
-        if (mode == 4)
+        if (mode == 4 || mode == 5)
         {
             constexpr std::uint16_t port = 9494;
             gHttpServer = std::make_unique<HttpServer>();
@@ -274,14 +305,6 @@ int main()
             if (status != 0)
             {
                 LS_LOGE_TAG("Main", "初始化 HTTP 服务失败: %d", status);
-                goto cleanup;
-            }
-            // 隧道 fork 必须早于内存模块和 HTTP 工作线程启动。
-            gCloudflaredTunnel = std::make_unique<CloudflaredTunnel>();
-            status = gCloudflaredTunnel->init(startupDirectory, port);
-            if (status != 0)
-            {
-                LS_LOGE_TAG("Main", "初始化公网隧道失败: %d", status);
                 goto cleanup;
             }
         }
@@ -345,19 +368,30 @@ int main()
             break;
         }
         case 4:
+        case 5:
         {
-            gApplicationService = std::make_unique<ApplicationService>();
-            Mcp::gMcp = std::make_unique<Mcp::Adapter>();
-            status = gHttpServer->run([](const Http::Request &request) { return Http::Route(request.method, request.path, request.headers, request.body, [](std::string_view operation, const nlohmann::json &params) { return gApplicationService->execute(operation, params); }); }, "Content-Type: application/json; charset=utf-8\r\n"
-                                                                                                                                                                                                                                                                                       "Access-Control-Allow-Origin: *\r\n"
-                                                                                                                                                                                                                                                                                       "Access-Control-Allow-Headers: Content-Type, Authorization, MCP-Protocol-Version\r\n"
-                                                                                                                                                                                                                                                                                       "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+            if (mode == 4)
+            {
+                gApplicationService = std::make_unique<ApplicationService>();
+                Mcp::gMcp = std::make_unique<Mcp::Adapter>();
+            }
+            gRelayTunnel = std::make_unique<RelayTunnel>();
+            status = gRelayTunnel->init(mode == 4, RelayHttpRequest, AuthorizeFileRequest);
+            if (status != 0)
+            {
+                LS_LOGE_TAG("Main", "初始化公网中继失败: %d", status);
+                goto cleanup;
+            }
+            status = gHttpServer->run(RouteHttpRequest, "Content-Type: application/json; charset=utf-8\r\n"
+                                                        "Access-Control-Allow-Origin: *\r\n"
+                                                        "Access-Control-Allow-Headers: Content-Type, Authorization, MCP-Protocol-Version\r\n"
+                                                        "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
             break;
         }
-        case 5:
+        case 6:
             RunGyroTest();
             break;
-        case 6:
+        case 7:
             RunGnssTest();
             break;
         }
@@ -374,8 +408,8 @@ int main()
     }
 
 cleanup:
+    gRelayTunnel.reset();
     gHttpServer.reset();
-    gCloudflaredTunnel.reset();
     Mcp::gMcp.reset();
     gFloatingKeyboard.reset(); // 键盘可能仍借用界面的编辑缓冲区。
     gMainUI.reset();

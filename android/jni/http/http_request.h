@@ -22,8 +22,7 @@ namespace Http
     // RFC 9110 §5.6.2：method 和 field-name 使用相同的 ASCII token 字符集。
     inline bool TokenChar(unsigned char c) noexcept
     {
-        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-               std::string_view("!#$%&'*+-.^_`|~").find(static_cast<char>(c)) != std::string_view::npos;
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || std::string_view("!#$%&'*+-.^_`|~").find(static_cast<char>(c)) != std::string_view::npos;
     }
 
     // 正数为 HTTP 拒绝状态，负数为传输错误；完整收到请求后才提交 output。
@@ -76,8 +75,7 @@ namespace Http
         const auto method = requestLine.substr(0, firstSpace);
         const auto path = requestLine.substr(firstSpace + 1, secondSpace - firstSpace - 1);
         const auto version = requestLine.substr(secondSpace + 1);
-        if (method.empty() || !std::ranges::all_of(method, TokenChar) || path.empty() || (version != "HTTP/1.1" && version != "HTTP/1.0") ||
-            std::ranges::any_of(path, [](unsigned char c) { return c <= 0x20 || c == 0x7f; })) return status = 400;
+        if (method.empty() || !std::ranges::all_of(method, TokenChar) || path.empty() || (version != "HTTP/1.1" && version != "HTTP/1.0") || std::ranges::any_of(path, [](unsigned char c) { return c <= 0x20 || c == 0x7f; })) return status = 400;
         parsed.method = method;
         parsed.path = path;
 
@@ -129,4 +127,4 @@ namespace Http
         output = std::move(parsed);
         return status;
     }
-}
+} // namespace Http

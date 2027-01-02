@@ -20,6 +20,20 @@ LOCAL_CFLAGS := -O3 -w -std=c99 \
 
 include $(BUILD_STATIC_LIBRARY)
 
+LS_MAIN_JNI_PATH := $(LOCAL_PATH)
+include $(LOCAL_PATH)/openssl/Android.mk
+LOCAL_PATH := $(LS_MAIN_JNI_PATH)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := ixwebsocket
+IX_SOURCES := $(wildcard $(LOCAL_PATH)/ixwebsocket/ixwebsocket/*.cpp)
+IX_SOURCES := $(filter-out %/IXSocketAppleSSL.cpp %/IXSocketMbedTLS.cpp %/IXSocketOpenSSL.cpp,$(IX_SOURCES))
+LOCAL_SRC_FILES := $(IX_SOURCES:$(LOCAL_PATH)/%=%)
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/ixwebsocket
+LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/ixwebsocket
+LOCAL_CPPFLAGS := -std=c++20 -O2 -fexceptions
+include $(BUILD_STATIC_LIBRARY)
+
 # 主程序
 include $(CLEAR_VARS)
 LOCAL_MODULE := LS_KTool
@@ -48,15 +62,14 @@ LOCAL_C_INCLUDES += $(LOCAL_PATH)/android_surface
 
 # 主程序源文件
 FILE_LIST := $(wildcard $(LOCAL_PATH)/src/main.cpp)
-FILE_LIST += $(wildcard $(LOCAL_PATH)/src/cloudflared_blob.S)
 FILE_LIST += $(wildcard $(LOCAL_PATH)/imgui/*.cpp)
 FILE_LIST += $(LOCAL_PATH)/imgui/backends/imgui_impl_android.cpp
 FILE_LIST += $(LOCAL_PATH)/imgui/backends/imgui_impl_vulkan.cpp
 LOCAL_SRC_FILES := $(FILE_LIST:$(LOCAL_PATH)/%=%)
 
 # 链接静态库
-LOCAL_STATIC_LIBRARIES := libcapstone
-LOCAL_LDLIBS := -lvulkan -landroid -llog
+LOCAL_STATIC_LIBRARIES := libcapstone ixwebsocket openssl_crypto
+LOCAL_LDLIBS := -lvulkan -landroid -llog -ldl
 
 include $(BUILD_EXECUTABLE)
 
